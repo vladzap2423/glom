@@ -1,0 +1,28 @@
+services:
+  pingvela:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    environment:
+      PINGVELA_MASTER_KEY: ${PINGVELA_MASTER_KEY:?master key required}
+      PINGVELA_TOKEN: ${PINGVELA_TOKEN:?owner token required}
+      PINGVELA_MCP_TOKEN: ${PINGVELA_MCP_TOKEN:?MCP token required}
+      PINGVELA_WRITE: ${PINGVELA_WRITE:-0}
+      PINGVELA_MCP_WRITE: ${PINGVELA_MCP_WRITE:-0}
+      PINGVELA_MCP_STATS: ${PINGVELA_MCP_STATS:-0}
+      PINGVELA_GRANTS: /policy/grants.json
+    ports:
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8788:8788"
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    volumes:
+      - profiles:/data
+      - ./policy:/policy:ro
+volumes:
+  profiles:

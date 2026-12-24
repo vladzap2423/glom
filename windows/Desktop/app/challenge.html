@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Проверка MAX</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <style>
+      body {
+        background: #181f21;
+        margin: 0;
+        color: #eef3f4;
+        font:
+          14px 'Segoe UI',
+          system-ui,
+          sans-serif;
+      }
+      header {
+        height: 46px;
+        display: flex;
+        align-items: center;
+        padding: 0 12px 0 17px;
+        gap: 8px;
+        -webkit-app-region: drag;
+      }
+      strong {
+        margin-right: auto;
+      }
+      button {
+        border: none;
+        background: #273236;
+        color: #e3eeee;
+        border-radius: 20px;
+        cursor: pointer;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        -webkit-app-region: no-drag;
+      }
+      button:hover {
+        background: #364746;
+      }
+      #close {
+        background: #673739;
+        color: #ffb4a9;
+        width: 28px;
+        font-size: 19px;
+      }
+      #close:hover {
+        background: #bc4741;
+        color: white;
+      }
+      main {
+        position: absolute;
+        inset: 46px 0 0;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        padding: 24px;
+        color: #c0cccc;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Проверка MAX</strong><button id="reload">Обновить</button
+      ><button id="close" title="Закрыть">×</button>
+    </header>
+    <main>Загружаем проверку…</main>
+  </body>
+</html>

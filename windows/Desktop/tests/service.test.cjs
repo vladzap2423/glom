@@ -1,0 +1,247 @@
+'use strict'
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { randomUUID } = require('node:crypto')
+const { Service } = require('../app/service.cjs')
+
+function profile(source = 'MAX', ready = true) {
+  return { source, ready, slot: randomUUID(), chats: {}, key: 'secret-fixture', apiHash: 'secret-config' }
+}
+function room(p, index, details = {}) {
+  const key = JSON.stringify([p.source, p.slot, String(index)])
+  return {
+    source: p.source,
+    key,
+    title: 'Test ' + index,
+    unread: 0,
+    lastId: 'old',
+    lastTime: Date.now() - 30000,
+    ...details,
+  }
+}
+async function fixture(t, profiles, invoke, open) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-service-'))
+  const events = [],
+    alerts = [],
+    calls = []
+  const vault = {
+    root,
+    data: { profiles, settings: { automatic: true } },
+    saves: 0,
+    save() {
+      this.saves++
+    },
+    clear() {},
+    cache() {},
+  }
+  const client = (p) => ({
+    async call(op, input) {
+      calls.push({ slot: p.slot, op, input })
+      return invoke(p, op, input)
+    },
+    async close() {},
+  })
+  const svc = new Service({
+    vault,
+    resources: root,
+    open: open ? (p) => open(p, client) : client,
+    emit: (...args) => events.push(args),
+    notify: (...args) => alerts.push(args),
+  })
+  t.after(async () => {
+    await svc.close()
+    await fs.rm(root, { force: true, recursive: true })
+  })
+  return { svc, alerts, events, calls, vault }
+}
+
+test('All restored profiles synchronise without selection, initial history is silent and unread counts remain intact', async (t) => {
+  const max1 = profile(),
+    max2 = profile(),
+    wa = profile('WhatsApp'),
+    idle = profile('Telegram', false)
+  const rows = new Map([
+    [max1, Array.from({ length: 251 }, (_, i) => room(max1, i, { unread: 2 }))],
+    [max2, [room(max2, 1)]],
+    [wa, [room(wa, 1)]],
+  ])
+  const loaded = Promise.withResolvers()
+  const { svc, alerts, events, calls } = await fixture(t, [max1, max2, wa, idle], (p, op, input) => {
+    switch (op) {
+      case 'changes':
+        return { cursor: 'rev1', changed: !input.since }
+      case 'chats':
+        return rows.get(p).slice(input.offset, input.offset + input.take)
+      case 'status':
+        return [{ source: p.source, connected: true }]
+      case 'accountPhone':
+        if (calls.filter((c) => c.op === 'accountPhone').length === 3) loaded.resolve()
+        return { phone: '+12025550123' }
+      case 'auth':
+        return { step: 'ready' }
+      default:
+        throw Error('UNEXPECTED_CALL')
+    }
+  })
+  svc.start()
+  await loaded.promise
+  await new Promise((resolve) => setImmediate(resolve))
+  const state = svc.snapshot()
+  assert.deepEqual(
+    state.map((a) => a.chats.length),
+    [251, 1, 1, 0]
+  )
+  assert.deepEqual(
+    state.map((a) => a.connected),
+    [true, true, true, false]
+  )
+  assert.equal(state[0].chats[250].unread, 2)
+  assert.equal(
+    calls.some((c) => c.slot === idle.slot || c.op === 'messages' || c.op === 'markRead'),
+    false
+  )
+  assert.equal(alerts.length, 0)
+  assert.equal(JSON.stringify(events).includes('secret-'), false)
+  assert.equal(calls.filter((c) => c.op === 'chats' && c.slot === max1.slot).length, 2)
+  const count = calls.length
+  await svc.tick(svc.get(max1.slot))
+  assert.deepEqual(
+    calls.slice(count).map((c) => c.op),
+    ['changes']
+  )
+})
+
+test('Profile checks reject foreign messages and forwarding destinations before provider access', async (t) => {
+  const p = profile(),
+    other = profile(),
+    chat = room(p, 1),
+    foreign = room(other, 1)
+  const { svc, calls } = await fixture(t, [p, other], () => [])
+  await assert.rejects(svc.call(p.slot, 'messages', { key: foreign.key }), /INVALID_CHAT/)
+  await assert.rejects(
+    svc.call(p.slot, 'command', { key: chat.key, request: { op: 'forward', to: foreign.key } }),
+    /INVALID_CHAT/
+  )
+  await assert.rejects(svc.call(p.slot, 'auth', { key: chat.key }), /INVALID_OPERATION/)
+  assert.equal(calls.length, 0)
+})
+
+test('Notifications and automatic voice processing use only a matching, incoming local message', async (t) => {
+  const p = profile()
+  const chat = room(p, 1, { lastTime: Date.now(), lastId: 'new', unread: 1 })
+  const voice = {
+    id: 'new',
+    time: chat.lastTime,
+    author: 'Fixture',
+    files: [{ kind: 'voice', index: 2 }],
+  }
+  let latest = { ...voice, id: 'old' }
+  const { svc, events, alerts, calls } = await fixture(t, [p], () => [latest])
+  const a = svc.get(p.slot)
+  a.rows = [chat]
+  a.started = Date.now()
+  const previous = room(p, 1)
+  await svc.incoming(a, chat, previous)
+  assert.equal(alerts.length, 0)
+  assert.equal(events.length, 0)
+  latest = voice
+  await svc.incoming(a, chat, previous)
+  assert.equal(alerts.length, 1)
+  assert.deepEqual(events, [['voice', { slot: p.slot, key: chat.key, id: voice.id, index: 2 }]])
+  latest = { ...voice, outgoing: true }
+  await svc.incoming(a, chat, previous)
+  assert.equal(alerts.length, 1)
+  assert.equal(events.length, 1)
+  latest = voice
+  p.chats[chat.key] = { muted: true }
+  await svc.incoming(a, chat, previous)
+  assert.equal(alerts.length, 1)
+  assert.ok(calls.every((c) => c.op === 'messages' && c.input.localOnly === true))
+})
+
+test('The client can reopen after a transient opening error, and avatar requests are deduplicated', async (t) => {
+  const p = profile(),
+    { key } = room(p, 2)
+  let attempts = 0
+  const { svc, calls } = await fixture(
+    t,
+    [p],
+    () => ({ base64: 'Zml4dHVyZQ==' }),
+    (who, client) => {
+      if (++attempts === 1) throw Error('TRANSIENT_ERROR')
+      return client(who)
+    }
+  )
+  await assert.rejects(svc.sdk(svc.get(p.slot), 'status'), /TRANSIENT_ERROR/)
+  const responses = await Promise.all([svc.avatar(p.slot, key), svc.avatar(p.slot, key)])
+  assert.deepEqual(responses, ['Zml4dHVyZQ==', 'Zml4dHVyZQ=='])
+  assert.equal(attempts, 2)
+  assert.equal(calls.length, 1)
+})
+
+test('Late login success cannot restore a removed profile or publish its credentials', async (t) => {
+  const p = profile('Telegram', false)
+  const started = Promise.withResolvers(),
+    login = Promise.withResolvers()
+  const { svc, events, vault } = await fixture(t, [p], () => {
+    started.resolve()
+    return login.promise
+  })
+  const auth = svc.auth(p.slot, { op: 'poll', fields: {} })
+  await started.promise
+  await svc.remove(p.slot)
+  const saves = vault.saves
+  const published = events.length
+  login.resolve({ step: 'ready' })
+  await assert.rejects(auth, /CLOSED/)
+  assert.equal(vault.saves, saves)
+  assert.equal(events.length, published)
+  assert.deepEqual(svc.snapshot(), [])
+})
+
+test('A local removal cutoff hides old messages, retains later arrivals, and persists per profile', async (t) => {
+  const p = profile(),
+    q = profile()
+  const first = room(p, 1),
+    second = room(q, 1)
+  const { svc, vault } = await fixture(t, [p, q], (_p, op) => {
+    if (op === 'messages')
+      return [
+        { id: 'new', time: Date.now() + 1000 },
+        { id: 'old', time: first.lastTime },
+      ]
+    return {}
+  })
+  svc.get(p.slot).rows = [first]
+  svc.get(q.slot).rows = [second]
+  svc.preference(p.slot, first.key, 'remove')
+  assert.deepEqual(
+    svc.snapshot().map((a) => a.chats.length),
+    [0, 1]
+  )
+  assert.deepEqual(
+    (await svc.call(p.slot, 'messages', { key: first.key })).map((m) => m.id),
+    ['new']
+  )
+  assert.equal((await svc.call(q.slot, 'messages', { key: second.key })).length, 2)
+  assert.equal(vault.saves, 1)
+  first.lastTime = Date.now() + 2000
+  assert.deepEqual(
+    svc.snapshot().map((a) => a.chats.length),
+    [1, 1]
+  )
+})
+
+test('Discarding a login cannot remove a linked account, even after a late success', async (t) => {
+  const active = profile('Telegram', false)
+  const pending = profile('Telegram', false)
+  const { svc, vault } = await fixture(t, [active, pending], () => ({}))
+  active.ready = true
+  await assert.rejects(svc.remove(active.slot, { unfinishedOnly: true }), /PROFILE_ALREADY_LINKED/)
+  assert.equal(svc.get(active.slot).controller.signal.aborted, false)
+  await svc.remove(pending.slot, { unfinishedOnly: true })
+  assert.deepEqual(vault.data.profiles, [active])
+})

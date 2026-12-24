@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createHost } from "../runtime/host.mjs";
+import { createAccountGateway, accountTransport } from "./accounts.mjs";
+import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
+
+test("owner API validates commands, isolated drafts, durable links and keyset merge with tied dates",async t=>{
+  const dir = mkdtempSync(join(tmpdir(),"pv-extended-"));
+  const config = {dir,masterKey:randomBytes(32),allowQueuedSend:true};
+  const calls = [];
+  const launch = ()=>({close(){},async call(op,chat,request){
+    if(op==="isReady") return false;
+    assert.equal(op,"command");
+    if(request.files) assert.ok(request.files.every(path=>existsSync(path)));
+    calls.push({chat,request});
+    return {note:"accepted"};
+  }});
+  let host = await createHost(config,launch);
+  const token = randomBytes(32).toString("hex");
+  const server = createAccountGateway(host,{token,allowSend:true});
+  t.after(async()=>{
+    server.close();
+    await host.close();
+    rmSync(dir,{recursive:true,force:true});
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  let owner = new PingVelaAccounts(httpTransport({token,baseUrl:"http://127.0.0.1:"+server.address().port}));
+  const channels = [];
+  for (let i=0;i<2;i++) {
+    const {id} = await owner.create("Telegram");
+    const {store} = host.get(id);
+    const key = store.chat("Telegram","10","20","Анна");
+    channels.push({account:id,key});
+    store.msg(key,"a",100,"А","первое");
+    store.msg(key,"b",100,"Б","второе",{files:[{index:0,kind:"photo",name:"a.jpg"}]});
+  }
+  const [a,b] = channels;
+  const client = owner.account(a.account);
+  const grant = await owner.issueDevice({name:"Телефон",account:a.account,writable:false,expires:Date.now()+60000});
+  const device = new PingVelaAccounts(httpTransport({token:grant.token,baseUrl:"http://127.0.0.1:"+server.address().port}));
+  assert.equal((await device.account(a.account).messages(a.key)).length,2);
+  await assert.rejects(device.list(),{status:403});
+  await assert.rejects(device.account(b.account).messages(b.key),{status:403});
+  await assert.rejects(device.account(a.account).send({key:a.key,text:"bloсked"}),{status:403});
+  await assert.rejects(device.account(a.account).remove(),{status:403});
+  assert.equal((await owner.devices())[0].token,undefined);
+  await owner.revokeDevice(grant.id);
+  await assert.rejects(device.account(a.account).chats(),{status:401});
+  assert.equal((await client.search("ПЕРВОЕ")).length,1);
+  host.get(a.account).store.msg(a.key,"a",100,"А","изменено");
+  assert.equal((await client.search("первое")).length,0);
+  assert.equal((await client.search("мене")).length,1);
+  await client.saveDraft(a.key,"новый");
+  assert.equal((await owner.account(b.account).draft(b.key)).text,"");
+  assert.deepEqual((await client.messages(a.key,{fileKind:"photo"})).map(m=>m.id),["b"]);
+  assert.ok((await client.capabilities(a.key)).includes("forward"));
+  const other = host.get(a.account).store.chat("Telegram","11","21","Другая учётная запись");
+  await assert.rejects(client.command(a.key,{op:"forward",id:"a",to:other}));
+  await assert.rejects(client.command(a.key,{op:"sendAlbum",files:["/tmp/a","/tmp/b"]}),{status:400});
+  await assert.rejects(client.command(a.key,{op:"sendLocation",latitude:91,longitude:10}),{status:400});
+  assert.equal(calls.length,0);
+  await client.command(a.key,{op:"edit",id:"a",text:"правка"});
+  await client.command(a.key,{op:"sendAlbum",files:Array(2).fill({name:"a.jpg",base64:"YQ=="})});
+  assert.ok(calls[1].request.files.every(path=>!existsSync(path)));
+  const message = {key:a.key,requestId:"req",text:"тест"};
+  await client.enqueue(message);
+  await client.enqueue(message);
+  await assert.rejects(client.enqueue({...message,text:"замена"}),{status:409});
+  assert.equal((await client.outbox()).length,1);
+  const person = await owner.savePerson({name:"Анна",channels});
+  await assert.rejects(owner.savePerson({name:"Иван",channels}),{status:409});
+  await assert.rejects(accountTransport(host)("savePerson",person),{status:403});
+  let before;
+  const sequence = [];
+  for(let i=0;i<5;i++){
+    const [item] = await owner.timeline({id:person.id,take:1,before});
+    if(!item) break;
+    sequence.push(item.channel+item.id);
+    before = {...item.cursor,channel:item.channel};
+  }
+  assert.deepEqual(sequence,["0b","0a","1b","1a"]);
+  await host.close();
+  host = await createHost(config,launch);
+  owner = new PingVelaAccounts(accountTransport(host,{allowSend:true}));
+  assert.deepEqual(await owner.people(),[person]);
+  assert.equal((await owner.account(a.account).cancelQueued("req")).state,"cancelled");
+  assert.equal((await owner.account(a.account).draft(a.key)).text,"новый");
+  await owner.account(a.account).auth("forget");
+  assert.deepEqual((await owner.people())[0].channels,[b]);
+  await owner.account(b.account).remove();
+  assert.deepEqual(await owner.people(),[]);
+});

@@ -1,0 +1,114 @@
+name: PingVela native storage
+
+on:
+  push:
+    paths:
+      - 'core-rust/**'
+      - 'android/local/storage.c'
+      - 'android/secure/**'
+      - 'android/local/src/io/pingvela/storage/**'
+      - '.github/workflows/native.yml'
+  pull_request:
+    paths:
+      - 'core-rust/**'
+      - 'android/local/storage.c'
+      - 'android/secure/**'
+      - 'android/local/src/io/pingvela/storage/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: '1.97.0'
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - run: |
+          sdkmanager "ndk;$NDK_VERSION" "build-tools;35.0.0" "platforms;android-35"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup override set "$RUST_VERSION"
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo fetch --manifest-path core-rust/Cargo.toml --locked
+          core-rust/scripts/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-storage-android
+          path: core-rust/target/android-release
+          if-no-files-found: error
+
+      - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: sh android/secure/smoke-device.sh
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+          distribution: strawberry
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install $env:RUST_VERSION --profile minimal
+          rustup override set $env:RUST_VERSION
+          rustup target add x86_64-pc-windows-msvc
+          cargo fetch --manifest-path core-rust/Cargo.toml --locked
+          & '.\core-rust\scripts\build-windows.ps1'
+          cargo test --manifest-path core-rust/Cargo.toml --offline --locked --release --target x86_64-pc-windows-msvc
+      - shell: pwsh
+        working-directory: core-rust
+        run: |
+          $native = (Resolve-Path 'target/windows-release').Path
+          $env:PATH = "$native;$env:PATH"
+          cl.exe /nologo /utf-8 /Iinclude /Fotarget/smoke.obj /Fetarget/smoke.exe tests/smoke.c "$native/pingvela_core.dll.lib"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $database = Join-Path $env:RUNNER_TEMP ("pingvela-" + [Guid]::NewGuid().ToString() + ".db")
+          & '.\target\smoke.exe' $database
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-storage-windows-x64
+          path: core-rust/target/windows-release
+          if-no-files-found: error
+
+  apple:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup override set "$RUST_VERSION"
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          cargo fetch --manifest-path core-rust/Cargo.toml --locked
+          cargo test --manifest-path core-rust/Cargo.toml --offline --locked
+          core-rust/scripts/build-xcframework.sh
+          swift test --package-path core-rust
+      - working-directory: core-rust
+        run: |
+          device="$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(device["udid"] for runtime, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime for device in devices if device["name"].startswith("iPhone")))' )"
+          xcodebuild -scheme PingVelaStorage -destination "id=$device" \
+            -parallel-testing-enabled NO -derivedDataPath target/xcode-tests CODE_SIGNING_ALLOWED=NO test
+      - working-directory: core-rust
+        run: ditto -c -k --keepParent target/PingVelaCore.xcframework target/PingVelaCore.xcframework.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-storage-apple
+          path: core-rust/target/PingVelaCore.xcframework.zip
+          if-no-files-found: error

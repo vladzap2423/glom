@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>ru</string>
+<key>CFBundleIdentifier</key><string>io.pingvela.mac</string>
+<key>CFBundleExecutable</key><string>PingVela</string>
+<key>CFBundleName</key><string>PingVela</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>PingVela</string>
+<key>CFBundleShortVersionString</key><string>0.9.27</string>
+<key>CFBundleVersion</key><string>31</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Записывать голосовые сообщения по нажатию на микрофон.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Показывать текст голосового сообщения в чате. Распознавание выполняется на Mac.</string>
+</dict></plist>

@@ -1,0 +1,14 @@
+{
+  "name": "@trichata/core",
+  "version": "0.2.0",
+  "private": true,
+  "main": "index.cjs",
+  "types": "index.d.ts",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test test/core.test.cjs test/features.test.cjs"
+  }
+}
+

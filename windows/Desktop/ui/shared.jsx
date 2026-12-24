@@ -1,0 +1,296 @@
+import { useEffect, useRef, useState } from 'react'
+import { X, Minus, Square, Copy, Check, LoaderCircle, Sailboat } from 'lucide-react'
+export const { subscribe } = window.pingvela
+export async function invoke(name, payload) {
+  const { result, error } = await window.pingvela.invoke(name, payload)
+  if (error) throw Error(error)
+  return result
+}
+export const sdk = (slot, op, input = {}) => invoke('call', { slot, op, input })
+export const services = ['MAX', 'WhatsApp', 'Telegram']
+export const palette = [
+  '#1482ef',
+  '#20b969',
+  '#289cd9',
+  '#9362da',
+  '#14b897',
+  '#ed8657',
+  '#d7518a',
+  '#607bcf',
+  '#b98d25',
+  '#4b9eb2',
+]
+export function errorText(e) {
+  const code = e?.message || e
+  const msg = {
+    CONTACT_UNAVAILABLE: 'Контакт не найден или его настройки ограничивают поиск.',
+    CONTACT_CHANGED: 'Данные контакта изменились. Повторите поиск.',
+    CONTACT_OFFLINE: 'Для добавления контакта нужно восстановить соединение.',
+    CONTACT_REJECTED: 'Мессенджер отклонил добавление контакта.',
+    CONTACT_LIMIT: 'Слишком много запросов. Повторите позже.',
+    INVALID_PHONE: 'Введите номер с кодом страны.',
+    NOT_AUTHORIZED: 'Войдите в аккаунт ещё раз.',
+    TELEGRAM_CONFIG: 'Проверьте API ID и API Hash.',
+    NO_SPEECH: 'Не удалось разобрать речь.',
+    INVALID_INPUT: 'Проверьте введённые данные.',
+    INVALID_CHAT: 'Чат недоступен для этого аккаунта.',
+    TOO_LARGE: 'Можно отправить файл до 24 МБ.',
+    CLOSED: 'Связь с аккаунтом прервалась. Проверьте историю перед повтором.',
+    MAX_VERIFY_CANCEL: 'Проверка закрыта. Можно открыть её ещё раз.',
+    MAX_VERIFY_NETWORK: 'Не удалось загрузить проверку MAX. Повторите или войдите по QR-коду.',
+    UPDATE_INVALID: 'Обновление не прошло проверку. Выберите более новую версию с файлом подписи рядом.',
+    BUSY: 'Идёт синхронизация. Попробуйте ещё раз.',
+    OFFLINE: 'Нет связи с мессенджером.',
+    LOGIN_REQUIRED: 'Нужно войти снова.',
+    MAX_NUMBER: 'Проверьте номер с кодом страны.',
+    MAX_PASSWORD: 'Проверьте пароль MAX.',
+    MAX_READ_CONNECTION: 'Нет связи с MAX. Отметка будет повторена после подключения.',
+    TELEGRAM_PASSWORD_HASH_INVALID: 'Неверный пароль Telegram.',
+    TELEGRAM_PHONE_CODE_INVALID: 'Код Telegram не подходит.',
+    NOT_FOUND: 'Контакт не найден.',
+    cooldown: 'Запрос уже отправлен. Подождите 30 секунд.',
+    invalid_cursor: 'Сначала обновите историю чата.',
+  }[code]
+  return (
+    msg || 'Не удалось выполнить действие.' + (/^[A-Z_0-9]{2,64}$/.test(code) ? ' (' + code + ')' : '')
+  )
+}
+export const date = (n) => new Date(n)
+export const clock = (t) =>
+  t ? date(t).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' }) : ''
+export function stamp(t) {
+  return !t
+    ? ''
+    : date(t).toDateString() === new Date().toDateString()
+      ? clock(t)
+      : date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short' }).replace('.', '')
+}
+export function duration(sec) {
+  return Math.floor(sec / 60) + ':' + String(Math.floor(sec % 60) || 0).padStart(2, '0')
+}
+export const own = (m) => m.outgoing === true || m.author === 'Вы'
+export const accountName = (p) => [p.name, p.phone].filter(Boolean).join(' · ')
+export const chatTitle = (c) => c.nickname || c.title || 'Без имени'
+export const toast = (text) => window.dispatchEvent(new CustomEvent('notice', { detail: text }))
+export const fail = (e) => toast(errorText(e))
+export function Button({ title, children, className = '', ...opts }) {
+  return (
+    <button type="button" className={'icon ' + className} title={title} aria-label={title} {...opts}>
+      {children}
+    </button>
+  )
+}
+export const Spin = () => <LoaderCircle className="spin" />
+export function Logo({ p, size = 40 }) {
+  const c = p.color || palette[services.indexOf(p.source)]
+  return (
+    <span className="logo" style={{ width: size, height: size, '--c': c }}>
+      <img src={p.source.toLowerCase() + '.svg'} alt={p.source} />
+    </span>
+  )
+}
+export function Brand() {
+  return (
+    <span className="brand">
+      <Sailboat />
+      PingVela
+    </span>
+  )
+}
+export function Chrome({ frame, login }) {
+  return (
+    <header
+      className={'chrome ' + (login ? 'over' : '')}
+      onDoubleClick={(e) => {
+        if (e.target === e.currentTarget) invoke('frame', 'max')
+      }}
+    >
+      {!login && <Brand />}
+      <div className="controls">
+        <Button title="Свернуть" onClick={() => invoke('frame', 'min')}>
+          <Minus />
+        </Button>
+        <Button
+          title={frame.max || frame.full ? 'Восстановить' : 'Развернуть'}
+          onClick={() => invoke('frame', 'max')}
+        >
+          {frame.max || frame.full ? <Copy /> : <Square />}
+        </Button>
+        <Button title="Закрыть" className="close" onClick={() => invoke('frame', 'close')}>
+          <X />
+        </Button>
+      </div>
+    </header>
+  )
+}
+const pending = [],
+  avatars = new Map()
+let loading = 0
+function next() {
+  if (pending.length && loading < 3) {
+    const job = pending.shift()
+    if (!job.active) return next()
+    loading++
+    invoke('avatar', job.data)
+      .then((image) => {
+        if (image) job.done(image)
+      })
+      .catch(() => {})
+      .finally(() => {
+        loading--
+        next()
+      })
+  }
+}
+subscribe((name, val) => {
+  if (name === 'clear') avatars.clear()
+  if (name === 'avatar') avatars.set(val.key, val.image)
+})
+export function Avatar({ c, p, size = 45 }) {
+  const ref = useRef(),
+    key = c.key,
+    title = chatTitle(c)
+  const [image, setImage] = useState(avatars.get(key))
+  useEffect(() => {
+    let job, timer
+    setImage(avatars.get(key))
+    function update(img) {
+      if (avatars.size > 240) avatars.delete(avatars.keys().next().value)
+      avatars.set(key, img)
+      if (job?.active) setImage(img)
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      clearInterval(timer)
+      if (job) job.active = false
+      if (!entry.isIntersecting) return
+      const load = () => {
+        job = { active: true, data: { key, slot: p.slot }, done: update }
+        pending.push(job)
+        next()
+      }
+      load()
+      timer = setInterval(load, 15 * 60 * 1000)
+    })
+    observer.observe(ref.current)
+    const unsub = subscribe((name, v) => {
+      if (name === 'avatar' && key === v.key && p.slot === v.slot) update(v.image)
+      if (name === 'clear') setImage(null)
+    })
+    return () => {
+      observer.disconnect()
+      clearInterval(timer)
+      unsub()
+      if (job) job.active = false
+    }
+  }, [key, p.connected])
+  const initials =
+    title
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0])
+      .join('')
+      .toUpperCase() || '•'
+  const hue = [...title].reduce((n, ch) => ((n * 31) % 360) + ch.codePointAt(0), 0) % 360
+  return (
+    <span
+      ref={ref}
+      className="avatar"
+      style={{ width: size, height: size, fontSize: size * 0.35, '--h': hue }}
+    >
+      {image ? (
+        <img
+          className="face"
+          alt=""
+          src={'data:image/jpeg;base64,' + image}
+          onError={() => setImage(null)}
+        />
+      ) : (
+        initials
+      )}
+      <span className="badge" title={accountName(p)}>
+        <Logo p={p} size={size * 0.39} />
+      </span>
+    </span>
+  )
+}
+export function Toggle({ label, description, value, onChange, disabled }) {
+  return (
+    <label className="setting">
+      <span>
+        {label}
+        {description && <small>{description}</small>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={!!value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  )
+}
+export function Dialog({ title, close, children, wide = false }) {
+  const ref = useRef()
+  useEffect(() => {
+    const d = ref.current
+    d.showModal()
+    return () => d.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={wide ? 'wide' : ''}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="panel">
+        <div className="panelTitle">
+          <h2>{title}</h2>
+          <Button title="Закрыть диалог" onClick={close}>
+            <X />
+          </Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+export function Confirm({ title, text, action, accept, close, danger = true }) {
+  const [busy, set] = useState(false),
+    [err, error] = useState('')
+  return (
+    <Dialog title={title} close={close}>
+      <p>{text}</p>
+      {err && <p className="error">{err}</p>}
+      <div className="actions">
+        <button className="ghost" onClick={close}>
+          Отмена
+        </button>
+        <button
+          className={danger ? 'danger' : 'primary'}
+          disabled={busy}
+          onClick={async () => {
+            set(true)
+            try {
+              await accept()
+              close()
+            } catch (e) {
+              error(errorText(e))
+              set(false)
+            }
+          }}
+        >
+          {action}
+        </button>
+      </div>
+    </Dialog>
+  )
+}

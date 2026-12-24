@@ -1,0 +1,197 @@
+const { app } = require('electron')
+const path = require('node:path')
+const fs = require('node:fs')
+const { Vault } = require('../app/core.cjs')
+const { boot } = require('../app/main.cjs')
+const root = process.env.PV_UI_TEMP
+if (!root || !path.basename(root).startsWith('pingvela-test-'))
+  throw Error('Missing isolated test directory')
+app.setPath('userData', root)
+const storage = {
+  isEncryptionAvailable: () => true,
+  encryptString: (t) => Buffer.from(t),
+  decryptString: (b) => b.toString(),
+}
+const speech = process.env.PV_VOICE_TEST_JFK && process.env.PV_VOICE_NATIVE
+const history = new Map(),
+  drafts = new Map()
+const desks = [
+  'Вера Мельникова',
+  'Планирование',
+  'Олег Миронов',
+  'Команда проекта',
+  'Алексей',
+  'Дом',
+  'Катя Власова',
+  'Семейный чат',
+  'Надежда',
+]
+const snippets = [
+  'Договорились, до завтра!',
+  'Встречаемся в 12, всё в силе',
+  'Пришлю вечером',
+  'Новая презентация',
+  'Отлично получилось',
+  'Кто купит молоко?',
+  'Спасибо 💚',
+  'Суббота всем подходит?',
+  'Мы на месте',
+]
+const now = Date.now() - 40000
+global.calls = []
+async function open(p) {
+  const key = (n) => JSON.stringify([p.source, p.slot, String(n)])
+  const first = p.name === 'Работа' ? 0 : p.name === 'Личный' ? 1 : 2
+  const rooms = Array.from({ length: 3 }, (_, i) => {
+    const j = i * 3 + first
+    const list = Array.from({ length: 108 }, (_, m) => {
+      const t = now - 600000 * j - 90000 * m
+      const files =
+        m === 2
+          ? [{ index: 0, kind: 'voice', duration: 8 }]
+          : m === 4
+            ? [{ index: 0, kind: 'document', size: 752840, name: 'Расписание.pdf' }]
+            : []
+      const body =
+        [
+          snippets[j],
+          'Супер! Тогда встречаемся у входа.',
+          '［Голосовое сообщение］',
+          'А во сколько собираемся?',
+          '［Расписание.pdf］',
+          'Привет! Отправила расписание на выходные.',
+        ][m] || 'Сообщение ' + (108 - m) + ' · ' + snippets[(j + m) % snippets.length]
+      return {
+        key: key(j),
+        id: String(108 - m),
+        body,
+        author: m % 2 ? 'Вы' : desks[j],
+        time: t,
+        delivery: m % 2 ? 'read' : null,
+        files,
+        cursor: { t, row: 108 - m },
+      }
+    })
+    history.set(key(j), list)
+    return {
+      key: key(j),
+      lastId: '108',
+      id: String(j),
+      source: p.source,
+      title: desks[j],
+      unread: j === 2 ? 3 : 0,
+      lastTime: list[0].time,
+      preview: snippets[j],
+    }
+  })
+  return {
+    close: async () => {},
+    call: async (op, x) => {
+      global.calls.push([p.name, op, x?.key])
+      switch (op) {
+        case 'changes':
+          return { changed: !x.since, cursor: '1' }
+        case 'chats':
+          return rooms
+        case 'messages': {
+          const rows = history.get(x.key)
+          if (x.before) await new Promise((r) => setTimeout(r, 80))
+          return rows
+            .filter((m) => (!x.before || +m.id < x.before.row) && (!x.query || m.body.includes(x.query)))
+            .slice(0, x.take)
+        }
+        case 'status':
+          return [{ connected: true }]
+        case 'accountPhone':
+          return { phone: '+1 202 555 010' + first }
+        case 'auth':
+          if (p.source === 'Telegram' && x.op === 'begin' && [1, 2].includes(p.apiId)) {
+            const stage =
+              p.apiId === 1 ? 'initial' : p.apiHash === 'a'.repeat(32) ? 'changed-id' : 'changed-hash'
+            return { step: 'phone', error: 'TELEGRAM_CONFIG', note: 'fixture-' + stage }
+          }
+          if (x.op === 'answer' && x.fields.code)
+            return { step: 'max-password', fields: [{ id: 'password', label: 'Пароль MAX' }] }
+          if (x.op === 'answer' && x.fields.password === 'fixture-rejected')
+            return { step: 'max-password', error: 'MAX_PASSWORD_INVALID', note: 'Проверьте пароль' }
+          return {
+            step: x.op === 'answer' ? 'ready' : x.fields?.method === 'qr' ? 'qr' : 'max-code',
+            fields: [{ id: 'code', label: 'Код подтверждения' }],
+            qr: x.fields?.method === 'qr' ? 'testvalue' : null,
+          }
+        case 'draft':
+          return { text: drafts.get(x.key) || '' }
+        case 'saveDraft':
+          drafts.set(x.key, x.text)
+          return {}
+        case 'send': {
+          const t = Date.now()
+          history.get(x.key).unshift({
+            author: 'Вы',
+            time: t,
+            body: x.text,
+            key: x.key,
+            delivery: 'accepted',
+            id: '109',
+            cursor: { t, row: 109 },
+          })
+          return { receipt: 'accepted' }
+        }
+        case 'markRead':
+          rooms.find((r) => r.key === x.key).unread = 0
+          return { ok: true }
+        case 'download':
+          if (speech) return { base64: fs.readFileSync(process.env.PV_VOICE_TEST_JFK).toString('base64') }
+          throw Error('NOT_FOUND')
+        case 'avatar':
+          return {}
+        default:
+          throw Error('UNSUPPORTED')
+      }
+    },
+  }
+}
+app
+  .whenReady()
+  .then(async () => {
+    if (!fs.existsSync(path.join(root, 'accounts.v1')) && process.env.PV_FIXTURE === 'chats') {
+      const vault = new Vault(root, storage)
+      for (const [name, source] of [
+        ['Работа', 'MAX'],
+        ['Личный', 'WhatsApp'],
+        ['Семья', 'MAX'],
+      ]) {
+        const p = vault.add({ name, source })
+        p.ready = true
+        const ref = JSON.stringify([
+          'voice',
+          JSON.stringify([source, p.slot, String(vault.data.profiles.length - 1)]),
+          '106',
+          0,
+          'ru',
+        ])
+        if (!speech) vault.cache(p, ref, 'Пример расшифровки голосового сообщения.')
+      }
+      if (speech) vault.data.settings.language = 'en'
+      vault.data.settings.theme = 'dark'
+      vault.data.settings.notify = false
+      vault.save()
+    }
+    if (speech) {
+      const voice = path.join(root, 'voice')
+      fs.mkdirSync(voice, { recursive: true })
+      const checksums = require('../voice/checksums.json')
+      for (const name of Object.keys(checksums)) {
+        const dest = path.join(voice, name)
+        if (name.endsWith('.exe')) {
+          fs.copyFileSync(process.env.PV_VOICE_NATIVE, dest)
+          checksums[name] = require('node:crypto')
+            .createHash('sha256')
+            .update(fs.readFileSync(dest))
+            .digest('hex')
+        } else fs.copyFileSync(path.resolve(__dirname, '../../../releases/WinVoice', name), dest)
+      }
+    }
+    await boot({ root, storage, open, resources: root })
+  })
+  .catch(() => app.exit(3))

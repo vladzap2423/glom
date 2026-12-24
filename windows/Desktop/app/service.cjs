@@ -1,0 +1,437 @@
+'use strict'
+const fs = require('node:fs'),
+  path = require('node:path')
+const { check, safeCode, openDirect, visible, forProfile } = require('./core.cjs')
+const { openTelegram } = require('../telegram/index.cjs')
+const { transcribe } = require('../voice/index.cjs')
+const allowed = new Set([
+  'messages',
+  'send',
+  'markRead',
+  'upload',
+  'download',
+  'capabilities',
+  'requestHistory',
+  'lookupContact',
+  'addContact',
+  'react',
+  'command',
+  'draft',
+  'saveDraft',
+  'setLocalName',
+])
+const writes = new Set(['send', 'markRead', 'upload', 'addContact', 'react', 'command', 'setLocalName'])
+class Service {
+  constructor({ vault, resources, emit, open, notify }) {
+    Object.assign(this, { vault, resources, emit, notify })
+    this.open = open || this.connect
+    this.accounts = new Map()
+    this.work = new Map()
+    this.previewGeneration = 0
+    this.voiceJobs = new Map()
+    this.queue = Promise.resolve()
+    this.dir = path.join(vault.root, 'local')
+    fs.mkdirSync(this.dir, { recursive: true })
+    for (const p of vault.data.profiles) this.attach(p)
+  }
+  attach(p) {
+    this.accounts.set(p.slot, {
+      p,
+      rows: [],
+      online: false,
+      revision: 0,
+      pendingIncoming: new Map(),
+      controller: new AbortController(),
+    })
+  }
+  get(slot) {
+    const a = this.accounts.get(slot)
+    check(a, 'INVALID_PROFILE')
+    return a
+  }
+  snapshot() {
+    return Array.from(this.accounts.values(), (a) => {
+      const { slot, name, color, source, phone, ready } = a.p
+      return {
+        slot,
+        name,
+        color,
+        source,
+        phone,
+        ready,
+        connected: a.online,
+        revision: a.revision,
+        error: a.error,
+        chats: visible(a.p, a.rows),
+      }
+    })
+  }
+  publish() {
+    this.emit('profiles', this.snapshot())
+  }
+  async connect(p) {
+    const key = Buffer.from(p.key, 'base64')
+    try {
+      if (p.source === 'Telegram')
+        return await openTelegram({
+          ...p,
+          directory: path.join(this.dir, p.slot),
+          resources: path.join(this.resources, 'telegram'),
+          key,
+        })
+      return await openDirect({
+        ...p,
+        exe: path.join(this.resources, 'pingvela-direct' + (process.platform === 'win32' ? '.exe' : '')),
+        dir: this.dir,
+        key,
+      })
+    } finally {
+      key.fill(0)
+    }
+  }
+  async sdk(a, op, input = {}) {
+    check(!a.controller.signal.aborted, 'CLOSED')
+    const client = (a.client ??= Promise.resolve().then(() => this.open(a.p)))
+    let api
+    try {
+      api = await client
+      check(!a.controller.signal.aborted, 'CLOSED')
+      return await api.call(op, input)
+    } catch (e) {
+      if (
+        a.client === client &&
+        (!api || ['CLOSED', 'OPEN_FAILED', 'TELEGRAM_UNAVAILABLE'].includes(e.message))
+      ) {
+        a.client = null
+        a.online = false
+        a.lastCheck = 0
+        a.cursor = null
+        client.then((x) => x.close()).catch(() => {})
+      }
+      throw e
+    }
+  }
+  async auth(slot, input) {
+    const a = this.get(slot)
+    check(['begin', 'answer', 'poll'].includes(input.op))
+    const state = await this.sdk(a, 'auth', input)
+    check(!a.controller.signal.aborted, 'CLOSED')
+    if (state.step === 'ready') {
+      a.p.ready = true
+      a.online = true
+      a.lastCheck = 0
+      a.error = null
+      this.vault.save()
+      this.publish()
+      this.tick(a)
+    }
+    return state
+  }
+  async refresh(a) {
+    if (a.loading) {
+      a.again = true
+      return a.loading
+    }
+    a.loading = this.load(a)
+    try {
+      await a.loading
+    } finally {
+      a.loading = null
+      if (a.again && !a.controller.signal.aborted) {
+        a.again = false
+        this.refresh(a).catch(() => {})
+      }
+    }
+  }
+  async load(a) {
+    const rows = [],
+      ids = new Set()
+    for (let offset = 0; ; offset += 250) {
+      const page = await this.sdk(a, 'chats', { take: 250, offset })
+      let added = 0
+      for (const c of page || [])
+        if (!ids.has(c.key)) {
+          ids.add(c.key)
+          rows.push(c)
+          added++
+        }
+      if (!added || page.length < 250) break
+    }
+    if (a.controller.signal.aborted) return
+    const previous = new Map(a.rows.map((c) => [c.key, c]))
+    a.rows = rows
+    for (const key of a.pendingIncoming.keys()) if (!ids.has(key)) a.pendingIncoming.delete(key)
+    a.revision++
+    const fresh = a.loaded
+    a.loaded = true
+    this.publish()
+    if (fresh)
+      for (const chat of visible(a.p, rows)) {
+        const old = previous.get(chat.key)
+        if (
+          !chat.lastId ||
+          old?.lastId === chat.lastId ||
+          (!chat.unread && !this.vault.data.settings.automatic) ||
+          chat.lastTime < Math.max(old?.lastTime || 0, (a.started || Date.now()) - 10000)
+        )
+          continue
+        const pending = a.pendingIncoming.get(chat.key)
+        a.pendingIncoming.set(chat.key, { chat, old: pending ? pending.old : old, attempts: 0 })
+      }
+    this.drainIncoming(a)
+  }
+  // The chat list can change before the corresponding message reaches the
+  // local store. Retry on later polls, even when the change cursor is stable.
+  drainIncoming(a) {
+    let active = 0
+    for (const job of a.pendingIncoming.values()) if (job.running) active++
+    for (const [key, job] of a.pendingIncoming) {
+      if (active >= 4 || a.controller.signal.aborted) break
+      if (job.running) continue
+      if (a.rows.find((row) => row.key === key)?.lastId !== job.chat.lastId) {
+        a.pendingIncoming.delete(key)
+        continue
+      }
+      active++
+      job.running = true
+      job.attempts++
+      this.incoming(a, job.chat, job.old)
+        .catch(() => false)
+        .then((complete) => {
+          if (a.pendingIncoming.get(key) !== job) return
+          if (complete || job.attempts >= 4) a.pendingIncoming.delete(key)
+          else job.running = false
+        })
+    }
+  }
+  async incoming(a, chat, old) {
+    const key = chat.key
+    const generation = this.previewGeneration
+    const msgs = await this.call(a.p.slot, 'messages', {
+      key,
+      take: this.vault.data.settings.automatic ? Math.min(50, Math.max(8, chat.unread || 0)) : 1,
+      localOnly: true,
+    })
+    const current = a.rows.find((c) => c.key === key)
+    if (a.controller.signal.aborted || current?.lastId !== chat.lastId) return true
+    if (!msgs?.length) return false
+    const latest = msgs[0]
+    if (latest.id !== chat.lastId) return false
+    if (current.unread && latest.author !== 'Вы' && !latest.outgoing && !a.p.chats[key]?.muted)
+      this.notify(a.p, current, latest)
+    if (generation === this.previewGeneration && this.vault.data.settings.automatic)
+      for (const m of msgs) {
+        if (m.id === old?.lastId || m.time < Math.max(old?.lastTime || 0, a.started - 10000)) break
+        if (m.author === 'Вы' || m.outgoing) continue
+        for (const file of m.files || [])
+          if (file.kind === 'voice')
+            this.emit('voice', { slot: a.p.slot, key, id: m.id, index: file.index || 0 })
+      }
+    return true
+  }
+  async tick(a) {
+    if (a.checking || !a.p.ready || a.controller.signal.aborted) return
+    a.checking = true
+    try {
+      if (!a.started) a.started = Date.now()
+      const fresh = !a.cursor
+      const change = await this.sdk(a, 'changes', { since: a.cursor || '', waitMs: 0 })
+      if (change.changed || fresh) {
+        await this.refresh(a)
+        a.cursor = change.cursor
+      } else this.drainIncoming(a)
+      if (!a.lastCheck || Date.now() - a.lastCheck > 10000) {
+        const was = a.online,
+          err = a.error,
+          phone = a.p.phone
+        if (a.p.source === 'WhatsApp' && !a.online)
+          await this.sdk(a, 'auth', { op: 'begin', fields: { method: 'restore' } })
+        const s = (await this.sdk(a, 'status'))[0]
+        if (a.controller.signal.aborted) return
+        a.online = !!s?.connected
+        a.error = null
+        if (a.online && (!phone || !was || fresh)) {
+          const result = await this.sdk(a, 'accountPhone', {}).catch(() => ({}))
+          if (a.controller.signal.aborted) return
+          if (result?.phone && phone !== result.phone) {
+            a.p.phone = result.phone
+            this.vault.save()
+          }
+        } else if (!a.online) {
+          const auth = await this.sdk(a, 'auth', { op: 'poll', fields: {} }).catch(() => ({}))
+          if (['phone', 'disconnected', 'qr'].includes(auth.step) || auth.qr) a.error = 'LOGIN_REQUIRED'
+          else if (auth.error) a.error = auth.error
+        }
+        if (a.controller.signal.aborted) return
+        a.lastCheck = Date.now()
+        if (was !== a.online || err !== a.error || phone !== a.p.phone || fresh) this.publish()
+      }
+    } catch (e) {
+      if (!a.controller.signal.aborted) {
+        a.online = false
+        a.error = safeCode(e)
+        this.publish()
+      }
+    } finally {
+      a.checking = false
+    }
+  }
+  start() {
+    const tick = () => {
+      for (const a of this.accounts.values()) this.tick(a)
+    }
+    tick()
+    this.timer = setInterval(tick, 1200)
+  }
+  async call(slot, op, input) {
+    const a = this.get(slot),
+      p = a.p
+    check(allowed.has(op), 'INVALID_OPERATION')
+    if (!['lookupContact', 'addContact'].includes(op)) forProfile(p, input.key)
+    if (input.request?.to) forProfile(p, input.request.to)
+    const result = await this.sdk(a, op, input)
+    if (writes.has(op)) this.refresh(a).catch(() => {})
+    if (op === 'messages') return (result || []).filter((m) => m.time > (p.chats[input.key]?.until || 0))
+    return result
+  }
+  clearPreviews() {
+    this.previewGeneration++
+    for (const job of this.voiceJobs.values()) job.controller.abort()
+    this.voiceJobs.clear()
+    for (const profile of this.vault.data.profiles) this.vault.clear(profile)
+  }
+  async avatar(slot, key) {
+    const a = this.get(slot),
+      p = a.p,
+      id = 'avatar:' + key
+    forProfile(p, key)
+    const cached = this.vault.cache(p, id)
+    if (cached && Date.now() - cached.at < 4 * 3600000) return cached.image
+    const generation = this.previewGeneration
+    const workId = generation + ':' + slot + id
+    if (!this.work.has(workId)) {
+      this.work.set(
+        workId,
+        this.sdk(a, 'avatar', { key })
+          .then((v) => {
+            if (
+              a.controller.signal.aborted ||
+              generation !== this.previewGeneration ||
+              !v?.base64 ||
+              v.base64.length > 5500000
+            )
+              return
+            this.vault.cache(p, id, { at: Date.now(), image: v.base64 })
+            if (cached && v.base64 !== cached.image) this.emit('avatar', { slot, key, image: v.base64 })
+            return v.base64
+          })
+          .catch(() => null)
+          .finally(() => this.work.delete(workId))
+      )
+    }
+    return cached?.image || this.work.get(workId)
+  }
+  cancelTranscript({ slot, key, id, index, language }) {
+    forProfile(this.get(slot).p, key)
+    const ref = JSON.stringify(['voice', key, id, index, language])
+    const job = this.voiceJobs.get(ref)
+    if (job) {
+      this.voiceJobs.delete(ref)
+      job.controller.abort()
+    }
+  }
+  async transcript({
+    slot,
+    key,
+    id,
+    index,
+    wav,
+    language = this.vault.data.settings.language,
+    generation = this.previewGeneration,
+  }) {
+    const a = this.get(slot),
+      p = a.p
+    forProfile(p, key)
+    check(
+      generation === this.previewGeneration && language === this.vault.data.settings.language,
+      'CLOSED'
+    )
+    const ref = JSON.stringify(['voice', key, id, index, language])
+    const text = this.vault.cache(p, ref)
+    if (text || !wav) return text || null
+    check(wav instanceof Uint8Array && wav.length <= 57600044)
+    if (!this.voiceJobs.has(ref)) {
+      const controller = new AbortController()
+      const signal = AbortSignal.any([a.controller.signal, controller.signal])
+      const task = this.queue
+        .then(async () => {
+          check(
+            !signal.aborted &&
+              generation === this.previewGeneration &&
+              language === this.vault.data.settings.language,
+            'CLOSED'
+          )
+          const result = await transcribe(Buffer.from(wav), {
+            resources: path.join(this.resources, 'voice'),
+            language,
+            signal,
+          })
+          check(
+            !signal.aborted &&
+              generation === this.previewGeneration &&
+              language === this.vault.data.settings.language,
+            'CLOSED'
+          )
+          check(result?.trim(), 'NO_SPEECH')
+          this.vault.cache(p, ref, result)
+          return result
+        })
+        .finally(() => {
+          if (this.voiceJobs.get(ref)?.controller === controller) this.voiceJobs.delete(ref)
+        })
+      this.voiceJobs.set(ref, { controller, task })
+      this.queue = task.catch(() => {})
+    }
+    return this.voiceJobs.get(ref).task
+  }
+  preference(slot, key, action, value) {
+    const a = this.get(slot),
+      p = a.p,
+      c = a.rows.find((c) => c.key === key)
+    check(c, 'INVALID_CHAT')
+    const pref = (p.chats[key] ??= {})
+    if (action === 'remove') {
+      pref.until = Math.max(Date.now(), c.lastTime || 0)
+      delete pref.pinned
+      delete pref.archived
+      this.sdk(a, 'saveDraft', { key, text: '' }).catch(() => {})
+    } else {
+      check(['muted', 'pinned', 'archived'].includes(action))
+      pref[action] = !!value
+    }
+    this.vault.save()
+    this.publish()
+  }
+  async remove(slot, { unfinishedOnly = false } = {}) {
+    const a = this.get(slot)
+    check(!unfinishedOnly || !a.p.ready, 'PROFILE_ALREADY_LINKED')
+    a.controller.abort()
+    if (a.client) await a.client.then((c) => c.close()).catch(() => {})
+    this.accounts.delete(slot)
+    this.vault.data.profiles = this.vault.data.profiles.filter((p) => p.slot !== slot)
+    this.vault.save()
+    this.publish()
+    this.vault.clear(a.p)
+    fs.rmSync(path.join(this.dir, slot), { recursive: true, force: true, maxRetries: 3 })
+  }
+  async close() {
+    clearInterval(this.timer)
+    await Promise.allSettled(
+      Array.from(this.accounts.values(), async (a) => {
+        a.controller.abort()
+        if (a.client) await (await a.client).close()
+      })
+    )
+  }
+}
+module.exports = { Service }

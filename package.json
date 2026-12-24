@@ -1,0 +1,46 @@
+{
+  "name": "pingvela",
+  "version": "1.0.0-rc.2",
+  "private": true,
+  "main": "tricore/index.cjs",
+  "types": "tricore/index.d.ts",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "npm run build && node --test tricore/test/*.test.cjs gateway/*.test.mjs runtime/*.test.mjs mcp/*.test.mjs",
+    "example": "node tricore/example.cjs",
+    "verify:all": "node vendor/verify.cjs && npm test",
+    "build": "npm run build --workspace sdk",
+    "demo": "npm run build && node gateway/demo.mjs",
+    "gateway": "npm run build && node gateway/serve.mjs",
+    "host": "npm run build && node --env-file-if-exists=.env.pingvela gateway/host.mjs",
+    "pack:sdk": "npm run build && node scripts/pack-runtime.mjs && npm pack --workspace sdk --pack-destination releases",
+    "setup": "node scripts/init.mjs"
+  },
+  "dependencies": {
+    "@cacheable/node-cache": "1.7.6",
+    "@hapi/boom": "9.1.4",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "async-mutex": "0.5.0",
+    "baileys-core": "0.6.1",
+    "better-sqlite3-multiple-ciphers": "13.2.0",
+    "https-proxy-agent": "^7.0.6",
+    "libsignal": "7.0.1",
+    "long": "5.3.2",
+    "lru-cache": "11.6.0",
+    "pino": "9.14.0",
+    "prebuilt-tdlib": "^0.1008072.0",
+    "protococktail": "3.1058448691.0",
+    "qrcode": "^1.5.4",
+    "tdl": "^8.1.0",
+    "ws": "8.23.3",
+    "zod": "^4.6.7"
+  },
+  "workspaces": [
+    "sdk"
+  ],
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

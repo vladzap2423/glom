@@ -1,0 +1,4 @@
+module CPingVelaCore {
+    header "pingvela_core.h"
+    export *
+}

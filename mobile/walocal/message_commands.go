@@ -1,0 +1,66 @@
+package walocal
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/types"
+	"google.golang.org/protobuf/proto"
+)
+
+func (c *Client) pinMessage(chat types.JID, id string, now time.Time) (*waE2E.Message, error) {
+	item, err := c.stored(chat, id)
+	if err != nil {
+		return nil, err
+	}
+	sender, err := types.ParseJID(str(item["_sender"]))
+	if err != nil || sender.IsEmpty() {
+		return nil, invalid
+	}
+	if item["_own"] == true {
+		sender = types.EmptyJID
+	}
+	return &waE2E.Message{
+		PinInChatMessage: &waE2E.PinInChatMessage{
+			Key:               c.wa.BuildMessageKey(chat, sender, id),
+			Type:              waE2E.PinInChatMessage_PIN_FOR_ALL.Enum(),
+			SenderTimestampMS: proto.Int64(now.UnixMilli()),
+		},
+		MessageContextInfo: &waE2E.MessageContextInfo{MessageAddOnDurationInSecs: proto.Uint32(86400)},
+	}, nil
+}
+
+func (c *Client) forwardMessage(chat types.JID, id, destinationKey string) (types.JID, *waE2E.Message, error) {
+	destination, err := c.destination(map[string]any{"key": destinationKey})
+	if err != nil {
+		return types.EmptyJID, nil, err
+	}
+	item, err := c.stored(chat, id)
+	if err != nil {
+		return types.EmptyJID, nil, err
+	}
+	message, err := original(item)
+	if err != nil {
+		return types.EmptyJID, nil, err
+	}
+	// Copy only text and the forwarding marker. Quotes, mentions, attachments
+	// and chat-specific context from the source aren't sent to the destination.
+	body := first(message.GetConversation(), message.GetExtendedTextMessage().GetText())
+	context := message.GetExtendedTextMessage().GetContextInfo()
+	if strings.TrimSpace(body) == "" || context.GetExpiration() != 0 {
+		return types.EmptyJID, nil, errors.New("UNSUPPORTED_MESSAGE")
+	}
+	score := context.GetForwardingScore()
+	if score < ^uint32(0) {
+		score++
+	}
+	forwarded := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
+		Text: proto.String(body),
+		ContextInfo: &waE2E.ContextInfo{
+			IsForwarded: proto.Bool(true), ForwardingScore: proto.Uint32(score),
+		},
+	}}
+	return destination, forwarded, nil
+}

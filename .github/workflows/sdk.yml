@@ -1,0 +1,61 @@
+name: PingVela SDK
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: npm run verify:all
+      - name: Build and test Windows Desktop from a clean checkout
+        if: runner.os == 'Windows'
+        working-directory: windows/Desktop
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm.cmd ci --no-fund --no-audit
+          npm.cmd run build
+          npm.cmd test
+      - run: npm run demo
+      - run: npm run pack:sdk
+      - run: python -m pip install --require-hashes -r max-platforms.lock
+      - run: python -m unittest discover -s tricore/test
+      - run: node scripts/interop.mjs windows
+      - if: runner.os == 'Windows'
+        run: |
+          ./android/build.ps1 -Test
+          dotnet run --project windows/PingVela.KeyTests
+      - if: runner.os != 'Windows'
+        run: node scripts/interop.mjs android
+      - if: runner.os == 'macOS'
+        run: |
+          node scripts/interop.mjs apple
+          sh android/local/smoke-mac.sh
+          sh apple/scripts/keychain-simulator-smoke.sh
+          cd apple
+          xcodebuild -scheme PingVelaTelegram -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - if: runner.os == 'Linux'
+        run: |
+          sh scripts/test-package.sh
+          docker build -f deploy/Dockerfile -t pingvela:1.0.0-rc.1 .
+          sh scripts/test-container.sh

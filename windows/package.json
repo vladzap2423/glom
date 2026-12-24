@@ -1,0 +1,1 @@
+{"name":"pingvela-windows-starter","version":"1.0.0-rc.2","private":true,"type":"module","dependencies":{"@pingvela/runtime":"file:packages/pingvela-runtime-1.0.0-rc.2.tgz"}}

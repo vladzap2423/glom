@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import tricore from "../tricore/index.cjs";
+import { createOutbox } from "./outbox.mjs";
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), "outbox-"));
+  const store = tricore.openStore("live", false, dir, { plaintextFixture: true });
+  const core = new tricore.TriCore(store);
+  t.after(async () => { await core.close(); rmSync(dir, { recursive: true, force: true }); });
+  return { core, store };
+}
+test("offline persistence, idempotency, cancellation and dispatch", async t => {
+  const { core } = fixture(t);
+  let ready = false;
+  const calls = [];
+  core.send = async payload => { calls.push(payload); };
+  let box = createOutbox(core, { isReady: () => ready });
+  const request = { requestId: "1", key: "chat", text: "hello" };
+  assert.equal(box.enqueue(request).state, "queued");
+  assert.deepEqual(box.enqueue(request), box.list()[0]);
+  assert.throws(() => box.enqueue({ ...request, text: "different" }), /conflict/);
+  box.enqueue({ ...request, requestId: "2" });
+  assert.equal(box.cancel("2").state, "cancelled");
+  box.flush();
+  await delay(5);
+  assert.equal(calls.length, 0);
+  box.close();
+  box = createOutbox(core, { isReady: () => ready });
+  ready = true;
+  box.flush();
+  await delay(5);
+  assert.equal(box.list()[0].state, "sent");
+  assert.equal(calls.length, 1);
+  box.close();
+});
+test("timeout and recovery require manual reconciliation", async t => {
+  const { core, store } = fixture(t);
+  let calls = 0;
+  core.send = () => { calls++; return new Promise(() => {}); };
+  let box = createOutbox(core, { isReady: () => true, timeoutMs: 10 });
+  box.enqueue({ requestId: "1", key: "chat", text: "hello" });
+  box.flush();
+  await delay(30);
+  assert.equal(box.list()[0].state, "uncertain");
+  box.flush();
+  assert.equal(calls, 1);
+  assert.equal(box.resolve("1", false).state, "cancelled");
+  box.close();
+  store.run("update text_outbox set state='sending' where request_id='1'");
+  box = createOutbox(core, { isReady: () => true });
+  assert.equal(box.list()[0].state, "uncertain");
+  assert.equal(box.resolve("1", true).state, "sent");
+  box.close();
+});
+test("send errors and shutdown never retry", async t => {
+  const { core } = fixture(t);
+  core.send = async () => { throw Error("private failure"); };
+  const box = createOutbox(core, { isReady: () => true });
+  box.enqueue({ requestId: "1", key: "chat", text: "hello" });
+  box.flush();
+  await delay(5);
+  assert.equal(box.list()[0].state, "uncertain");
+  core.send = () => new Promise(() => {});
+  box.enqueue({ requestId: "2", key: "other", text: "hello" });
+  box.flush();
+  box.close();
+  const next = createOutbox(core, { isReady: () => false });
+  assert.equal(next.list()[1].state, "uncertain");
+  next.close();
+});

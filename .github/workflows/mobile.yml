@@ -1,0 +1,104 @@
+name: PingVela direct mobile SDK
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - 'android/**'
+      - 'apple/**'
+      - 'package.json'
+      - '.github/workflows/mobile.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+      - 'android/**'
+      - 'apple/**'
+      - 'package.json'
+      - '.github/workflows/mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NDK_VERSION: '28.2.13676358'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mobile/go.mod
+          cache-dependency-path: mobile/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Test Go and install mobile binding tools
+        working-directory: mobile
+        run: |
+          go test -mod=readonly ./...
+          version="$(go list -mod=readonly -m -f '{{.Version}}' golang.org/x/mobile)"
+          go install "golang.org/x/mobile/cmd/gomobile@$version" "golang.org/x/mobile/cmd/gobind@$version"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build AAR and check APK packaging
+        run: |
+          mobile/build-android.sh
+          android/mobile/test-emulator.sh --build-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-direct-android
+          path: releases/pingvela-mobile.aar
+          if-no-files-found: error
+
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mobile/go.mod
+          cache-dependency-path: mobile/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test Go and install mobile binding tools
+        working-directory: mobile
+        run: |
+          go test -mod=readonly ./...
+          version="$(go list -mod=readonly -m -f '{{.Version}}' golang.org/x/mobile)"
+          go install "golang.org/x/mobile/cmd/gomobile@$version" "golang.org/x/mobile/cmd/gobind@$version"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build and package the Apple SDK
+        run: |
+          mobile/build-apple.sh
+          mobile/package-apple.sh
+      - name: Run offline iOS simulator smoke test
+        run: |
+          device="$(xcrun simctl list --json devices available | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          for runtime in reversed(runtimes):
+              if ".iOS-" not in runtime:
+                  continue
+              for device in runtimes[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No iOS simulator is available")
+          ')"
+          xcrun simctl bootstatus "$device" -b
+          PV_SIMULATOR="$device" apple/mobile/test-simulator.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-direct-ios
+          path: releases/pingvela-ios-*.zip
+          if-no-files-found: error

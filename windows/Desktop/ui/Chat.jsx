@@ -1,0 +1,664 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ArrowDown,
+  Search,
+  Ellipsis,
+  Check,
+  CheckCheck,
+  Clock3,
+  Reply,
+  Copy,
+  Forward,
+  Pencil,
+  Trash2,
+  X,
+  ChevronDown,
+  ChevronUp,
+  AlertCircle,
+  BellOff,
+  Pin,
+} from 'lucide-react'
+import {
+  Button,
+  Avatar,
+  Dialog,
+  Confirm,
+  Spin,
+  chatTitle,
+  accountName,
+  clock,
+  date,
+  invoke,
+  sdk,
+  own,
+  toast,
+  fail,
+  errorText,
+} from './shared'
+import { Composer } from './Composer'
+import { Media } from './Media'
+const PAGE = 48
+export function merge(old, rows) {
+  const all = new Map(old.map((m) => [m.id, m]))
+  for (const row of rows) all.set(row.id, row)
+  return [...all.values()].sort((a, b) => a.time - b.time || (a.cursor?.row || 0) - (b.cursor?.row || 0))
+}
+function Delivery({ value }) {
+  const labels = {
+    accepted: 'Принято сервисом',
+    delivered: 'Доставлено',
+    delivered_some: 'Доставлено части участников',
+    read: 'Прочитано',
+    read_some: 'Прочитано частью участников',
+    pending: 'Отправляется',
+    failed: 'Ошибка отправки',
+  }
+  if (!labels[value]) return null
+  const Icon =
+    value === 'accepted'
+      ? Check
+      : value === 'pending'
+        ? Clock3
+        : value === 'failed'
+          ? AlertCircle
+          : CheckCheck
+  return (
+    <span className={'delivery ' + value} title={labels[value]}>
+      <Icon />
+    </span>
+  )
+}
+function Text({ body }) {
+  return body.split(/(https?:\/\/[^\s<>]+)/giu).map((text, i) =>
+    i % 2 ? (
+      <a
+        key={i}
+        href={text}
+        onClick={(e) => {
+          e.preventDefault()
+          invoke('external', text).catch(fail)
+        }}
+      >
+        {text}
+      </a>
+    ) : (
+      text
+    )
+  )
+}
+function day(m) {
+  const now = new Date(),
+    d = new Date(m.time)
+  if (now.toDateString() === d.toDateString()) return 'Сегодня'
+  now.setDate(now.getDate() - 1)
+  if (now.toDateString() === d.toDateString()) return 'Вчера'
+  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+export function Chat({ p, c, settings, active, openMenu, choose }) {
+  const [rows, setRows] = useState([]),
+    [status, setStatus] = useState('loading'),
+    [older, loading] = useState(''),
+    [bottom, near] = useState(true),
+    [context, setContext] = useState(null),
+    [drop, add] = useState(null),
+    [drag, setDrag] = useState(false),
+    [menu, pop] = useState(null),
+    [search, find] = useState(false),
+    [q, setQ] = useState(''),
+    [prompt, confirm] = useState(null),
+    [forward, forwardTo] = useState(null),
+    [readIssue, warn] = useState(false)
+  const scroll = useRef(),
+    box = useRef(),
+    end = useRef(true),
+    anchor = useRef(null),
+    live = useRef(true),
+    inflight = useRef(false),
+    lastRead = useRef(''),
+    ticket = useRef(0),
+    lastQuery = useRef(''),
+    waiting = useRef(null),
+    initial = useRef(true)
+  const call = (op, input = {}) => sdk(p.slot, op, { key: c.key, ...input })
+  const newest = rows.at(-1),
+    byId = new Map(rows.map((m) => [m.id, m]))
+  function remember() {
+    const s = scroll.current
+    if (!s) return
+    const top = s.getBoundingClientRect().top
+    const el = Array.from(s.querySelectorAll('[data-id]')).find(
+      (el) => el.getBoundingClientRect().bottom >= top
+    )
+    if (el) anchor.current = { id: el.dataset.id, offset: el.getBoundingClientRect().top - top }
+  }
+  function update(data, replace = false, prepend = false, fullPage = false) {
+    if (!live.current) return
+    if (prepend || !end.current) remember()
+    if (prepend) {
+      end.current = false
+      near(false)
+    }
+    setRows((old) => {
+      if (replace) return merge([], data)
+      if (!prepend && fullPage) {
+        const edge = data.at(-1)?.cursor
+        if (!edge) return []
+        // The returned range replaces the tail. Anything above the boundary was
+        // loaded separately and stays in place, even when a remote edit arrives.
+        const history = old.filter(
+          (m) => m.time < edge.t || (m.time === edge.t && m.cursor?.row < edge.row)
+        )
+        return merge(history, data)
+      }
+      return merge(old, data)
+    })
+    setStatus('ready')
+  }
+  function toEnd() {
+    end.current = true
+    near(true)
+    const s = scroll.current
+    if (s) s.scrollTop = s.scrollHeight
+  }
+  useLayoutEffect(() => {
+    const s = scroll.current
+    if (!s) return
+    if (end.current) toEnd()
+    else if (anchor.current) {
+      const el = Array.from(s.querySelectorAll('[data-id]')).find(
+        (n) => n.dataset.id === anchor.current.id
+      )
+      if (el)
+        s.scrollTop +=
+          el.getBoundingClientRect().top - s.getBoundingClientRect().top - anchor.current.offset
+    }
+    anchor.current = null
+  }, [rows])
+  useEffect(() => {
+    const ob = new ResizeObserver(() => {
+      if (end.current) toEnd()
+    })
+    ob.observe(box.current)
+    return () => {
+      live.current = false
+      ob.disconnect()
+    }
+  }, [])
+  async function refresh(network = false) {
+    const n = ++ticket.current,
+      change = q !== lastQuery.current
+    lastQuery.current = q
+    if (change) {
+      toEnd()
+      setRows([])
+      loading('')
+      waiting.current = null
+      setStatus('loading')
+    }
+    try {
+      const data = await call('messages', { take: PAGE, query: q, localOnly: !q })
+      if (n !== ticket.current || !live.current) return
+      update(data, change || !!q, false, p.source !== 'Telegram' || data.length === PAGE)
+      if (network && !q) {
+        const fresh = await call('messages', { take: PAGE })
+        if (n === ticket.current && live.current) update(fresh, false, false, true)
+      }
+    } catch {
+      if (n === ticket.current) setStatus('error')
+    }
+  }
+  useEffect(() => {
+    const first = initial.current
+    initial.current = false
+    const t = setTimeout(() => refresh(first || (!!p.connected && !q && rows.length === 0)), q ? 240 : 0)
+    return () => clearTimeout(t)
+  }, [p.revision, p.connected, q])
+  async function page(manual = false) {
+    if (
+      inflight.current ||
+      !rows.length ||
+      older === 'end' ||
+      (!manual && ['request', 'failed', 'waiting'].includes(older))
+    )
+      return
+    const first = rows[0],
+      query = q
+    inflight.current = true
+    loading('loading')
+    try {
+      let local = await call('messages', { before: first.cursor, localOnly: true, take: PAGE, query })
+      if (query !== lastQuery.current) return
+      if (local.length) update(local, false, true)
+      if (!query && p.source === 'WhatsApp' && !local.length) {
+        if (manual) {
+          const result = await call('requestHistory', { lastId: first.id })
+          if (!result.ok) throw Error(result.error)
+          waiting.current = first.cursor
+          loading('waiting')
+        } else loading('request')
+        return
+      }
+      if (!query && p.source !== 'WhatsApp' && local.length < PAGE) {
+        const fresh = await call('messages', { before: first.cursor, take: PAGE })
+        if (query !== lastQuery.current) return
+        if (fresh.length) update(fresh, false, true)
+        if (fresh.length > local.length) local = fresh
+      }
+      loading(local.length ? '' : p.connected ? 'end' : 'failed')
+    } catch (e) {
+      loading('failed')
+      if (manual) fail(e)
+    } finally {
+      inflight.current = false
+    }
+  }
+  useEffect(() => {
+    if (!waiting.current || older !== 'waiting') return
+    const before = waiting.current
+    let ok = true
+    call('messages', { localOnly: true, before, take: PAGE })
+      .then((data) => {
+        if (data.length && ok) {
+          waiting.current = null
+          update(data, false, true)
+          loading('')
+        }
+      })
+      .catch(() => {})
+    return () => {
+      ok = false
+    }
+  }, [p.revision, older])
+  useEffect(() => {
+    if (older === 'waiting') {
+      const t = setTimeout(() => {
+        waiting.current = null
+        loading('request')
+      }, 30000)
+      return () => clearTimeout(t)
+    }
+  }, [older])
+  useEffect(() => {
+    invoke('view', { key: c.key, bottom: bottom && !search && active })
+    return () => {
+      invoke('view', { key: '', bottom: false })
+    }
+  }, [bottom, active, search])
+  useEffect(() => {
+    if (
+      !settings.autoRead ||
+      !active ||
+      !!menu ||
+      !!prompt ||
+      !!forward ||
+      !bottom ||
+      search ||
+      !p.connected ||
+      !c.unread ||
+      !c.lastId ||
+      newest?.id !== c.lastId ||
+      lastRead.current === c.lastId
+    )
+      return
+    const t = setTimeout(() => {
+      if (!end.current || !live.current) return
+      lastRead.current = c.lastId
+      call('markRead', { lastId: c.lastId, remote: true })
+        .then((r) => {
+          if (r?.ok === false) throw Error()
+          warn(false)
+        })
+        .catch((e) => {
+          lastRead.current = ''
+          if (e.message !== 'NOT_VISIBLE') warn(true)
+        })
+    }, 450)
+    return () => clearTimeout(t)
+  }, [
+    settings.autoRead,
+    active,
+    menu,
+    prompt,
+    forward,
+    bottom,
+    p.connected,
+    c.unread,
+    c.lastId,
+    newest?.id,
+    search,
+    readIssue,
+  ])
+  useEffect(() => {
+    if (!readIssue) return
+    const t = setTimeout(() => warn(false), 15000)
+    return () => clearTimeout(t)
+  }, [readIssue])
+  useEffect(() => {
+    function key(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        find(true)
+      }
+      if (e.key === 'Escape') {
+        pop(null)
+        find(false)
+        setQ('')
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  function onScroll() {
+    const s = scroll.current
+    end.current = s.scrollHeight - s.scrollTop - s.clientHeight < 38
+    near(end.current)
+    if (s.scrollTop < 130 && !end.current && !q) page()
+  }
+  function actions(e, m) {
+    e.preventDefault()
+    e.stopPropagation()
+    pop({
+      m,
+      x: Math.max(14, Math.min(innerWidth - 248, e.clientX)),
+      y: Math.max(44, Math.min(innerHeight - 320, e.clientY)),
+    })
+  }
+  async function cmd(m, op, extra) {
+    await call('command', { request: { id: m.id, op, ...extra } })
+    if (op === 'deleteMessage') setRows((old) => old.filter((row) => row.id !== m.id))
+    else if (op === 'forward') toast('Сообщение переслано')
+    else if (op === 'pin') toast('Запрос на закрепление отправлен')
+    refresh()
+  }
+  function react(m, emoji) {
+    pop(null)
+    call('react', { id: m.id, emoji })
+      .then(() => refresh())
+      .catch(fail)
+  }
+  const group = c.id?.endsWith?.('@g.us') || String(c.id).startsWith('-')
+  return (
+    <section
+      className="conversation"
+      onDragOver={(e) => {
+        e.preventDefault()
+        setDrag(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDrag(false)
+        add(e.dataTransfer.files[0])
+      }}
+    >
+      <div className="chatHead row">
+        <Avatar c={c} p={p} size={38} />
+        <div className="stretch">
+          <h3 className="clip">
+            {chatTitle(c)} {c.pref.muted && <BellOff size={14} />}
+          </h3>
+          <small className="clip" title={accountName(p)}>
+            <i className={'dot ' + (p.connected ? 'online' : '')} />
+            {p.source}
+            {p.name !== p.source ? ' · ' + p.name : p.phone ? ' · ' + p.phone : ''}
+            {!p.connected ? ' · Нет связи' : ''}
+          </small>
+        </div>
+        <Button
+          title="Поиск в переписке"
+          onClick={() => {
+            find(!search)
+            setQ('')
+          }}
+        >
+          <Search />
+        </Button>
+        <Button title="Меню чата" onClick={(e) => openMenu(e, c)}>
+          <Ellipsis />
+        </Button>
+      </div>
+      {search && (
+        <div className="search row">
+          <Search />
+          <input
+            placeholder="Поиск в переписке"
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <Button
+            title="Скрыть поиск"
+            onClick={() => {
+              find(false)
+              setQ('')
+            }}
+          >
+            <X />
+          </Button>
+        </div>
+      )}
+      {(status === 'error' || readIssue) && (
+        <button
+          className="inlineError"
+          onClick={() => {
+            warn(false)
+            refresh(true)
+          }}
+        >
+          {readIssue ? 'Не удалось отметить прочитанным.' : 'Не удалось обновить историю.'} Повторить
+        </button>
+      )}
+      <div
+        className="messages"
+        ref={scroll}
+        onScroll={onScroll}
+        onWheel={(e) => {
+          if (e.deltaY < 0 && scroll.current.scrollTop <= 100) page()
+        }}
+      >
+        <div ref={box} className="content" style={{ '--font': (settings.scale / 100) * 15 + 'px' }}>
+          {!rows.length ? (
+            <div className="empty">
+              {status === 'loading' ? (
+                <Spin />
+              ) : q ? (
+                'Ничего не найдено'
+              ) : p.connected ? (
+                'Здесь пока нет сообщений'
+              ) : (
+                'Локальная история пока пуста'
+              )}
+            </div>
+          ) : (
+            <div className="older">
+              {older === 'loading' ? (
+                <Spin />
+              ) : older === 'end' ? (
+                <small>Начало доступной истории</small>
+              ) : older === 'waiting' ? (
+                <small>История запрошена у телефона…</small>
+              ) : (
+                <button onClick={() => page(true)}>
+                  {older === 'request'
+                    ? 'Запросить историю с телефона'
+                    : older === 'failed'
+                      ? 'Повторить загрузку'
+                      : 'Загрузить предыдущие'}
+                </button>
+              )}
+            </div>
+          )}
+          {rows.map((m, i) => {
+            const previous = rows[i - 1],
+              me = own(m),
+              newDay = !previous || day(previous) !== day(m),
+              lead = newDay || previous.author !== m.author || m.time - previous.time > 300000
+            const quoted = byId.get(m.reply) || m.quote
+            const body =
+              m.files?.length &&
+              (/^[[［].*[\]］]$/u.test(m.body) ||
+                ['Голосовое сообщение', 'Фото', 'Файл', 'Видео', 'Аудио'].includes(m.body))
+                ? ''
+                : m.body
+            return (
+              <div key={m.id} data-id={m.id}>
+                {newDay && (
+                  <div className="day">
+                    <span>{day(m)}</span>
+                  </div>
+                )}
+                <div className={'line ' + (me ? 'out ' : '') + (lead ? 'lead' : '')}>
+                  <div
+                    className={'bubble ' + (m.files?.length ? 'rich' : '')}
+                    onContextMenu={(e) => actions(e, m)}
+                    onDoubleClick={() => setContext({ reply: m })}
+                  >
+                    {group && !me && lead && <strong className="sender">{m.author}</strong>}
+                    {m.reply && (
+                      <div className="quote">
+                        <b>{quoted?.author || 'Ответ'}</b>
+                        <span>{quoted?.body || 'Сообщение из истории'}</span>
+                      </div>
+                    )}
+                    {(m.files || []).map((file, index) => (
+                      <Media key={index} {...{ file, index, p, m, settings }} />
+                    ))}
+                    {body && (
+                      <span className="body">
+                        <Text body={body} />
+                      </span>
+                    )}
+                    <span className="time" title={date(m.time).toLocaleString('ru')}>
+                      {clock(m.time)}
+                      {me && <Delivery value={m.delivery} />}
+                    </span>
+                    {m.reactions?.length > 0 && (
+                      <div className="reactions">
+                        {m.reactions.map((r, j) => (
+                          <button key={j} onClick={() => react(m, r.emoji)}>
+                            {r.emoji} {r.count}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <Button
+                    title="Действия с сообщением"
+                    className="messageMenu"
+                    onClick={(e) => actions(e, m)}
+                  >
+                    <ChevronDown />
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+      {!bottom && (
+        <Button title="Вниз" className="toEnd" onClick={toEnd}>
+          <ArrowDown />
+        </Button>
+      )}
+      <Composer
+        {...{ p, c, settings, context, setContext, drop }}
+        onSent={() => {
+          find(false)
+          setQ('')
+          toEnd()
+          refresh(true)
+        }}
+      />
+      {drag && <div className="drop">Перетащите файл в чат</div>}
+      {menu && (
+        <div
+          className="shield"
+          onClick={() => pop(null)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            pop(null)
+          }}
+        >
+          <div className="menu" style={{ left: menu.x, top: menu.y }}>
+            <div className="reactions">
+              {['👍', '❤️', '🔥', '👏', '😂', '😮'].map((emoji) => (
+                <button key={emoji} onClick={() => react(menu.m, emoji)}>
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <button onClick={() => setContext({ reply: menu.m })}>
+              <Reply />
+              Ответить
+            </button>
+            <button onClick={() => invoke('copy', menu.m.body || '').catch(fail)}>
+              <Copy />
+              Копировать
+            </button>
+            <button onClick={() => forwardTo(menu.m)}>
+              <Forward />
+              Переслать
+            </button>
+            <button onClick={() => cmd(menu.m, 'pin').catch(fail)}>
+              <Pin />
+              Закрепить
+            </button>
+            {own(menu.m) && !menu.m.files?.length && (
+              <button onClick={() => setContext({ edit: menu.m })}>
+                <Pencil />
+                Изменить
+              </button>
+            )}
+            {own(menu.m) && (
+              <button
+                className="red"
+                onClick={() =>
+                  confirm({
+                    title: 'Удалить сообщение?',
+                    text:
+                      'Запрос на удаление будет отправлен в ' +
+                      p.source +
+                      '. Сообщение может исчезнуть и у собеседников.',
+                    action: 'Удалить',
+                    accept: () => cmd(menu.m, 'deleteMessage'),
+                  })
+                }
+              >
+                <Trash2 />
+                Удалить
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {prompt && <Confirm {...prompt} close={() => confirm(null)} />}
+      {forward && (
+        <Dialog title="Кому переслать" close={() => forwardTo(null)}>
+          <div className="pickChat">
+            {p.chats.map((row) => (
+              <button
+                className="row"
+                key={row.key}
+                onClick={() => {
+                  confirm({
+                    title: 'Переслать сообщение?',
+                    action: 'Переслать',
+                    text: chatTitle(row) + ' · ' + accountName(p),
+                    danger: false,
+                    accept: () => cmd(forward, 'forward', { to: row.key }),
+                  })
+                  forwardTo(null)
+                }}
+              >
+                <Avatar c={row} p={p} size={34} />
+                {chatTitle(row)}
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+    </section>
+  )
+}

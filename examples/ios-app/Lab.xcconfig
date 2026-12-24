@@ -1,0 +1,19 @@
+#include? "Local.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = io.pingvela.lab.$(DEVELOPMENT_TEAM:default=local)
+CODE_SIGN_STYLE = Automatic
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = PingVela Lab
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Микрофон нужен для записи голосового сообщения. Отправка только после подтверждения.
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 7
+TARGETED_DEVICE_FAMILY = 1
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+SWIFT_VERSION = 5.0
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+PRODUCT_NAME = PingVelaLab
+ALWAYS_SEARCH_USER_PATHS = NO

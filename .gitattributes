@@ -1,0 +1,11 @@
+# Keep shell scripts and source assets reproducible on all three platforms.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh text eol=lf
+*.png binary
+*.icns binary
+*.ico binary
+*.jpg binary
+# vendor/verify.cjs compares the exact upstream file bytes.
+vendor/** -text !eol
