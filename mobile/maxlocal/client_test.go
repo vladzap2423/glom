@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"pingvela.local/mobile/core"
 	"pingvela.local/mobile/history"
 	"pingvela.local/mobile/internal/voice"
 	"strings"
@@ -270,7 +271,7 @@ func TestWebSocketLoginHistoryAndSend(t *testing.T) {
 			t.Error("Invalid upload request")
 		}
 		raw, err := io.ReadAll(req.Body)
-		if err != nil || (!mp4(raw) && !oggOpus(raw)) {
+		if err != nil || (!mp4(raw) && !core.OggOpusHeader(raw)) {
 			t.Error("Wrong upload content")
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(""))}, nil
