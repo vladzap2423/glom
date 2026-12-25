@@ -1,3 +1,4 @@
+import { Viewer } from './Viewer'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownToLine,
@@ -413,7 +414,16 @@ export function Media({ m, file, index, p, settings }) {
       {saving ? <Spin /> : <ArrowDownToLine />}
     </Button>
   )
-  async function load() {
+  const [aspect, ratio] = useState(0),
+    [broken, previewError] = useState(false),
+    [seconds, setSeconds] = useState(0)
+  useEffect(
+    () => () => {
+      if (data?.startsWith('blob:')) URL.revokeObjectURL(data)
+    },
+    [data]
+  )
+  async function load(open = false) {
     if (data || busy) return
     wait(true)
     err(false)
@@ -428,7 +438,12 @@ export function Media({ m, file, index, p, settings }) {
               ? 'image/gif'
               : 'image/jpeg'
         : 'video/mp4'
-      set('data:' + mime + ';base64,' + b)
+      if (video) {
+        const raw = Uint8Array.fromBase64 ? Uint8Array.fromBase64(b) : bytes(b)
+        const type = raw[0] === 0x1a && raw[1] === 0x45 ? 'video/webm' : mime
+        set(URL.createObjectURL(new Blob([raw], { type })))
+      } else set('data:' + mime + ';base64,' + b)
+      if (open) zoom(true)
     } catch {
       err(true)
     } finally {
@@ -436,7 +451,12 @@ export function Media({ m, file, index, p, settings }) {
     }
   }
   useEffect(() => {
-    if (!photo || !settings.autoPhoto || data) return
+    if (
+      (!photo && !(video && file.size > 0 && file.size <= 5 * 1024 * 1024)) ||
+      !settings.autoPhoto ||
+      data
+    )
+      return
     const ob = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -459,12 +479,19 @@ export function Media({ m, file, index, p, settings }) {
     )
   if (photo || video)
     return (
-      <div className="photo" ref={ref}>
+      <div
+        className="photo"
+        ref={ref}
+        style={
+          aspect ? { width: 'min(380px, ' + 51 * aspect + 'vh, ' + 450 * aspect + 'px)' } : undefined
+        }
+      >
         {data ? (
           photo ? (
             <button onClick={() => zoom(true)} title="Открыть фотографию">
               <img
                 alt={title}
+                onLoad={(e) => ratio(e.target.naturalWidth / e.target.naturalHeight)}
                 src={data}
                 onError={() => {
                   err(true)
@@ -473,10 +500,34 @@ export function Media({ m, file, index, p, settings }) {
               />
             </button>
           ) : (
-            <video controls src={data} preload="metadata" />
+            <button className="videoPreview" title="Открыть видео" onClick={() => zoom(true)}>
+              {broken ? (
+                <Video size={36} />
+              ) : (
+                <video
+                  onError={() => previewError(true)}
+                  muted
+                  playsInline
+                  src={data}
+                  preload="auto"
+                  onLoadedMetadata={(e) => {
+                    const el = e.currentTarget
+                    if (el.videoHeight) ratio(el.videoWidth / el.videoHeight)
+                    if (Number.isFinite(el.duration) && el.duration > 0) {
+                      setSeconds(Math.round(el.duration))
+                      el.currentTime = Math.min(0.5, el.duration / 3)
+                    }
+                  }}
+                />
+              )}
+              <span>
+                <Play size={22} />
+                {broken ? 'Открыть видео' : duration(seconds || file.duration || 0)}
+              </span>
+            </button>
           )
         ) : (
-          <button className="placeholder" onClick={load} disabled={busy}>
+          <button className="placeholder" onClick={() => load(true)} disabled={busy}>
             {busy ? (
               <Spin />
             ) : error ? (
@@ -487,7 +538,7 @@ export function Media({ m, file, index, p, settings }) {
             ) : video ? (
               <>
                 <Video />
-                Смотреть видео {duration(file.duration || 0)}
+                Смотреть {duration(file.duration || 0)}
               </>
             ) : (
               <>
@@ -498,11 +549,7 @@ export function Media({ m, file, index, p, settings }) {
           </button>
         )}
         {save}
-        {large && (
-          <Dialog wide title="Фотография" close={() => zoom(false)}>
-            <img className="bigImage" src={data} alt={title} />
-          </Dialog>
-        )}
+        {large && <Viewer src={data} title={title} video={video} close={() => zoom(false)} save={save} />}
       </div>
     )
   return (

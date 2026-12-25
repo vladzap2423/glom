@@ -112,7 +112,7 @@ func (c *Client) Call(op string, input map[string]any) (any, error) {
 		if op == "markRead" {
 			return nil, errors.New("MAX_READ_CONNECTION")
 		}
-		return nil, errors.New("MAX is offline")
+		return nil, errors.New("OFFLINE")
 	}
 	cid, err := c.chat(input)
 	if err != nil {
@@ -158,7 +158,7 @@ func (c *Client) chat(input fields) (int64, error) {
 func (c *Client) message(chat int64, value any) (int64, error) {
 	id := text(value)
 	mid, ok := number(id)
-	if !ok || mid <= 0 {
+	if !ok || mid == 0 || identifier(mid) != id {
 		return 0, errors.New("Invalid MAX message")
 	}
 	if _, err := c.history.Get(identifier(chat), id); err != nil {
@@ -220,6 +220,9 @@ func (c *Client) command(chat int64, input fields) (any, error) {
 	}
 	id, err := c.message(chat, input["id"])
 	if err != nil {
+		if op == "forward" {
+			return nil, errors.New("MAX_FORWARD_SOURCE")
+		}
 		return nil, err
 	}
 	note := fields{"note": "MAX принял команду"}
@@ -255,18 +258,63 @@ func (c *Client) command(chat int64, input fields) (any, error) {
 	case "forward":
 		target, err := c.chat(fields{"key": input["to"]})
 		if err != nil {
-			return nil, err
+			return nil, errors.New("MAX_FORWARD_TARGET")
 		}
 		result, err := c.w.invoke(c.ctx, 64, fields{"chatId": target, "notify": true,
-			"message": fields{"cid": -c.nextCID(), "attaches": []any{}, "link": fields{
-				"type": "FORWARD", "chatId": chat, "messageId": identifier(id),
+			"message": fields{"cid": c.nextCID(), "text": "", "elements": []any{}, "attaches": []any{}, "link": fields{
+				"type": "FORWARD", "chatId": chat, "messageId": id,
 			}},
 		})
 		if err != nil {
-			return nil, err
+			var rejection apiError
+			if errors.As(err, &rejection) {
+				// Do not return raw server text or retry an uncertain send.
+				reason := strings.ToUpper(strings.NewReplacer(".", "_", "-", "_").Replace(rejection.code))
+				switch {
+				case rejectionCode(rejection) == "MAX_LIMIT":
+					return nil, errors.New("MAX_LIMIT")
+				case strings.Contains(reason, "NOT_FOUND"), strings.Contains(reason, "NOT_EXIST"):
+					return nil, errors.New("MAX_FORWARD_MISSING")
+				case strings.Contains(reason, "FORBIDDEN"), strings.Contains(reason, "DENIED"), strings.Contains(reason, "NOT_ALLOWED"):
+					return nil, errors.New("MAX_FORWARD_DENIED")
+				case strings.Contains(reason, "INVALID"), strings.Contains(reason, "BAD_REQUEST"), strings.Contains(reason, "BAD_PARAM"):
+					return nil, errors.New("MAX_FORWARD_FORMAT")
+				}
+				return nil, errors.New("MAX_FORWARD_REJECTED")
+			}
+			return nil, errors.New("SEND_UNCONFIRMED")
 		}
-		_, err = c.recordReceipt(target, result)
-		return note, err
+		// A sparse receipt still identifies the new message. Keep the
+		// original's local display fields, not its author or delivery state.
+		m, remote := unwrapMessage(result)
+		link := object(m["link"])
+		if m == nil || (remote != "" && remote != identifier(target)) || (identifier(m["sender"]) != "" && identifier(m["sender"]) != c.session.Account) {
+			return nil, errors.New("SEND_UNCONFIRMED")
+		}
+		mid := identifier(m["id"])
+		if mid == "" {
+			return nil, errors.New("SEND_UNCONFIRMED")
+		}
+		if text(m["text"]) == "" && len(list(m["attaches"])) == 0 && object(link["message"]) == nil && (link == nil || text(link["type"]) == "FORWARD") {
+			original, e := c.history.Get(identifier(chat), identifier(id))
+			if e != nil {
+				return nil, errors.New("SEND_UNCONFIRMED")
+			}
+			m["link"] = fields{"type": "FORWARD", "message": fields{"text": original["body"]}}
+			if _, ok := number(m["time"]); !ok || text(m["status"]) == "REMOVED" {
+				return nil, errors.New("SEND_UNCONFIRMED")
+			}
+			row := c.messageRow(identifier(target), m, false)
+			row["files"], row["_attachments"] = original["files"], original["_attachments"]
+			err = c.history.Put(identifier(target), row)
+		} else {
+			_, err = c.recordReceipt(target, result)
+		}
+		if err != nil {
+			return nil, errors.New("SEND_UNCONFIRMED")
+		}
+		c.updated = time.Now()
+		return fields{"note": "MAX принял пересылку", "receipt": "accepted", "id": mid}, nil
 	}
 	return nil, errors.New("Unsupported MAX command")
 }

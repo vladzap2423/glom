@@ -68,14 +68,16 @@ async function fixture(t) {
 }
 
 test('A delayed local message is retried on stable polls, then notified and transcribed exactly once', async (t) => {
-  const { state, voices, reads, alerts, voice, key, slot, poll } = await fixture(t)
+  const { svc,state, voices, reads, alerts, voice, key, slot, poll } = await fixture(t)
   await poll({})
   state.messages = [{ ...voice, id: 'old' }]
   await poll()
   assert.deepEqual(alerts, [])
   assert.deepEqual(voices, [])
+  const revision=svc.get(slot).revision
   state.messages = [voice]
   await poll()
+  assert.ok(svc.get(slot).revision>revision)
   await poll()
   await poll({ unread: 2 })
   assert.deepEqual(alerts, ['new'])

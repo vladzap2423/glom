@@ -377,6 +377,9 @@ func (c *Client) storeWithDelivery(evt *events.Message, live bool, delivery stri
 		"_proto": base64.StdEncoding.EncodeToString(data), "_sender": sender, "_own": info.IsFromMe,
 		"_unread": live && !info.IsFromMe && !isEdit,
 	}
+	if replyInfo(msg).GetIsForwarded() {
+		item["forwarded"] = true
+	}
 	previous, err := c.history.Get(info.Chat.String(), info.ID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err

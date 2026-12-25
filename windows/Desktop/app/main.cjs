@@ -1,6 +1,7 @@
 'use strict'
 const {
   app,
+  net,
   session,
   ipcMain,
   Menu,
@@ -142,6 +143,12 @@ async function boot({
   const file = path.join(ui, 'index.html'),
     url = pathToFileURL(file).href
   const vault = new Vault(root, storage)
+  let cacheQueue = Promise.resolve()
+  const maintain = (mode) => {
+    const scan = cacheQueue.then(() => require('./cache.cjs').cacheUsage(vault, mode))
+    cacheQueue = scan.catch(() => {})
+    return scan
+  }
   const { settings, agents } = vault.data
   let win,
     tray,
@@ -153,6 +160,80 @@ async function boot({
   const alerts = new Set()
   const send = (name, val) => {
     if (win && !win.isDestroyed()) win.webContents.send('state', name, val)
+  }
+  const releases = require('./releases.cjs')
+  const onlineUpdates = app.isPackaged && process.platform === 'win32' && process.arch === 'x64' && !open
+  const releaseRoot = path.join(root, 'updates')
+  const current = require('../package.json').version
+  const fetchRelease = (url, options) => net.fetch(url, options)
+  let available = null,
+    checking = null,
+    installing = false,
+    percent = null
+  const releaseState = () => ({
+    version: available?.version,
+    percent,
+    bytes: available?.bytes,
+    delta: !!available?.from,
+  })
+  const publishRelease = () => send('release', releaseState())
+  async function checkRelease() {
+    if (!onlineUpdates || installing || closeStarted) return releaseState()
+    if (!checking)
+      checking = releases
+        .checkRelease(fetchRelease, current, process.argv.includes('--pv-full-update'))
+        .then((item) => {
+          available = item
+          publishRelease()
+          return releaseState()
+        })
+        .catch((e) => {
+          throw Error(e.message === 'UPDATE_NO_BASE' ? 'UPDATE_NO_BASE' : 'UPDATE_NETWORK')
+        })
+        .finally(() => {
+          checking = null
+        })
+    return checking
+  }
+  async function installRelease(version) {
+    if (checking) await checking
+    check(
+      onlineUpdates &&
+        !closeStarted &&
+        !installing &&
+        !update &&
+        available &&
+        available.version === version,
+      'UPDATE_INVALID'
+    )
+    installing = true
+    percent = 0
+    publishRelease()
+    try {
+      const dest = await releases.downloadBest(
+        fetchRelease,
+        available,
+        current,
+        releaseRoot,
+        (n) => {
+          percent = n
+          publishRelease()
+        },
+        (full) => {
+          available = full
+          percent = 0
+          publishRelease()
+        }
+      )
+      if (closeStarted) return
+      update = dest
+      app.quit()
+    } catch (e) {
+      installing = false
+      percent = null
+      publishRelease()
+      throw Error(e.message === 'UPDATE_INVALID' ? 'UPDATE_INVALID' : 'UPDATE_NETWORK')
+    }
   }
   function show(key) {
     if (!win || win.isDestroyed()) return
@@ -195,6 +276,7 @@ async function boot({
       (win?.isFocused() && focusedKey === c.key && atEnd)
     )
       return
+    send('incoming', { key: c.key, slot: p.slot })
     const note = new Notification({
       title: settings.preview ? c.title : 'PingVela',
       body: settings.preview
@@ -214,7 +296,14 @@ async function boot({
     })
     note.show()
   }
-  const svc = new Service({ vault, resources, emit, notify, open })
+  const svc = new Service({
+    vault,
+    resources,
+    emit,
+    notify,
+    open,
+    resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  })
   const agent = createAgentServer({
     snapshot: () =>
       svc
@@ -275,11 +364,12 @@ async function boot({
       minHeight: 610,
       show: false,
       frame: false,
+      thickFrame: false,
       roundedCorners: true,
       hasShadow: true,
       icon,
       title: 'PingVela',
-      backgroundColor: '#161e20',
+      backgroundColor: '#000000',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
         sandbox: true,
@@ -315,7 +405,11 @@ async function boot({
       'leave-full-screen',
     ])
       win.on(e, () =>
-        send('frame', { focused: focused(), max: win.isMaximized(), full: win.isFullScreen() })
+        send('frame', {
+          focused: focused(),
+          max: win.isMaximized(),
+          full: e === 'enter-full-screen' || (e !== 'leave-full-screen' && win.isFullScreen()),
+        })
       )
     win.once('ready-to-show', () => {
       if (!process.argv.includes('--tray') || !vault.data.profiles.some((p) => p.ready)) show()
@@ -358,16 +452,80 @@ async function boot({
   menu()
   app.on('activate', () => show())
   app.on('second-instance', () => show())
+  // A separate modal surface leaves the chat's normal and maximized bounds untouched.
+  let viewer
+  function openViewer(data) {
+    check(!viewer && !closeStarted && typeof data.title === 'string', 'BUSY')
+    check(
+      data.video
+        ? data.bytes instanceof Uint8Array && data.bytes.length <= 36 * 1024 * 1024
+        : typeof data.src === 'string' &&
+            data.src.length <= 48 * 1024 * 1024 &&
+            /^data:image\/(png|jpeg|webp|gif);base64,/.test(data.src)
+    )
+    const bounds = require('electron').screen.getDisplayMatching(win.getBounds()).bounds
+    const child = new BrowserWindow({
+      ...bounds,
+      parent: win,
+      modal: true,
+      show: false,
+      fullscreen: true,
+      frame: false,
+      thickFrame: false,
+      backgroundColor: '#000000',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        webviewTag: false,
+        devTools: !app.isPackaged,
+        autoplayPolicy: 'no-user-gesture-required',
+      },
+    })
+    child.setMenu(null)
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    child.webContents.on('will-navigate', (e) => e.preventDefault())
+    child.webContents.once('render-process-gone', () => {
+      if (!child.isDestroyed()) child.destroy()
+    })
+    return new Promise((resolve, reject) => {
+      viewer = { child, data }
+      child.once('closed', () => {
+        const result = viewer?.result
+        viewer = null
+        resolve(result)
+      })
+      child.once('ready-to-show', () => {
+        if (!child.isDestroyed()) child.show()
+      })
+      child.loadFile(file, { hash: 'viewer' }).catch(() => {
+        reject(Error('MEDIA_UNAVAILABLE'))
+        if (!child.isDestroyed()) child.destroy()
+      })
+    })
+  }
   async function handle(name, p) {
     switch (name) {
+      case 'checkRelease':
+        return checkRelease()
+      case 'installRelease':
+        return installRelease(p.version)
       case 'get':
         return {
           profiles: svc.snapshot(),
           settings,
-          version: require('../package.json').version,
+          version: current,
+          release: releaseState(),
           agent: { ...agentState(), error: agentError },
           frame: { focused: focused(), max: win.isMaximized(), full: win.isFullScreen() },
         }
+      case 'viewerOpen':
+        return openViewer(p)
+      case 'viewerDismiss':
+        viewer?.child.destroy()
+        return
       case 'frame':
         switch (p) {
           case 'close':
@@ -399,6 +557,8 @@ async function boot({
         svc.publish()
         return a.slot
       }
+      case 'folder':
+        return svc.folder(p)
       case 'profile': {
         const a = svc.get(p.slot).p
         if (p.color && /^#[a-f0-9]{6}$/i.test(p.color)) a.color = p.color
@@ -437,25 +597,35 @@ async function boot({
       }
       case 'setting': {
         check(Object.hasOwn(defaults, p.key) && typeof p.value === typeof defaults[p.key])
+        const colors = ['default', 'mint', 'blue', 'purple', 'rose', 'sand', 'gray']
         const options = {
+          cacheDays: [1, 7, 30, 90, 0],
+          cacheLimit: [64, 128, 256, 512, 1024],
+          incomingColor: colors,
+          outgoingColor: colors,
           theme: ['system', 'dark', 'light'],
           density: ['normal', 'compact'],
+          chatWidth: ['icons', 'min', 'max'],
           language: ['auto', 'ru', 'en'],
           scale: [90, 100, 110, 120],
         }
+        if (p.key === 'outlineColor') check(/^#[a-f0-9]{6}$/.test(p.value))
         if (options[p.key]) check(options[p.key].includes(p.value))
         if (p.key === 'startup')
           app.setLoginItemSettings({ openAtLogin: p.value, name: 'PingVela', args: ['--tray'] })
         settings[p.key] = p.value
+        if (['cacheDays', 'cacheLimit'].includes(p.key)) await maintain('auto')
         vault.save()
         menu()
         send('settings', settings)
         return
       }
+      case 'cacheUsage':
+        return maintain('report')
       case 'clear':
         svc.clearPreviews()
         send('clear')
-        return
+        return maintain('clear')
       case 'agent': {
         check(focused(), 'NOT_VISIBLE')
         if (p.action === 'copy') {
@@ -526,6 +696,7 @@ async function boot({
         return true
       }
       case 'upgrade': {
+        check(!installing && !update, 'BUSY')
         const result = await dialog.showOpenDialog(win, {
           title: 'Установить обновление PingVela',
           filters: [{ name: 'Установщик PingVela', extensions: ['exe'] }],
@@ -562,6 +733,21 @@ async function boot({
   }
   ipcMain.handle('pingvela', async (event, name, p) => {
     try {
+      if (viewer && event.sender === viewer.child.webContents) {
+        check(
+          event.senderFrame === event.sender.mainFrame && event.senderFrame.url === url + '#viewer',
+          'INVALID_ORIGIN'
+        )
+        if (name === 'viewerData') {
+          const result = viewer.data
+          viewer.data = null
+          return { result }
+        }
+        check(name === 'viewerExit', 'INVALID_OPERATION')
+        viewer.result = p
+        viewer.child.destroy()
+        return {}
+      }
       check(
         event.sender === win.webContents &&
           event.senderFrame === win.webContents.mainFrame &&
@@ -578,18 +764,48 @@ async function boot({
     e.preventDefault()
     if (closeStarted) return
     closeStarted = true
+    viewer?.child.destroy()
     Promise.race([
       Promise.allSettled([agent.stop(), svc.close()]),
       new Promise((res) => setTimeout(res, 8000)),
     ]).finally(() => {
       quitting = true
       tray.destroy()
-      if (update) spawn(update, [], { detached: true, stdio: 'ignore' }).unref()
+      if (update) {
+        const child = spawn(update, installing ? ['/S', '/PVUPDATE'] : [], {
+          detached: true,
+          windowsHide: installing,
+          stdio: 'ignore',
+          cwd: path.dirname(update),
+        })
+        child.once('error', () =>
+          dialog.showErrorBox(
+            'PingVela',
+            'Не удалось запустить установщик. Откройте PingVela и повторите обновление.'
+          )
+        )
+        child.unref()
+      }
       app.quit()
     })
   })
   create()
   svc.start()
+  if (onlineUpdates) {
+    const poll = () => checkRelease().catch(() => {})
+    releases
+      .clean(releaseRoot)
+      .catch(() => {})
+      .finally(poll)
+    const timer = setInterval(poll, 4 * 3600000)
+    timer.unref()
+    app.once('before-quit', () => clearInterval(timer))
+  }
+  const clean = () => maintain('auto').catch(() => {})
+  clean()
+  const cleanupTimer = setInterval(clean, 15 * 60 * 1000)
+  cleanupTimer.unref()
+  app.once('before-quit', () => clearInterval(cleanupTimer))
 }
 module.exports = { boot }
 function launch(devResources) {

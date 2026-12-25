@@ -259,6 +259,15 @@ func TestReactionAggregationAndScopedCommands(t *testing.T) {
 	if _, _, err := client.forwardMessage(chat, id, `["WhatsApp","other","456-789@g.us"]`); err == nil {
 		t.Fatal("accepted a destination from another account")
 	}
+	photo := &events.Message{Info: message.Info, Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
+		Caption: proto.String("Photo"), Mimetype: proto.String("image/jpeg"), ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String("private")},
+	}}}
+	photo.Info.ID = "photo"
+	client.onEvent(client.wa, photo)
+	_, copy, err := client.forwardMessage(chat, "photo", client.history.Key(otherChat.String()))
+	if err != nil || copy.GetImageMessage().GetCaption() != "Photo" || !replyInfo(copy).GetIsForwarded() || replyInfo(copy).GetStanzaID() != "" {
+		t.Fatalf("photo forward: %v %v", copy, err)
+	}
 }
 
 func TestLiveEditUpdatesOriginalAndRejectsStaleReplay(t *testing.T) {

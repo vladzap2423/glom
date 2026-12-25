@@ -429,6 +429,9 @@ func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string,
 				}
 				m["cursor"] = map[string]any{"t": t, "row": seq}
 				m["reply"] = extra["reply"]
+				if extra["forwarded"] == true {
+					m["forwarded"] = true
+				}
 				for _, k := range []string{"files", "reactions"} {
 					v, _ := extra[k].([]any)
 					if v == nil {

@@ -1,8 +1,11 @@
+import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Folders'
+import { FullViewer } from './Viewer'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import {
   Archive,
   ArchiveRestore,
+  FolderPlus,
   Inbox,
   Search,
   Plus,
@@ -19,6 +22,7 @@ import {
   MessageCircle,
   SlidersHorizontal,
   ArrowRight,
+  ArrowUpCircle,
   ChevronLeft,
   Sailboat,
   Check,
@@ -165,12 +169,141 @@ function Rename({ chat, close }) {
     </Dialog>
   )
 }
+function ProfileButton({ p, index, active, select, menu }) {
+  const [top, position] = useState(null)
+  const name = accountName(p)
+  const status = p.connected
+    ? 'В сети'
+    : p.error === 'LOGIN_REQUIRED'
+      ? 'Нужен вход'
+      : p.error
+        ? 'Нет связи'
+        : 'Подключение…'
+  const show = (e) =>
+    position(Math.min(innerHeight - 108, Math.max(42, e.currentTarget.getBoundingClientRect().top - 14)))
+  return (
+    <button
+      className={'profile ' + (active ? 'current' : '')}
+      aria-label={name + ' · ' + status}
+      onContextMenu={(e) => {
+        position(null)
+        menu(e, p)
+      }}
+      onClick={() => {
+        position(null)
+        select()
+      }}
+      onMouseEnter={show}
+      onMouseLeave={() => position(null)}
+      onFocus={(e) => {
+        if (e.currentTarget.matches(':focus-visible')) show(e)
+      }}
+      onBlur={() => position(null)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') position(null)
+      }}
+    >
+      <Logo p={p} />
+      <Count chats={p.chats} />
+      {top !== null && (
+        <span className="profileHint" role="tooltip" style={{ top }}>
+          <strong>
+            {p.name}
+            {index < 9 && <kbd>Ctrl+{index + 1}</kbd>}
+          </strong>
+          <span>{p.phone || 'Номер не указан'}</span>
+          <small>
+            <i className={'dot ' + (p.connected ? 'online' : '')} /> {status}
+          </small>
+        </span>
+      )}
+    </button>
+  )
+}
+const widths = ['icons', 'min', 'max']
+function saveWidth(value) {
+  return invoke('setting', { key: 'chatWidth', value }).catch(fail)
+}
+function ListDivider({ width, preview }) {
+  const drag = useRef(null)
+  const index = widths.indexOf(width)
+  function target(e) {
+    const { x, start } = drag.current
+    const dx = e.clientX - x
+    const step = Math.abs(dx) < 36 ? 0 : Math.abs(dx) > 250 ? 2 : 1
+    return widths[Math.max(0, Math.min(2, start + Math.sign(dx) * step))]
+  }
+  return (
+    <div
+      className="listDivider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Ширина списка чатов"
+      tabIndex={0}
+      aria-valuemin={0}
+      aria-valuemax={2}
+      aria-valuenow={index}
+      aria-valuetext={['Только иконки', 'Минимальная', 'Максимальная'][index]}
+      title="Перетащите или нажмите, чтобы изменить ширину списка"
+      onKeyDown={(e) => {
+        const next = {
+          ArrowLeft: Math.max(0, index - 1),
+          ArrowRight: Math.min(2, index + 1),
+          Home: 0,
+          End: 2,
+          Enter: (index + 1) % 3,
+        }[e.key]
+        if (typeof next === 'number') {
+          e.preventDefault()
+          saveWidth(widths[next])
+        }
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !e.isPrimary) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        drag.current = { x: e.clientX, start: index }
+      }}
+      onPointerMove={(e) => {
+        if (drag.current && e.isPrimary) preview(target(e))
+      }}
+      onPointerUp={(e) => {
+        if (!drag.current || !e.isPrimary) return
+        const next =
+          Math.abs(e.clientX - drag.current.x) < 5 ? widths[(drag.current.start + 1) % 3] : target(e)
+        drag.current = null
+        preview(next)
+        saveWidth(next).finally(() => preview(null))
+      }}
+      onLostPointerCapture={() => {
+        if (drag.current) {
+          drag.current = null
+          preview(null)
+        }
+      }}
+    />
+  )
+}
 function App() {
+  const [previewWidth, preview] = useState(null)
+  const focusSearch = useRef(false)
+  function openSearch() {
+    if (input.current?.closest('[data-width="icons"]') == null) input.current?.focus()
+    else if (input.current) {
+      focusSearch.current = true
+      saveWidth('min')
+    }
+  }
   const [state, init] = useState(null),
     [profileList, profiles] = useState([]),
+    [release, setRelease] = useState(null),
     [settings, prefs] = useState(null),
     [agent, setAgent] = useState(null),
     [frame, windowState] = useState({}),
+    [folderId, folderPick] = useState(''),
+    [folderMenu, openFolderMenu] = useState(null),
+    [folderChat, setFolderChat] = useState(null),
+    [folderEdit, editFolder] = useState(null),
+    [incoming, alertChat] = useState(null),
     [tab, route] = useState(''),
     [selected, pick] = useState(''),
     [q, search] = useState(''),
@@ -191,9 +324,35 @@ function App() {
   const rows = ready.flatMap((p) => p.chats.map((c) => ({ ...c, p })))
   const chat = rows.find((c) => c.key === selected)
   const all = !account
+  const width = previewWidth || settings?.chatWidth || 'min'
+  const icons = width === 'icons'
+  useEffect(() => {
+    if (icons || !focusSearch.current || !input.current) return
+    focusSearch.current = false
+    input.current?.focus()
+  }, [icons])
+  const folder = account?.folders?.find((f) => f.id === folderId)
+  const members = folder && new Set(folder.keys)
+  const incomingChat = rows.find((c) => c.key === incoming?.key && c.unread > 0)
+  useEffect(() => {
+    if (!incoming) return
+    const t = setTimeout(() => alertChat(null), 6500)
+    return () => clearTimeout(t)
+  }, [incoming])
+  function folderContext(e, p, folder) {
+    e.preventDefault()
+    openFolderMenu({
+      p,
+      folder,
+      x: Math.min(innerWidth - 248, e.clientX),
+      y: Math.min(innerHeight - 132, e.clientY),
+    })
+  }
   const existing = profileList.find((p) => p.slot === login?.slot)
   const loginOpen = !!existing || login?.newAccount || !ready.length
   function choose(key, slot) {
+    folderPick('')
+    alertChat(null)
     auth(null)
     configure(false)
     add(false)
@@ -204,6 +363,7 @@ function App() {
     if (slot !== undefined) route(slot)
   }
   function navigate(slot) {
+    folderPick('')
     route(slot)
     pick('')
     mode('all')
@@ -240,9 +400,11 @@ function App() {
       prefs(data.settings)
       setAgent(data.agent)
       windowState(data.frame)
+      setRelease(data.release)
       init(data)
     })
     const off = subscribe((name, v) => {
+      if (name === 'release') setRelease(v)
       if (name === 'profiles') profiles(v)
       if (name === 'frame') {
         windowState(v)
@@ -250,6 +412,7 @@ function App() {
       }
       if (name === 'settings') prefs(v)
       if (name === 'open') choose(v, '')
+      if (name === 'incoming') alertChat(v)
       if (name === 'preferences') configure(true)
     })
     const msg = (e) => {
@@ -258,13 +421,14 @@ function App() {
       timer.current = setTimeout(() => show(''), 4300)
     }
     function key(e) {
-      if (e.key === 'F11') {
+      if (e.key === 'F11' && !document.querySelector('.viewer[open]')) {
         e.preventDefault()
         invoke('frame', 'full')
       }
       if (e.key === 'Escape') {
         pop(null)
-        if (document.fullscreenElement) return
+        openFolderMenu(null)
+        if (document.fullscreenElement || document.querySelector('dialog[open]')) return
         if (document.documentElement.dataset.full === 'yes') invoke('frame', 'full')
       }
       if (e.ctrlKey || e.metaKey) {
@@ -274,7 +438,7 @@ function App() {
         }
         if (e.key.toLowerCase() === 'k') {
           e.preventDefault()
-          input.current?.focus()
+          openSearch()
         }
       }
     }
@@ -307,6 +471,7 @@ function App() {
     .filter(
       (c) =>
         (all || c.slot === tab) &&
+        (!members || members.has(c.key)) &&
         !!c.pref.archived === (filter === 'archive') &&
         (filter !== 'unread' || c.unread > 0) &&
         [chatTitle(c), c.preview, accountName(c.p)]
@@ -315,7 +480,10 @@ function App() {
           .includes(q.trim().toLowerCase())
     )
     .sort(
-      (a, b) => Number(!!b.pref.pinned) - Number(!!a.pref.pinned) || (b.lastTime || 0) - (a.lastTime || 0)
+      (a, b) =>
+        Number(b.unread > 0) - Number(a.unread > 0) ||
+        Number(!!b.pref.pinned) - Number(!!a.pref.pinned) ||
+        (b.lastTime || 0) - (a.lastTime || 0)
     )
   const total = ready.filter((p) => p.connected).length
   const scope = account ? [account] : ready
@@ -325,7 +493,7 @@ function App() {
     pop({
       c,
       x: Math.min(innerWidth - 248, e.clientX),
-      y: Math.max(44, Math.min(innerHeight - 248, e.clientY)),
+      y: Math.max(44, Math.min(innerHeight - 290, e.clientY)),
     })
   }
   function preference(c, action) {
@@ -333,7 +501,8 @@ function App() {
   }
   function act(action) {
     const c = menu.c
-    if (action === 'edit') rename(c)
+    if (action === 'folders') setFolderChat(c)
+    else if (action === 'edit') rename(c)
     else if (action === 'remove')
       confirm({
         title: 'Удалить чат из списка?',
@@ -364,7 +533,13 @@ function App() {
     navigate(slot)
   }
   return (
-    <div className={'app ' + settings.density}>
+    <div
+      className={'app ' + settings.density}
+      style={{ '--outline-color': settings.outlineColor }}
+      data-glow={settings.outlineGlow ? 'on' : 'off'}
+      data-incoming={settings.incomingColor}
+      data-outgoing={settings.outgoingColor}
+    >
       <Chrome frame={frame} login={loginOpen} />
       {loginOpen ? (
         <Login
@@ -376,96 +551,142 @@ function App() {
           settings={() => configure(true)}
         />
       ) : (
-        <div className="workspace">
+        <div className="workspace" data-width={width}>
           <aside className="rail">
             <Button title="Все чаты" className={all ? 'current' : ''} onClick={() => navigate('')}>
               <Inbox />
             </Button>
             <div className="profiles">
               {ready.map((p, index) => (
-                <button
+                <FolderStack
                   key={p.slot}
-                  className={'profile ' + (p.slot === tab ? 'current' : '')}
-                  title={accountName(p) + (index < 9 ? ' · Ctrl+' + (index + 1) : '')}
-                  aria-label={accountName(p)}
-                  onClick={() => navigate(p.slot)}
+                  p={p}
+                  open={p.slot === tab}
+                  active={folderId}
+                  select={(id) => {
+                    navigate(p.slot)
+                    folderPick(folderId === id ? '' : id)
+                  }}
+                  menu={folderContext}
                 >
-                  <Logo p={p} />
-                  <i className={'dot ' + (p.connected ? 'online' : '')} />
-                </button>
+                  <ProfileButton
+                    p={p}
+                    index={index}
+                    active={p.slot === tab}
+                    menu={folderContext}
+                    select={() => navigate(p.slot)}
+                  />
+                </FolderStack>
               ))}
             </div>
             <Button title="Добавить аккаунт" onClick={() => addAccount()}>
               <Plus />
             </Button>
             <div className="stretch" />
-            <Button
-              title="Архив"
-              className={filter === 'archive' ? 'current' : ''}
-              onClick={() => mode(filter === 'archive' ? 'all' : 'archive')}
-            >
-              <Archive />
-            </Button>
+            {release?.version && (
+              <Button
+                title={
+                  release.percent == null
+                    ? 'Обновить до ' +
+                      release.version +
+                      ' и перезапустить' +
+                      (release.bytes
+                        ? ' · ' +
+                          (release.delta ? 'Только изменения' : 'Полный пакет') +
+                          ' · ' +
+                          (release.bytes / 1048576).toFixed(1) +
+                          ' МБ'
+                        : '')
+                    : 'Обновление · ' + release.percent + '%'
+                }
+                className="updateRail"
+                disabled={release.percent != null}
+                onClick={() => invoke('installRelease', { version: release.version }).catch(fail)}
+              >
+                {release.percent == null ? (
+                  <ArrowUpCircle />
+                ) : (
+                  <strong style={{ fontSize: 12 }}>{release.percent}%</strong>
+                )}
+              </Button>
+            )}
             <Button title="Настройки" onClick={() => configure(true)}>
               <Gear />
             </Button>
           </aside>
           <aside className="sidebar">
-            <div className="sideHead row">
-              <div className="stretch">
-                <h2 className="clip">
-                  {filter === 'archive' ? 'Архив' : account?.name || 'Все чаты'}{' '}
-                  {account && <i className={'dot ' + (account.connected ? 'online' : '')} />}
-                </h2>
-                <small className="clip">
-                  {account?.phone ||
-                    (account ? account.source : total + ' из ' + ready.length + ' онлайн')}
-                </small>
-              </div>
-              <Button title="Новый чат" onClick={() => add(true)}>
-                <SquarePen />
-              </Button>
-              <Button
-                title="Обновить"
-                disabled={refresh}
-                onClick={async () => {
-                  reload(true)
-                  try {
-                    await Promise.all(scope.map((p) => invoke('refresh', { slot: p.slot })))
-                  } catch (e) {
-                    fail(e)
-                  } finally {
-                    reload(false)
-                  }
-                }}
-              >
-                <RefreshCw className={refresh ? 'spin' : ''} />
-              </Button>
-            </div>
-            <div className="search row">
-              <Search />
-              <input
-                placeholder="Поиск чатов"
-                ref={input}
-                value={q}
-                onChange={(e) => search(e.target.value)}
-              />
-              {q && (
-                <Button title="Сбросить" onClick={() => search('')}>
-                  <X />
+            <ListDivider width={width} preview={preview} />
+            <div className="listHeader">
+              <div className="iconTools" inert={!icons}>
+                <Button
+                  title="Поиск чатов"
+                  className={q || filter !== 'all' ? 'current' : ''}
+                  onClick={openSearch}
+                >
+                  <Search />
                 </Button>
-              )}
-            </div>
-            <div className="filters">
-              {[
-                ['all', 'Все'],
-                ['unread', 'Непрочитанные'],
-                ['archive', 'Архив'],
-              ].map(([id, t]) => (
-                <button key={id} className={filter === id ? 'active' : ''} onClick={() => mode(id)}>
-                  {t}
-                </button>
-              ))}
+                <Button title="Создать чат" onClick={() => add(true)}>
+                  <SquarePen />
+                </Button>
+              </div>
+              <div className="listTools" inert={icons}>
+                <div className="sideHead row">
+                  <div className="stretch">
+                    <h2 className="clip">
+                      {filter === 'archive' ? 'Архив' : folder?.name || account?.name || 'Все чаты'}{' '}
+                      {account && <i className={'dot ' + (account.connected ? 'online' : '')} />}
+                    </h2>
+                    <small className="clip">
+                      {account?.phone ||
+                        (account ? account.source : total + ' из ' + ready.length + ' онлайн')}
+                    </small>
+                  </div>
+                  <Button title="Новый чат" onClick={() => add(true)}>
+                    <SquarePen />
+                  </Button>
+                  <Button
+                    title="Обновить"
+                    disabled={refresh}
+                    onClick={async () => {
+                      reload(true)
+                      try {
+                        await Promise.all(scope.map((p) => invoke('refresh', { slot: p.slot })))
+                      } catch (e) {
+                        fail(e)
+                      } finally {
+                        reload(false)
+                      }
+                    }}
+                  >
+                    <RefreshCw className={refresh ? 'spin' : ''} />
+                  </Button>
+                </div>
+                <div className="search row">
+                  <Search />
+                  <input
+                    placeholder="Поиск чатов"
+                    ref={input}
+                    value={q}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  {q && (
+                    <Button title="Сбросить" onClick={() => search('')}>
+                      <X />
+                    </Button>
+                  )}
+                </div>
+                <div className="filters">
+                  {[
+                    ['all', 'Все'],
+                    ['unread', 'Непрочитанные'],
+                    ['archive', 'Архив'],
+                  ].map(([id, t]) => (
+                    <button key={id} className={filter === id ? 'active' : ''} onClick={() => mode(id)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
             {scope
               .filter((p) => !p.connected)
@@ -495,11 +716,14 @@ function App() {
                   <button
                     className={'chatRow ' + (selected === c.key ? 'selected' : '')}
                     key={c.key}
+                    aria-label={
+                      icons ? chatTitle(c) + (c.unread ? ', непрочитанных ' + c.unread : '') : undefined
+                    }
                     title={chatTitle(c) + ' · ' + accountName(c.p)}
                     onClick={() => pick(c.key)}
                     onContextMenu={(e) => openMenu(e, c)}
                   >
-                    <Avatar c={c} p={c.p} />
+                    <Avatar c={c} p={c.p} badge={all} />
                     <div className="stretch">
                       <div className="row">
                         <strong className="clip">{chatTitle(c)}</strong>
@@ -515,27 +739,20 @@ function App() {
                           </b>
                         )}
                       </div>
-                      {all && (
-                        <small className="clip origin">
-                          <i style={{ background: c.p.color }} />
-                          {c.p.name}
-                          {ready.filter((p) => p.name === c.p.name).length > 1 && c.p.phone
-                            ? ' · ' + c.p.phone
-                            : ''}
-                        </small>
-                      )}
                     </div>
                   </button>
                 ))
               ) : (
                 <div className="empty">
-                  {q
-                    ? 'Чатов не найдено'
-                    : filter === 'archive'
-                      ? 'Архив пуст'
-                      : filter === 'unread'
-                        ? 'Все сообщения прочитаны'
-                        : 'Пока нет чатов'}
+                  {icons
+                    ? 'Нет чатов'
+                    : q
+                      ? 'Чатов не найдено'
+                      : filter === 'archive'
+                        ? 'Архив пуст'
+                        : filter === 'unread'
+                          ? 'Все сообщения прочитаны'
+                          : 'Пока нет чатов'}
                 </div>
               )}
             </div>
@@ -543,10 +760,21 @@ function App() {
           {chat ? (
             <Chat
               key={chat.key}
+              showBadge={all}
               p={chat.p}
               c={chat}
               settings={settings}
-              active={frame.focused && !config && !contact && !prompt && !edit && !menu}
+              active={
+                frame.focused &&
+                !folderChat &&
+                !folderEdit &&
+                !folderMenu &&
+                !config &&
+                !contact &&
+                !prompt &&
+                !edit &&
+                !menu
+              }
               openMenu={openMenu}
               choose={choose}
             />
@@ -567,6 +795,35 @@ function App() {
             </div>
           )}
         </div>
+      )}
+      {folderMenu && (
+        <FolderMenu data={folderMenu} edit={editFolder} close={() => openFolderMenu(null)} />
+      )}
+      {folderChat && (
+        <ChatFolders
+          chat={folderChat}
+          close={() => setFolderChat(null)}
+          create={() => {
+            editFolder({ p: folderChat.p, chatKey: folderChat.key })
+            setFolderChat(null)
+          }}
+        />
+      )}
+      {folderEdit && (
+        <FolderEditor
+          {...folderEdit}
+          close={() => {
+            if (!folderEdit.chatKey) navigate(folderEdit.p.slot)
+            editFolder(null)
+          }}
+        />
+      )}
+      {incomingChat && !note && !loginOpen && (
+        <button className="notice" onClick={() => choose(incomingChat.key, '')}>
+          <Logo p={incomingChat.p} size={22} />
+          {settings.preview ? chatTitle(incomingChat) : 'Новое сообщение'} · {incomingChat.unread}{' '}
+          <ArrowRight />
+        </button>
       )}
       {config && (
         <Settings
@@ -616,6 +873,10 @@ function App() {
                 </>
               )}
             </button>
+            <button onClick={() => act('folders')}>
+              <FolderPlus />
+              Добавить в папку
+            </button>
             <button onClick={() => act('edit')}>
               <Pencil />
               Переименовать
@@ -647,4 +908,4 @@ function App() {
     </div>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(location.hash === '#viewer' ? <FullViewer /> : <App />)

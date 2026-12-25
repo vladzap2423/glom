@@ -8,12 +8,19 @@ const COLORS = ['#1482ef', '#9362da', '#14b897', '#ed8657', '#d7518a', '#607bcf'
 const defaults = {
   theme: 'system',
   density: 'normal',
+  chatWidth: 'min',
+  outlineColor: '#b36aff',
+  outlineGlow: true,
+  incomingColor: 'default',
+  outgoingColor: 'default',
   notify: true,
   preview: true,
   sound: true,
   tray: true,
   startup: false,
   automatic: true,
+  cacheDays: 30,
+  cacheLimit: 256,
   language: 'ru',
   autoRead: true,
   autoPhoto: true,
@@ -134,16 +141,40 @@ class Vault {
     fs.rmSync(this.cacheDir(p), { force: true, recursive: true })
   }
 }
-async function openDirect({ exe, dir, slot, source, key }) {
+// Direct uses Go's HTTP transport, which doesn't read Windows proxy settings.
+function whatsappProxy(rules = 'DIRECT') {
+  const first = rules.split(';')[0].trim()
+  if (first === 'DIRECT') return {}
+  const match = /^(PROXY|HTTPS|SOCKS5) ([a-z0-9._-]+|\[[a-f0-9:]+\]):(\d{1,5})$/i.exec(first)
+  check(match && +match[3] > 0 && +match[3] <= 65535, 'WA_PROXY')
+  const scheme = { PROXY: 'http', HTTPS: 'https', SOCKS5: 'socks5' }[match[1].toUpperCase()]
+  return { HTTPS_PROXY: `${scheme}://${match[2]}:${match[3]}` }
+}
+async function openDirect({ exe, dir, slot, source, key, proxyRules }) {
+  const proxy = source === 'WhatsApp' ? whatsappProxy(proxyRules) : {}
   const child = spawn(exe, [], {
     stdio: ['pipe', 'pipe', 'ignore'],
     windowsHide: true,
     cwd: path.dirname(exe),
-    env: Object.fromEntries(
-      ['SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'PATH', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'LANG', 'TZ']
-        .filter((k) => process.env[k])
-        .map((k) => [k, process.env[k]])
-    ),
+    env: {
+      ...proxy,
+      ...Object.fromEntries(
+        [
+          'SystemRoot',
+          'WINDIR',
+          'TEMP',
+          'TMP',
+          'PATH',
+          'HOME',
+          'USERPROFILE',
+          'LOCALAPPDATA',
+          'LANG',
+          'TZ',
+        ]
+          .filter((k) => process.env[k])
+          .map((k) => [k, process.env[k]])
+      ),
+    },
   })
   const pending = new Map()
   let seq = 0,
@@ -252,6 +283,7 @@ function forProfile(p, key) {
   )
 }
 module.exports = {
+  whatsappProxy,
   openDirect,
   Vault,
   visible,

@@ -69,16 +69,45 @@ func (c *Client) recordMessage(chat string, m fields, live bool) (string, error)
 	return id, c.history.Put(chat, msg)
 }
 
+// MAX stores the original content inside link.message. Preserve the outer
+// identity, author and timestamp for history, delivery and further forwarding.
+func forwardedContent(m fields) (string, []any, bool) {
+	body, attachments := text(m["text"]), list(m["attaches"])
+	forwarded := false
+	for depth := 0; depth < 8; depth++ {
+		link := object(m["link"])
+		if text(link["type"]) != "FORWARD" {
+			break
+		}
+		forwarded = true
+		m = object(link["message"])
+		if m == nil || text(m["status"]) == "REMOVED" {
+			break
+		}
+		if t := text(m["text"]); strings.TrimSpace(t) != "" && t != body {
+			if body != "" {
+				body += "\n"
+			}
+			body += t
+		}
+		attachments = append(attachments, list(m["attaches"])...)
+	}
+	return body, attachments, forwarded
+}
+
 func (c *Client) messageRow(chat string, m fields, live bool) fields {
 	id := identifier(m["id"])
 	stamp, _ := number(m["time"])
 	sender := identifier(m["sender"])
 	author := c.resolveAuthor(sender, sender)
-	files, references := attachmentDetails(list(m["attaches"]))
-	body := text(m["text"])
+	body, attachments, forwarded := forwardedContent(m)
+	files, references := attachmentDetails(attachments)
 	if body == "" {
 		if len(files) == 0 {
 			body = "［Сообщение］"
+			if forwarded {
+				body = "Содержимое пересылки недоступно"
+			}
 		} else {
 			body = "［" + text(files[0]["name"]) + "］"
 		}
@@ -99,6 +128,9 @@ func (c *Client) messageRow(chat string, m fields, live bool) fields {
 	}
 	msg := fields{"id": id, "time": stamp, "author": author, "_sender": sender, "body": body, "files": files,
 		"reply": reply, "reactions": reactions, "_attachments": references}
+	if forwarded {
+		msg["forwarded"] = true
+	}
 	if sender != "" && sender == c.session.Account {
 		msg["_own"] = true
 		msg["_delivery"] = "accepted"

@@ -94,7 +94,7 @@ function day(m) {
   if (now.toDateString() === d.toDateString()) return 'Вчера'
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })
 }
-export function Chat({ p, c, settings, active, openMenu, choose }) {
+export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
   const [rows, setRows] = useState([]),
     [status, setStatus] = useState('loading'),
     [older, loading] = useState(''),
@@ -212,7 +212,7 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
     initial.current = false
     const t = setTimeout(() => refresh(first || (!!p.connected && !q && rows.length === 0)), q ? 240 : 0)
     return () => clearTimeout(t)
-  }, [p.revision, p.connected, q])
+  }, [p.revision, p.connected, c.lastId, q])
   async function page(manual = false) {
     if (
       inflight.current ||
@@ -366,7 +366,6 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
   async function cmd(m, op, extra) {
     await call('command', { request: { id: m.id, op, ...extra } })
     if (op === 'deleteMessage') setRows((old) => old.filter((row) => row.id !== m.id))
-    else if (op === 'forward') toast('Сообщение переслано')
     else if (op === 'pin') toast('Запрос на закрепление отправлен')
     refresh()
   }
@@ -394,17 +393,11 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
       }}
     >
       <div className="chatHead row">
-        <Avatar c={c} p={p} size={38} />
+        <Avatar c={c} p={p} size={38} badge={showBadge} viewable />
         <div className="stretch">
           <h3 className="clip">
             {chatTitle(c)} {c.pref.muted && <BellOff size={14} />}
           </h3>
-          <small className="clip" title={accountName(p)}>
-            <i className={'dot ' + (p.connected ? 'online' : '')} />
-            {p.source}
-            {p.name !== p.source ? ' · ' + p.name : p.phone ? ' · ' + p.phone : ''}
-            {!p.connected ? ' · Нет связи' : ''}
-          </small>
         </div>
         <Button
           title="Поиск в переписке"
@@ -516,6 +509,12 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
                     onDoubleClick={() => setContext({ reply: m })}
                   >
                     {group && !me && lead && <strong className="sender">{m.author}</strong>}
+                    {m.forwarded && (
+                      <div className="forwardLabel">
+                        <Forward size={14} />
+                        Пересланное сообщение
+                      </div>
+                    )}
                     {m.reply && (
                       <div className="quote">
                         <b>{quoted?.author || 'Ответ'}</b>
@@ -523,7 +522,10 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
                       </div>
                     )}
                     {(m.files || []).map((file, index) => (
-                      <Media key={index} {...{ file, index, p, m, settings }} />
+                      <Media
+                        key={m.id + ':' + index + ':' + file.kind}
+                        {...{ file, index, p, m, settings }}
+                      />
                     ))}
                     {body && (
                       <span className="body">
@@ -560,6 +562,7 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
       {!bottom && (
         <Button title="Вниз" className="toEnd" onClick={toEnd}>
           <ArrowDown />
+          {c.unread > 0 && <b className="railCount">{c.unread > 99 ? '99+' : c.unread}</b>}
         </Button>
       )}
       <Composer
@@ -635,30 +638,168 @@ export function Chat({ p, c, settings, active, openMenu, choose }) {
       )}
       {prompt && <Confirm {...prompt} close={() => confirm(null)} />}
       {forward && (
-        <Dialog title="Кому переслать" close={() => forwardTo(null)}>
-          <div className="pickChat">
-            {p.chats.map((row) => (
-              <button
-                className="row"
-                key={row.key}
-                onClick={() => {
-                  confirm({
-                    title: 'Переслать сообщение?',
-                    action: 'Переслать',
-                    text: chatTitle(row) + ' · ' + accountName(p),
-                    danger: false,
-                    accept: () => cmd(forward, 'forward', { to: row.key }),
-                  })
-                  forwardTo(null)
-                }}
-              >
-                <Avatar c={row} p={p} size={34} />
-                {chatTitle(row)}
-              </button>
-            ))}
-          </div>
-        </Dialog>
+        <ForwardDialog
+          p={p}
+          message={forward}
+          close={() => forwardTo(null)}
+          send={(to) => call('command', { request: { id: forward.id, op: 'forward', to } })}
+          refresh={() => refresh()}
+        />
       )}
     </section>
+  )
+}
+
+function ForwardDialog({ p, message, close, send, refresh }) {
+  const [query, search] = useState('')
+  const [selected, select] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [done, mark] = useState([])
+  const [errors, report] = useState({})
+  const [copyable, allowCopy] = useState([])
+  const lock = useRef(false)
+  const rows = p.chats.filter((row) =>
+    [chatTitle(row), row.title, row.phone, row.nickname]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase())
+  )
+  const targets = selected.filter((key) => p.chats.some((row) => row.key === key))
+  const canCopy = targets.length > 0 && targets.every((k) => copyable.includes(k))
+  async function submit(copy = false) {
+    if (lock.current || !targets.length || (copy && !canCopy)) return
+    const rejected = []
+    lock.current = true
+    setBusy(true)
+    const failed = {}
+    for (const to of targets) {
+      try {
+        if (copy) await sdk(p.slot, 'send', { key: to, text: message.body })
+        else await send(to)
+        mark((old) => [...old, to])
+        select((old) => old.filter((k) => k !== to))
+      } catch (e) {
+        if (
+          !copy &&
+          p.source === 'MAX' &&
+          !message.files?.length &&
+          message.body?.trim() &&
+          !message.body.startsWith('［') &&
+          ['MAX_FORWARD_REJECTED', 'MAX_FORWARD_FORMAT'].includes(e.message)
+        )
+          rejected.push(to)
+        failed[to] =
+          e.message === 'UNSUPPORTED_MESSAGE' ? 'Этот тип сообщения нельзя переслать' : errorText(e)
+      }
+    }
+    refresh()
+    lock.current = false
+    setBusy(false)
+    if (!Object.keys(failed).length) {
+      toast(
+        copy
+          ? 'Текст отправлен копией'
+          : targets.length === 1
+            ? 'Сообщение переслано'
+            : 'Переслано в чаты · ' + targets.length
+      )
+      close()
+    } else {
+      allowCopy(rejected)
+      report(failed)
+      search('')
+    }
+  }
+  return (
+    <Dialog
+      title="Кому переслать"
+      close={() => {
+        if (!lock.current) close()
+      }}
+    >
+      <div className="forwardPreview">
+        <small>{accountName(p)}</small>
+        <span className="clip">{message.body || message.files?.[0]?.name || 'Вложение'}</span>
+      </div>
+      <div className="input">
+        <Search />
+        <input
+          autoFocus
+          type="search"
+          aria-label="Поиск по чатам"
+          placeholder="Поиск по чатам"
+          value={query}
+          onChange={(e) => search(e.target.value)}
+        />
+      </div>
+      {!!targets.length && (
+        <div className="chosenRecipients">
+          {targets.map((key) => (
+            <button
+              disabled={busy}
+              key={key}
+              onClick={() => select((old) => old.filter((k) => k !== key))}
+            >
+              <span className="clip">{chatTitle(p.chats.find((row) => row.key === key))}</span>
+              <X size={13} />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="pickChat forwardList">
+        {rows.map((row) => {
+          const chosen = selected.includes(row.key),
+            sent = done.includes(row.key)
+          return (
+            <button
+              className="row"
+              key={row.key}
+              aria-pressed={chosen}
+              disabled={busy || sent}
+              onClick={() =>
+                select((old) => (chosen ? old.filter((k) => k !== row.key) : [...old, row.key]))
+              }
+            >
+              <Avatar c={row} p={p} size={34} />
+              <span className="stretch clip">
+                {chatTitle(row)}
+                {errors[row.key] && !sent && <small className="red">{errors[row.key]}</small>}
+              </span>
+              {sent ? (
+                'Отправлено'
+              ) : (
+                <span className="recipientMark">{chosen && <Check size={14} />}</span>
+              )}
+            </button>
+          )
+        })}
+        {!rows.length && <p>Чаты не найдены</p>}
+      </div>
+      {canCopy ? (
+        <>
+          <small>Копия будет отправлена от вашего имени без отметки о пересылке.</small>
+          <button className="ghost" disabled={busy || !p.connected} onClick={() => submit(true)}>
+            Отправить копию · {targets.length}
+          </button>
+        </>
+      ) : (
+        Object.keys(errors).length > 0 && (
+          <small role="alert">Часть отправок не подтверждена. Проверьте чаты перед повтором.</small>
+        )
+      )}
+      <button
+        className="primary"
+        disabled={!targets.length || busy || !p.connected}
+        onClick={() => submit()}
+      >
+        {busy ? <Spin /> : <Forward />}
+        {!p.connected
+          ? 'Нет связи'
+          : busy
+            ? 'Пересылаем…'
+            : 'Переслать' + (targets.length ? ' · ' + targets.length : '')}
+      </button>
+    </Dialog>
   )
 }

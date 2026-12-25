@@ -22,13 +22,14 @@ const allowed = new Set([
 ])
 const writes = new Set(['send', 'markRead', 'upload', 'addContact', 'react', 'command', 'setLocalName'])
 class Service {
-  constructor({ vault, resources, emit, open, notify }) {
-    Object.assign(this, { vault, resources, emit, notify })
+  constructor({ vault, resources, emit, open, notify, resolveProxy }) {
+    Object.assign(this, { vault, resources, emit, notify, resolveProxy })
     this.open = open || this.connect
     this.accounts = new Map()
     this.work = new Map()
     this.previewGeneration = 0
     this.voiceJobs = new Map()
+    this.russianModel = resources && fs.existsSync(path.join(resources, 'voice-ru'))
     this.queue = Promise.resolve()
     this.dir = path.join(vault.root, 'local')
     fs.mkdirSync(this.dir, { recursive: true })
@@ -60,6 +61,7 @@ class Service {
         phone,
         ready,
         connected: a.online,
+        folders: a.p.folders || [],
         revision: a.revision,
         error: a.error,
         chats: visible(a.p, a.rows),
@@ -81,6 +83,10 @@ class Service {
         })
       return await openDirect({
         ...p,
+        proxyRules:
+          p.source === 'WhatsApp' && this.resolveProxy
+            ? await this.resolveProxy('https://web.whatsapp.com/')
+            : undefined,
         exe: path.join(this.resources, 'pingvela-direct' + (process.platform === 'win32' ? '.exe' : '')),
         dir: this.dir,
         key,
@@ -217,6 +223,12 @@ class Service {
     if (!msgs?.length) return false
     const latest = msgs[0]
     if (latest.id !== chat.lastId) return false
+    // A chat snapshot may precede the local message. Refresh the open view
+    // when the body becomes readable even if the provider cursor hasn't moved.
+    if (a.pendingIncoming.get(key)?.attempts > 1) {
+      a.revision++
+      this.publish()
+    }
     if (current.unread && latest.author !== 'Вы' && !latest.outgoing && !a.p.chats[key]?.muted)
       this.notify(a.p, current, latest)
     if (generation === this.previewGeneration && this.vault.data.settings.automatic)
@@ -331,9 +343,13 @@ class Service {
     }
     return cached?.image || this.work.get(workId)
   }
+  voiceKey(key, id, index, language) {
+    const engine = this.russianModel && language === 'ru' ? 'voice-giga-v3' : 'voice'
+    return JSON.stringify([engine, key, id, index, language])
+  }
   cancelTranscript({ slot, key, id, index, language }) {
     forProfile(this.get(slot).p, key)
-    const ref = JSON.stringify(['voice', key, id, index, language])
+    const ref = this.voiceKey(key, id, index, language)
     const job = this.voiceJobs.get(ref)
     if (job) {
       this.voiceJobs.delete(ref)
@@ -356,7 +372,7 @@ class Service {
       generation === this.previewGeneration && language === this.vault.data.settings.language,
       'CLOSED'
     )
-    const ref = JSON.stringify(['voice', key, id, index, language])
+    const ref = this.voiceKey(key, id, index, language)
     const text = this.vault.cache(p, ref)
     if (text || !wav) return text || null
     check(wav instanceof Uint8Array && wav.length <= 57600044)
@@ -393,6 +409,67 @@ class Service {
       this.queue = task.catch(() => {})
     }
     return this.voiceJobs.get(ref).task
+  }
+  folder({ slot, id, name, icon, color, noBackground = false, keys, remove, chatKey, folderIds }) {
+    const a = this.get(slot),
+      p = a.p
+    const folders = p.folders || []
+    const old = folders.find((f) => f.id === id)
+    check(!id || old, 'INVALID_INPUT')
+    let next = folders.filter((f) => f !== old)
+    if (chatKey !== undefined) {
+      forProfile(p, chatKey)
+      check(
+        a.rows.some((c) => c.key === chatKey),
+        'INVALID_CHAT'
+      )
+      check(
+        Array.isArray(folderIds) && folderIds.every((fid) => folders.some((f) => f.id === fid)),
+        'INVALID_INPUT'
+      )
+      const selected = new Set(folderIds)
+      next = folders.map((f) => {
+        if (selected.has(f.id) === f.keys.includes(chatKey)) return f
+        return {
+          ...f,
+          keys: selected.has(f.id) ? [...f.keys, chatKey] : f.keys.filter((k) => k !== chatKey),
+        }
+      })
+    } else if (remove) check(old, 'INVALID_INPUT')
+    else {
+      check(
+        typeof name === 'string' &&
+          name.trim() &&
+          name.length <= 48 &&
+          /^[A-Za-z0-9]{1,28}$/.test(icon) &&
+          /^#[a-f0-9]{6}$/i.test(color) &&
+          typeof noBackground === 'boolean' &&
+          Array.isArray(keys) &&
+          next.length < 50
+      )
+      const allowed = new Set([...a.rows.map((c) => c.key), ...(old?.keys || [])])
+      for (const key of keys) {
+        forProfile(p, key)
+        check(allowed.has(key), 'INVALID_CHAT')
+      }
+      const folder = {
+        id: id || require('node:crypto').randomUUID(),
+        name: name.trim(),
+        icon,
+        color,
+        noBackground,
+        keys: [...new Set(keys)],
+      }
+      next.splice(old ? folders.indexOf(old) : next.length, 0, folder)
+    }
+    p.folders = next
+    try {
+      this.vault.save()
+    } catch (e) {
+      p.folders = folders
+      throw e
+    }
+    this.publish()
   }
   preference(slot, key, action, value) {
     const a = this.get(slot),

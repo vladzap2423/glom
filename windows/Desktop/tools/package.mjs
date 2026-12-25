@@ -83,6 +83,8 @@ async function archive(source, resources) {
     'agents/stdio.cjs',
     'telegram/index.cjs',
     'voice/index.cjs',
+    'voice/russian.cjs',
+    'voice/ru-checksums.json',
     'voice/checksums.json',
   ]) {
     await cp(path.join(root, file), path.join(source, file))
@@ -138,6 +140,9 @@ async function stage() {
     await cp(path.join(root, 'agents/stdio.cjs'), path.join(resources, 'agents/stdio.cjs'))
     await copyResources(path.join(releases, 'WinTelegram'), path.join(resources, 'telegram'))
     await copyResources(path.join(releases, 'WinVoice'), path.join(resources, 'voice'))
+    const ru = JSON.parse(await readFile(path.join(root, 'voice/ru-checksums.json'), 'utf8'))
+    for (const name of Object.keys(ru))
+      await cp(path.join(releases, 'WinVoiceRu', name), path.join(resources, 'voice-ru', name))
     await cp(
       path.join(releases, 'WinDirect/pingvela-direct.exe'),
       path.join(resources, 'pingvela-direct.exe')
@@ -168,7 +173,8 @@ async function stage() {
   }
 }
 
-const stageOnly = process.argv.includes('--stage-only')
+const archiveOnly = process.argv.includes('--archive-only')
+const stageOnly = archiveOnly || process.argv.includes('--stage-only')
 if (!stageOnly) {
   for (const file of [
     'bundle.css',
@@ -182,7 +188,14 @@ if (!stageOnly) {
     await access(path.join(out, 'ui', file))
   }
 }
-await stage()
+if (archiveOnly) {
+  const temp = await mkdtemp(path.join(out, 'archive-'))
+  try {
+    await archive(temp, out)
+  } finally {
+    await rm(temp, { recursive: true, force: true })
+  }
+} else await stage()
 if (!stageOnly) {
   await installer({ dir, version, output, icon, omittedLocales })
   await sign({ file: output, version })

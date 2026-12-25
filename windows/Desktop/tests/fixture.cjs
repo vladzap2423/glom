@@ -64,11 +64,17 @@ async function open(p) {
       return {
         key: key(j),
         id: String(108 - m),
-        body,
+        body: m === 5 && process.env.PV_TEST_VIDEO ? 'Видео' : body,
+        forwarded: m === 1,
         author: m % 2 ? 'Вы' : desks[j],
         time: t,
         delivery: m % 2 ? 'read' : null,
-        files,
+        files:
+          m === 5 && process.env.PV_TEST_VIDEO
+            ? [{ index: 0, kind: 'video', size: 50000, duration: 1 }]
+            : m === 3
+              ? [{ index: 0, kind: 'photo', name: 'Тест' }]
+              : files,
         cursor: { t, row: 108 - m },
       }
     })
@@ -105,6 +111,11 @@ async function open(p) {
         case 'accountPhone':
           return { phone: '+1 202 555 010' + first }
         case 'auth':
+          if (p.source === 'WhatsApp' && !p.ready) {
+            if (x.op === 'poll') return { step: 'wa-link', pairingCode: 'ABCD-EFGH' }
+            if (x.fields?.method === 'phone' && x.fields.phone === '+12025550100')
+              return { step: 'connecting', wait: true }
+          }
           if (p.source === 'Telegram' && x.op === 'begin' && [1, 2].includes(p.apiId)) {
             const stage =
               p.apiId === 1 ? 'initial' : p.apiHash === 'a'.repeat(32) ? 'changed-id' : 'changed-hash'
@@ -119,6 +130,16 @@ async function open(p) {
             fields: [{ id: 'code', label: 'Код подтверждения' }],
             qr: x.fields?.method === 'qr' ? 'testvalue' : null,
           }
+        case 'command':
+          if (x.request.op === 'forward') {
+            const original = history.get(x.key).find((m) => m.id === x.request.id)
+            if (!original || !rooms.some((r) => r.key === x.request.to)) throw Error('INVALID_CHAT')
+            if (global.rejectForward === x.request.to) throw Error('MAX_FORWARD_REJECTED')
+            global.forwards ??= []
+            global.forwards.push(x.request.to)
+            return { receipt: 'accepted' }
+          }
+          throw Error('UNSUPPORTED')
         case 'draft':
           return { text: drafts.get(x.key) || '' }
         case 'saveDraft':
@@ -141,10 +162,18 @@ async function open(p) {
           rooms.find((r) => r.key === x.key).unread = 0
           return { ok: true }
         case 'download':
+          if (x.id === '103' && process.env.PV_TEST_VIDEO)
+            return { base64: fs.readFileSync(process.env.PV_TEST_VIDEO).toString('base64') }
+          if (x.id === '105')
+            return {
+              base64: fs.readFileSync(path.join(__dirname, '../out/ui/coast.png')).toString('base64'),
+            }
           if (speech) return { base64: fs.readFileSync(process.env.PV_VOICE_TEST_JFK).toString('base64') }
           throw Error('NOT_FOUND')
         case 'avatar':
-          return {}
+          return {
+            base64: fs.readFileSync(path.join(__dirname, '../out/ui/icon.png')).toString('base64'),
+          }
         default:
           throw Error('UNSUPPORTED')
       }

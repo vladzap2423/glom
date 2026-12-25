@@ -48,7 +48,7 @@ async function removalList(dir, prefix = '$RemoveFrom') {
   return commands.join('\n')
 }
 
-export async function installer({ dir, version, output, icon, omittedLocales = [] }) {
+export async function installer({ dir, version, output, icon, omittedLocales = [], delta }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Недопустимая версия PingVela')
   for (const file of [dir, icon, output]) {
     if (!path.isAbsolute(file) || /[\r\n"$]/.test(file)) throw new Error('Недопустимый путь NSIS')
@@ -82,10 +82,29 @@ export async function installer({ dir, version, output, icon, omittedLocales = [
       PLUGINS: plugins,
       LIST: list,
     }
-    const args = Object.entries(defines).map(([name, value]) => '-D' + name + '=' + value)
-    await run(path.join(nsis, 'mac/makensis'), ['-V2', '-INPUTCHARSET', 'UTF8', ...args, script], {
-      env: { ...process.env, NSISDIR: nsis },
-    })
+    if (delta) {
+      if (
+        !/^\d+\.\d+\.\d+$/.test(delta.from) ||
+        [delta.helper, delta.patch].some((file) => !path.isAbsolute(file) || /[\r\n"$]/.test(file))
+      )
+        throw Error('Invalid delta')
+      Object.assign(defines, {
+        DELTA_FROM: delta.from,
+        DELTA_PATCH: delta.patch,
+        DELTA_HELPER: delta.helper,
+      })
+    }
+    const windows = process.platform === 'win32'
+    const args = Object.entries(defines).map(
+      ([name, value]) => (windows ? '/D' : '-D') + name + '=' + value
+    )
+    await run(
+      path.join(nsis, windows ? 'Bin/makensis.exe' : 'mac/makensis'),
+      [windows ? '/V2' : '-V2', windows ? '/INPUTCHARSET' : '-INPUTCHARSET', 'UTF8', ...args, script],
+      {
+        env: { ...process.env, NSISDIR: nsis },
+      }
+    )
     await access(output)
   } finally {
     await rm(temp, { recursive: true, force: true })

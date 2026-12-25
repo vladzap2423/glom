@@ -7,6 +7,17 @@ const path = require('node:path')
 const { randomUUID, randomBytes } = require('node:crypto')
 const { Vault, challenge, safeCode, openDirect, forProfile } = require('../app/core.cjs')
 
+test('WhatsApp follows the first system proxy rule without forwarding credentials', () => {
+  const { whatsappProxy } = require('../app/core.cjs')
+  assert.deepEqual(whatsappProxy('DIRECT; PROXY localhost:8080'), {})
+  assert.deepEqual(whatsappProxy('PROXY 127.0.0.1:10809; DIRECT'), {
+    HTTPS_PROXY: 'http://127.0.0.1:10809',
+  })
+  assert.deepEqual(whatsappProxy('SOCKS5 [::1]:9050'), { HTTPS_PROXY: 'socks5://[::1]:9050' })
+  assert.throws(() => whatsappProxy('PROXY user:password@localhost:80'), /WA_PROXY/)
+  assert.throws(() => whatsappProxy('PROXY localhost:65536'), /WA_PROXY/)
+})
+
 function temp(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-core-'))
   t.after(() => fs.rmSync(root, { force: true, recursive: true }))

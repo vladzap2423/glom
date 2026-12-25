@@ -42,13 +42,13 @@ function pcm16(wav) {
   throw invalid
 }
 
-async function verify(resources, name, signal) {
+async function verify(resources, name, signal, expected = checksums[name]) {
   const file = path.join(resources, name)
   try {
     if (!(await fs.lstat(file)).isFile()) throw new Error()
     const hash = createHash('sha256')
     for await (const chunk of createReadStream(file, { signal })) hash.update(chunk)
-    if (hash.digest('hex') === checksums[name]) return
+    if (hash.digest('hex') === expected) return
   } catch {
     if (signal?.aborted) throw cancelled()
   }
@@ -60,15 +60,32 @@ async function transcribe(wavBuffer, { resources, language = 'auto', signal } = 
   if (!['ru', 'en', 'auto'].includes(language)) throw new Error('Выберите русский, английский или автоопределение.')
   if (typeof resources !== 'string' || !path.isAbsolute(resources)) throw new Error('Не найдена папка распознавания речи.')
   const pcm = pcm16(wavBuffer)
-  await Promise.all([engine, model, vad].map(name => verify(resources, name, signal)))
+  let cwd = resources
+  let binary = path.join(resources, engine)
+  let args = [language, String(pcm.length / 2)]
+  const russian = path.resolve(resources, '../voice-ru')
+  if (language === 'ru' && process.platform === 'win32' && require('node:fs').existsSync(russian)) {
+    const hashes = require('./ru-checksums.json')
+    const runtime = path.resolve(resources, '../telegram')
+    await Promise.all([
+      verify(runtime, 'node.exe', signal, 'f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825'),
+      ...Object.entries(hashes).filter(([n]) => !n.startsWith('LICENSE.'))
+        .map(([n, hash]) => verify(russian, n, signal, hash)),
+    ])
+    cwd = russian
+    binary = path.join(runtime, 'node.exe')
+    args = ['-e', '(' + require('./russian.cjs').toString() + ')()']
+  } else {
+    await Promise.all([engine, model, vad].map(name => verify(resources, name, signal)))
+  }
   if (signal?.aborted) throw cancelled()
 
   const failure = new Error('Не удалось расшифровать голосовое сообщение на этом компьютере.')
   const env = process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {}
   let child
   try {
-    child = spawn(path.join(resources, engine), [language, String(pcm.length / 2)], {
-      env, cwd: resources, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
+    child = spawn(binary, args, {
+      env, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
     })
   } catch {
     throw failure

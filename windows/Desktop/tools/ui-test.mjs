@@ -52,6 +52,15 @@ try {
       await w.locator('.login').waitFor()
       await w.emulateMedia({ colorScheme: 'dark' })
       await shot('login')
+      await w.getByText('WhatsApp', { exact: true }).click()
+      await w.locator('input[type=tel]').fill('+12025550100')
+      await w.getByText('Продолжить').click()
+      await w.getByText('ABCD-EFGH').waitFor()
+      await w.getByText('Другой способ входа').click()
+      await w.getByText('Войти по QR-коду').click()
+      await w.locator('img.qr').waitFor()
+      await w.getByText('Другой способ входа').click()
+      console.log('PASS WhatsApp phone pairing and switch to QR')
       await w.getByText('Telegram', { exact: true }).click()
       const id = w.getByPlaceholder('API ID')
       const hash = w.getByPlaceholder('API Hash')
@@ -96,17 +105,295 @@ try {
     'chats',
     async (w, shot, app) => {
       await w.locator('.chatRow').nth(8).waitFor()
+      assert.equal(await w.locator('.profile .railCount').innerText(), '3')
+      assert.equal(await w.locator('.rail [title="Архив"]').count(), 0)
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {
+          version: '1.2.3',
+          percent: null,
+        })
+      )
+      await w.getByTitle('Обновить до 1.2.3 и перезапустить').waitFor()
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {
+          version: '1.2.3',
+          percent: 42,
+        })
+      )
+      await w.getByTitle('Обновление · 42%').waitFor()
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {})
+      )
+      const firstProfile = w.locator('.profile').first()
+      const secondProfile = w.locator('.profile').nth(1)
+      const before = (await secondProfile.boundingBox()).y
+      await firstProfile.click({ button: 'right' })
+      await w.getByText('Создать папку', { exact: true }).click()
+      await w.locator('.folderChoices [title="Работа"]').click()
+      await w.locator('.folderRows button').first().click()
+      await w.getByLabel('Без фона').check()
+      await w.locator('.folderPaint').screenshot({ path: path.join(output, 'paint38.png') })
+      await shot('folder-editor')
+      await w.getByText('Сохранить · 1', { exact: true }).click()
+      await firstProfile.click({ button: 'right' })
+      await w.getByText('Создать папку', { exact: true }).click()
+      await w.locator('.folderChoices [title="Боты"]').click()
+      await w.locator('.folderRows button').last().click()
+      await w.getByText('Сохранить · 1', { exact: true }).click()
+      await w.locator('.folderIcon').nth(1).waitFor()
+      assert.equal(
+        await w
+          .locator('.folderIcon')
+          .first()
+          .evaluate((e) => getComputedStyle(e).backgroundColor),
+        'rgba(0, 0, 0, 0)'
+      )
+      assert.equal(await w.locator('.folderIcon[data-plain]').count(), 1)
+      await w.locator('.folderIcon').first().click()
+      await w.waitForFunction(() => document.querySelectorAll('.chatRow').length === 1)
+      await w.locator('.sideHead').hover()
+      await w.locator('.folderIcon').first().hover()
+      await w.getByRole('tooltip').filter({ hasText: 'Чатов' }).waitFor()
+      assert.equal(
+        await w.locator('.folderContour .outlineBase').evaluate((e) => getComputedStyle(e).stroke),
+        'rgb(179, 106, 255)'
+      )
+      assert.equal(
+        await w
+          .locator('.folderIcon[aria-pressed=true]')
+          .evaluate((e) => getComputedStyle(e).outlineColor),
+        'rgb(179, 106, 255)'
+      )
+      assert.equal(
+        await w.locator('.outlineBase').evaluate((e) => getComputedStyle(e).strokeWidth),
+        '1px'
+      )
+      assert.ok(
+        await w
+          .locator('.orbit')
+          .evaluateAll(
+            (paths) =>
+              paths.length > 0 &&
+              paths.every(
+                (e) =>
+                  getComputedStyle(e).stroke ===
+                  getComputedStyle(document.querySelector('.outlineBase')).stroke
+              )
+          )
+      )
+      await w.locator('.sideHead').hover()
+      const dash = () =>
+        w
+          .locator('.orbit')
+          .first()
+          .evaluate((e) => getComputedStyle(e).strokeDashoffset)
+      await w.waitForTimeout(330)
+      const startDash = await dash()
+      const mockCounts = async (count) => {
+        const profiles = await w.evaluate(
+          async () => (await window.pingvela.invoke('get')).result.profiles
+        )
+        if (count) for (const chat of profiles[0].chats) chat.unread = count
+        await app.evaluate(
+          ({ BrowserWindow }, rows) =>
+            BrowserWindow.getAllWindows()[0].webContents.send('state', 'profiles', rows),
+          profiles
+        )
+        await w.waitForFunction(
+          (n) => document.querySelectorAll('.profileStack.expanded .railCount').length === n,
+          count ? 3 : 0
+        )
+        await w.waitForTimeout(100)
+      }
+      const basePath = await w.locator('.outlineBase').getAttribute('d')
+      for (const count of [1, 12, 100]) {
+        await mockCounts(count)
+        const gap = await w.locator('.outlineBase').evaluate((path) => {
+          const origin = path.ownerSVGElement.getBoundingClientRect()
+          const badges = Array.from(path.closest('.profileStack').querySelectorAll('.railCount'), (el) =>
+            el.getBoundingClientRect()
+          )
+          let min = Infinity
+          for (let i = 0; i < path.getTotalLength(); i += 0.5) {
+            const p = path.getPointAtLength(i)
+            for (const b of badges) {
+              const r = b.height / 2
+              const dx = Math.max(b.left + r - origin.left - p.x, origin.left + p.x - b.right + r, 0)
+              min = Math.min(min, Math.hypot(dx, b.top + r - origin.top - p.y) - r)
+            }
+          }
+          return min
+        })
+        await w.locator('.profiles').screenshot({ path: path.join(output, 'rail38-' + count + '.png') })
+        assert.ok(gap >= 2, 'badge clearance ' + gap)
+      }
+      await mockCounts(0)
+      assert.equal(await w.locator('.outlineBase').getAttribute('d'), basePath)
+      await shot('folder-stack')
+      if (!(await w.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)))
+        assert.notEqual(await dash(), startDash)
+      assert.ok((await secondProfile.boundingBox()).y > before + 20)
       await w.keyboard.press('Control+2')
       await w.locator('.sideHead h2').filter({ hasText: 'Личный' }).waitFor()
       assert.equal(await w.locator('.chatRow').count(), 3)
+      assert.equal(await w.locator('.chatRow .badge').count(), 0)
+      await w.locator('.sidebar').screenshot({ path: path.join(output, 'list-account.png') })
       await w.keyboard.press('Control+0')
       await w.locator('.chatRow').nth(8).waitFor()
+      assert.equal(await w.locator('.chatRow .badge').count(), 9)
+      const divider = w.locator('.listDivider')
+      const sidebar = w.locator('.sidebar')
+      async function checkWidth(mode, capture = true) {
+        await w.locator('.workspace[data-width="' + mode + '"]').waitFor()
+        await sidebar.evaluate(async (el) => {
+          el.getBoundingClientRect()
+          await Promise.all(el.parentElement.getAnimations().map((a) => a.finished))
+        })
+        if (capture) await sidebar.screenshot({ path: path.join(output, 'list-' + mode + '.png') })
+        return (await sidebar.boundingBox()).width
+      }
+      const narrow = await checkWidth('min')
+      await divider.click()
+      assert.ok((await checkWidth('max')) > narrow)
+      const bar = await divider.boundingBox()
+      await w.mouse.move(bar.x + 5, bar.y + 45)
+      await w.mouse.down()
+      await w.mouse.move(bar.x - 300, bar.y + 45, { steps: 10 })
+      await w.mouse.up()
+      assert.equal(await checkWidth('icons'), 80)
+      assert.ok(await w.locator('.chatRow .unread').first().isVisible())
+      assert.ok(await w.locator('.chatRow strong').first().isHidden())
+      await w.keyboard.press('Control+k')
+      await w.locator('.search input:focus').waitFor()
+      await checkWidth('min')
+      console.log('PASS chat list widths, badges, drag and search')
       console.log('PASS account and unified inbox shortcuts')
-      const chat = w.locator('.chatRow').first()
+      assert.equal(await w.locator('.chatRow').first().locator('.unread').count(), 1)
+      assert.equal(await w.locator('.origin').count(), 0)
+      await w.locator('.profile').first().hover()
+      await w.getByRole('tooltip').filter({ hasText: 'В сети' }).waitFor()
+      const chat = w.locator('.chatRow').filter({ hasText: 'Вера Мельникова' })
+      await chat.click({ button: 'right' })
+      await w.getByText('Добавить в папку', { exact: true }).click()
+      const assignment = w.locator('.chatFolders button').first()
+      const wasSelected = await assignment.getAttribute('aria-pressed')
+      await assignment.click()
+      await w.locator('dialog .primary').click()
+      await w.locator('.chatFolders').waitFor({ state: 'detached' })
+      await chat.click({ button: 'right' })
+      await w.getByText('Добавить в папку', { exact: true }).click()
+      await assignment.waitFor()
+      assert.notEqual(await assignment.getAttribute('aria-pressed'), wasSelected)
+      await assignment.click()
+      await w.locator('dialog .primary').click()
       await chat.click()
       await w.locator('.line').first().waitFor()
+      assert.equal(await w.locator('.profile .dot, .chatHead small').count(), 0)
+      assert.equal(await w.locator('.sideHead h2 .dot').count(), 0) // Unified inbox
       await w.locator('.trans.done').first().waitFor({ timeout: 20000 })
       await shot('chat')
+      await w.getByTitle('Открыть фото контакта').click()
+      await w.locator('.viewer').waitFor()
+      await w.getByTitle('Увеличить', { exact: true }).click()
+      await w.getByText('150%', { exact: true }).waitFor()
+      await w.locator('.viewerStage').click({ position: { x: 12, y: 12 } })
+      await w.locator('.viewer').waitFor({ state: 'detached' })
+      await w.getByTitle('Открыть фотографию', { exact: true }).first().click()
+      const bounds = () =>
+        app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows().find((w) => !w.getParentWindow())
+          return [win.getBounds(), win.isFullScreen(), win.isMaximized()]
+        })
+      const beforeFull = await bounds()
+      async function expand() {
+        const [child] = await Promise.all([
+          app.waitForEvent('window', { timeout: 15000 }),
+          w.getByTitle('На весь экран', { exact: true }).click({ timeout: 10000 }),
+        ])
+        await child.locator('.fullscreenMedia').waitFor({ timeout: 6000 })
+        assert.deepEqual(await bounds(), beforeFull)
+        return child
+      }
+      const photoWindow = await expand()
+      await photoWindow.locator('img').waitFor()
+      await photoWindow.getByTitle('Выйти из полноэкранного режима').click()
+      await w.locator('.viewer button[title="На весь экран"]:enabled').waitFor()
+      assert.deepEqual(await bounds(), beforeFull)
+      await w.getByTitle('Закрыть просмотр').click()
+      if (process.env.PV_TEST_VIDEO) {
+        await w.locator('.videoPreview').first().scrollIntoViewIfNeeded()
+        await w.waitForFunction(() => document.querySelector('.videoPreview video')?.readyState >= 2)
+        await w
+          .locator('.videoPreview')
+          .first()
+          .evaluate((e) => {
+            if (
+              Math.abs(
+                e.getBoundingClientRect().width - e.querySelector('video').getBoundingClientRect().width
+              ) > 1
+            )
+              throw Error('preview gap')
+          })
+        await w
+          .locator('.videoPreview')
+          .first()
+          .locator('xpath=ancestor::div[contains(@class,"bubble")][1]')
+          .screenshot({ path: path.join(output, 'video36.png') })
+        await w.locator('.videoPreview').first().click()
+        await w.waitForFunction(() => document.querySelector('.viewer video')?.currentTime > 0.15)
+        await w.locator('.viewer video').evaluate((v) => {
+          v.pause()
+          v.currentTime = v.duration / 2
+        })
+        const videoWindow = await expand()
+        await videoWindow.waitForFunction(() => {
+          const v = document.querySelector('.viewer video')
+          return v?.paused && v.currentTime >= v.duration / 2 - 0.05
+        })
+        await videoWindow.locator('video').evaluate((v) => v.play())
+        await videoWindow.waitForFunction(() => {
+          const v = document.querySelector('video')
+          return v.currentTime > v.duration / 2 + 0.1
+        })
+        await videoWindow.keyboard.press('Escape').catch((e) => {
+          if (!videoWindow.isClosed()) throw e
+        })
+        await w.locator('.viewer button[title="На весь экран"]:enabled').waitFor()
+        assert.deepEqual(await bounds(), beforeFull)
+        await w.keyboard.press('Escape')
+        await w.locator('.viewer').waitFor({ state: 'detached' })
+      }
+      console.log('PASS folder membership and animation, counts, avatar, zoom and fullscreen')
+      await w.locator('.forwardLabel').first().click({ button: 'right' })
+      await w.getByText('Переслать', { exact: true }).click()
+      const search = w.getByPlaceholder('Поиск по чатам')
+      await search.fill('команда')
+      await w.locator('.forwardList button').click()
+      await search.fill('Катя')
+      await w.locator('.forwardList button').click()
+      await w.getByText('Переслать · 2').click()
+      await w.locator('.forwardList').waitFor({ state: 'detached' })
+      assert.deepEqual(await app.evaluate(() => global.forwards.map((key) => JSON.parse(key)[2])), [
+        '3',
+        '6',
+      ])
+      await app.evaluate(() => {
+        global.rejectForward = global.forwards[1]
+      })
+      await w.locator('.forwardLabel').first().click({ button: 'right' })
+      await w.getByText('Переслать', { exact: true }).click()
+      await search.fill('Катя')
+      await w.locator('.forwardList button').click()
+      await w.getByText('Переслать · 1').click()
+      await w.getByText('Отправить копию · 1').click()
+      await w.locator('.forwardList').waitFor({ state: 'detached' })
+      assert.equal(
+        await app.evaluate(
+          () => global.calls.filter((x) => x[1] === 'send' && x[2] === global.rejectForward).length
+        ),
+        1
+      )
+      console.log('PASS unread priority, profile tooltip, search and multi-forward')
       await w.locator('.trans').first().click()
       assert.match(
         await w.locator('.speech').first().innerText(),
@@ -140,7 +427,7 @@ try {
       console.log('PASS prepend anchor delta', Math.abs(old[1] - updated[1]))
       await w.getByTitle('Вниз', { exact: true }).click()
       await w.locator('textarea').fill('Тестовый черновик')
-      await w.locator('.chatRow').nth(1).click()
+      await w.locator('.chatRow').filter({ hasText: 'Планирование' }).click()
       assert.equal(await w.locator('textarea').inputValue(), '')
       await chat.click()
       await w.waitForFunction(() => document.querySelector('textarea').value === 'Тестовый черновик')
@@ -169,6 +456,16 @@ try {
       await w.getByText('Агенты MCP', { exact: true }).click()
       await shot('agents')
       await w.getByText('Внешний вид', { exact: true }).click()
+      await w.getByRole('button', { name: 'Обводка · Неоновый фиолетовый', pressed: true }).waitFor()
+      await shot('outline')
+      await w.getByRole('button', { name: 'Обводка · Мятный' }).click()
+      await w.getByRole('button', { name: 'Обводка · Мятный', pressed: true }).waitFor()
+      await w.getByRole('switch', { name: /Неоновое свечение/ }).click()
+      await w.locator('.app[data-glow="off"]').waitFor()
+      await w.locator('.outlineSample .outlineWave').waitFor({ state: 'hidden' })
+      await w.getByRole('button', { name: 'Входящие · Синий' }).click()
+      await w.getByRole('button', { name: 'Исходящие · Сиреневый' }).click()
+      await w.locator('.app[data-incoming="blue"][data-outgoing="purple"]').waitFor()
       await w.locator('.preferences select').first().selectOption('light')
       await w.getByTitle('Закрыть диалог').click()
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 620))
@@ -176,11 +473,22 @@ try {
       assert.equal(await w.locator('.workspace').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Чаты и голосовые', { exact: true }).click()
-      await w.getByRole('switch').first().uncheck()
+      // Preferences are controlled by an asynchronous main-process update.
+      const autoRead = w.getByRole('switch').first()
+      assert.equal(await autoRead.isChecked(), true)
+      await autoRead.click()
+      await w.locator('[role="switch"]').first().and(w.locator(':not(:checked)')).waitFor()
       await w.getByTitle('Закрыть диалог').click()
-      await w.locator('.chatRow').nth(2).click()
+      await w.locator('.chatRow').filter({ hasText: 'Олег Миронов' }).click()
       await w.waitForTimeout(750)
       assert.equal(await app.evaluate(() => global.calls.filter((x) => x[1] === 'markRead').length), 0)
+      await divider.press('Home')
+      await checkWidth('icons', false)
+      await w.locator('.chatRow.selected').waitFor()
+      await w.locator('.chatHead .badge').waitFor()
+      await divider.press('End')
+      await checkWidth('max', false)
+      assert.equal(await w.locator('.workspace').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
       console.log('PASS message, draft, mute, appearance, no unwanted receipts')
     },
     b
@@ -189,16 +497,38 @@ try {
     'chats',
     async (w, shot, app) => {
       await w.locator('.chatRow').nth(8).waitFor()
+      await w.locator('.workspace[data-width="max"]').waitFor()
       assert.equal(await w.locator('html').getAttribute('data-theme'), 'light')
-      assert.equal(await w.locator('.chatRow').first().locator('.lucide-bell-off').count(), 1)
+      assert.equal(await w.locator('.folderIcon').count(), 2)
+      assert.equal(await w.locator('.folderIcon[data-plain]').count(), 1)
+      assert.equal(await w.locator('.app').getAttribute('data-glow'), 'off')
+      assert.equal(
+        await w.locator('.app').evaluate((e) => e.style.getPropertyValue('--outline-color')),
+        '#35e4af'
+      )
+      assert.equal(await w.locator('.app[data-incoming="blue"][data-outgoing="purple"]').count(), 1)
+      assert.equal(
+        await w
+          .locator('.chatRow')
+          .filter({ hasText: 'Вера Мельникова' })
+          .locator('.lucide-bell-off')
+          .count(),
+        1
+      )
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Чаты и голосовые', { exact: true }).click()
-      await w.getByRole('switch').first().check()
+      const autoRead = w.getByRole('switch').first()
+      assert.equal(await autoRead.isChecked(), false)
+      await autoRead.click()
+      await w.locator('[role="switch"]').first().and(w.locator(':checked')).waitFor()
       await w.getByTitle('Закрыть диалог').click()
-      await w.locator('.chatRow').nth(2).click()
+      await w.locator('.chatRow').filter({ hasText: 'Олег Миронов' }).click()
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus())
+      const receipts = () => app.evaluate(() => global.calls.filter((x) => x[1] === 'markRead').length)
+      for (let i = 0; i < 40 && !(await receipts()); i++) await w.waitForTimeout(100)
       await w.waitForTimeout(900)
-      assert.equal(await app.evaluate(() => global.calls.filter((x) => x[1] === 'markRead').length), 1)
-      await w.locator('.chatRow').nth(2).click({ button: 'right' })
+      assert.equal(await receipts(), 1)
+      await w.locator('.chatRow').filter({ hasText: 'Олег Миронов' }).click({ button: 'right' })
       await w.getByText('Удалить из списка', { exact: true }).click()
       await w.locator('dialog').getByText('Удалить из списка', { exact: true }).click()
       await w.waitForFunction(() => document.querySelectorAll('.chatRow').length === 8)

@@ -1,3 +1,4 @@
+import { Outline } from './Folders'
 import { useEffect, useState } from 'react'
 import {
   UsersRound,
@@ -112,10 +113,24 @@ const tabs = [
   ['Система', Settings2],
 ]
 export function Settings({ profiles, settings, close, login, agent, setAgent, version }) {
+  const [cache, usage] = useState(null)
+  const mib = (n) => (n / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' МиБ'
   const [pos, select] = useState(profiles.length ? 0 : 1),
     [prompt, confirm] = useState(null),
     [err, error] = useState(''),
     [busy, wait] = useState(false)
+  useEffect(() => {
+    if (pos !== 5) return
+    let live = true
+    invoke('cacheUsage')
+      .then((v) => {
+        if (live) usage(v)
+      })
+      .catch(fail)
+    return () => {
+      live = false
+    }
+  }, [pos, settings.cacheDays, settings.cacheLimit])
   const set = (key, value) => invoke('setting', { key, value }).catch(fail)
   const toggle = (key, label, description) => (
     <Toggle {...{ label, description }} value={settings[key]} onChange={(v) => set(key, v)} />
@@ -180,7 +195,16 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
           )}
           {pos === 1 && (
             <>
-              {options('theme', 'Тема', { system: 'Системная', dark: 'Тёмная', light: 'Светлая' })}
+              {options('theme', 'Тема', {
+                system: 'Системная',
+                dark: 'Тёмная (Super AMOLED)',
+                light: 'Светлая',
+              })}
+              {options('chatWidth', 'Ширина списка чатов', {
+                max: 'Максимальная',
+                min: 'Минимальная',
+                icons: 'Только иконки',
+              })}
               {options('density', 'Список чатов', { normal: 'Обычный', compact: 'Компактный' })}
               {options('scale', 'Текст сообщений', {
                 90: '90 %',
@@ -188,8 +212,73 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 110: '110 %',
                 120: '120 %',
               })}
+              <h4>Обводка мессенджеров и папок</h4>
+              <div className="setting outlineSetting">
+                <span className="outlineSample" aria-hidden="true">
+                  <UsersRound size={20} />
+                  <Outline sample />
+                </span>
+                <div className="bubblePalette outlinePalette" role="group" aria-label="Цвет обводки">
+                  {Object.entries({
+                    '#b36aff': 'Неоновый фиолетовый',
+                    '#689cff': 'Синий',
+                    '#44e2ff': 'Голубой',
+                    '#35e4af': 'Мятный',
+                    '#ffca61': 'Янтарный',
+                    '#ff71ae': 'Розовый',
+                    '#e1fbfa': 'Белый',
+                  }).map(([hex, label]) => (
+                    <button
+                      key={hex}
+                      title={label}
+                      aria-label={'Обводка · ' + label}
+                      aria-pressed={settings.outlineColor === hex}
+                      style={{ background: hex }}
+                      onClick={() => set('outlineColor', hex)}
+                    >
+                      {settings.outlineColor === hex && <Check size={16} strokeWidth={3} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {toggle(
+                'outlineGlow',
+                'Неоновое свечение',
+                'Мягкое свечение плавно движется по контуру мессенджера и папок'
+              )}
+              <h4>Фон сообщений</h4>
+              {['incomingColor', 'outgoingColor'].map((key, i) => (
+                <div className="setting" key={key}>
+                  {i ? 'Исходящие' : 'Входящие'}
+                  <div className="bubblePalette">
+                    {Object.entries({
+                      default: 'По умолчанию',
+                      mint: 'Мятный',
+                      blue: 'Синий',
+                      purple: 'Сиреневый',
+                      rose: 'Розовый',
+                      sand: 'Песочный',
+                      gray: 'Серый',
+                    }).map(([v, n]) => (
+                      <button
+                        key={v}
+                        title={n}
+                        aria-label={(i ? 'Исходящие' : 'Входящие') + ' · ' + n}
+                        aria-pressed={settings[key] === v}
+                        style={{
+                          background:
+                            v === 'default' ? (i ? 'var(--out)' : 'var(--in)') : 'var(--tone-' + v + ')',
+                        }}
+                        onClick={() => set(key, v)}
+                      >
+                        {settings[key] === v && <Check size={14} />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
               <h4>Цвет аккаунта</h4>
-              <p>Цвет значка повторяется в списке чатов и в заголовке переписки.</p>
+              <p>Выберите цвет в настройках аккаунта.</p>
               <button className="link" onClick={() => select(0)}>
                 Настроить аккаунты
                 <ChevronRight />
@@ -341,15 +430,40 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
             <>
               {toggle('startup', 'Запускать при входе в Windows', 'Открывать в области уведомлений.')}
               {toggle('tray', 'Сворачивать в трей при закрытии', 'Получать сообщения при закрытом окне.')}
-              <h4>Данные на компьютере</h4>
+              <h4>Кэш приложения {cache && '· ' + mib(cache.previews + cache.media)}</h4>
+              {cache && (
+                <p>
+                  Аватары и расшифровки · {mib(cache.previews)}
+                  <br />
+                  Медиа MAX и WhatsApp · {mib(cache.media)}
+                </p>
+              )}
+              {options('cacheLimit', 'Общий лимит', {
+                64: '64 МиБ',
+                128: '128 МиБ',
+                256: '256 МиБ',
+                512: '512 МиБ',
+                1024: '1 ГиБ',
+              })}
+              {options('cacheDays', 'Хранить кэш', {
+                1: '1 день',
+                7: '7 дней',
+                30: '30 дней',
+                90: '90 дней',
+                0: 'До лимита',
+              })}
+              <p>
+                Проверка при запуске и каждые 15 минут. Медиа MAX и WhatsApp хранятся до 7 дней. Файлами
+                Telegram управляет сам Telegram. История и сохранённые вручную файлы остаются.
+              </p>
               <button
                 className="ghost"
                 onClick={() =>
                   confirm({
                     title: 'Очистить кэш?',
-                    text: 'Сохранённые аватарки и расшифровки будут удалены. Сообщения и аккаунты сохранятся.',
+                    text: 'Кэш медиа MAX и WhatsApp, аватары и расшифровки будут удалены. Сообщения и аккаунты сохранятся.',
                     action: 'Очистить',
-                    accept: () => invoke('clear'),
+                    accept: () => invoke('clear').then(usage),
                   })
                 }
               >
@@ -357,7 +471,39 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 Очистить кэш
               </button>
               <h4>PingVela {version} · Windows x64</h4>
-              <p>Выберите новый установщик. Файл подписи .exe.json должен лежать рядом с ним.</p>
+              <p>
+                PingVela проверяет обновления при запуске и каждые 4 часа. Наведите курсор на кнопку над
+                настройками, чтобы узнать размер загрузки. Если дельта недоступна, приложение предложит
+                полный пакет, если он опубликован.
+              </p>
+              <button
+                className="ghost"
+                onClick={async () => {
+                  try {
+                    const r = await invoke('checkRelease')
+                    toast(
+                      r.version
+                        ? 'Версия ' +
+                            r.version +
+                            ' · ' +
+                            (r.delta ? 'Только изменения' : 'Полный пакет') +
+                            ' · ' +
+                            (r.bytes / 1048576).toFixed(1) +
+                            ' МБ'
+                        : 'Установлена последняя версия'
+                    )
+                  } catch (e) {
+                    toast(
+                      e.message === 'UPDATE_NO_BASE'
+                        ? 'Для этой версии нужен полный установщик PingVela'
+                        : 'Не удалось проверить обновления на GitHub'
+                    )
+                  }
+                }}
+              >
+                <ArrowUpCircle />
+                Проверить обновления
+              </button>
               <button
                 className="ghost"
                 onClick={async () => {
@@ -369,7 +515,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 }}
               >
                 <ArrowUpCircle />
-                Установить обновление
+                Установить из файла
               </button>
               {err && <small className="error">{err}</small>}
               <button className="link red" onClick={() => invoke('frame', 'quit')}>

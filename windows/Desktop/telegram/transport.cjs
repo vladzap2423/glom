@@ -382,6 +382,7 @@ function createTransport(invoke, config) {
       const row = { key: chatKey(message.chat_id), id: String(message.id), time: message.date * 1000,
         body: preview(message.content), author }
       if (search) return { ...row, account, source, title: chat?.title || source }
+      if (message.forward_info) row.forwarded = true
       const media = attachment(message.content)
       const reactions = message.interaction_info?.reactions?.reactions || []
       const reply = message.reply_to

@@ -26,6 +26,7 @@ export function Login({ existing, profiles, back, success, settings }) {
     [qr, setQr] = useState(''),
     [waiting, setWait] = useState(false)
   const slot = useRef(existing?.slot),
+    previousProfiles = useRef(profiles),
     credentials = useRef(null),
     live = useRef(true),
     lock = useRef(false),
@@ -133,7 +134,14 @@ export function Login({ existing, profiles, back, success, settings }) {
     if (existing) run('poll')
   }, [])
   useEffect(() => {
-    if (slot.current && !profiles.some((p) => p.slot === slot.current)) {
+    // A delayed discard event can arrive after the next slot has been created.
+    const previous = previousProfiles.current
+    previousProfiles.current = profiles
+    if (
+      slot.current &&
+      previous.some((p) => p.slot === slot.current) &&
+      !profiles.some((p) => p.slot === slot.current)
+    ) {
       slot.current = null
       credentials.current = null
       verification.current = false

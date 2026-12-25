@@ -1,3 +1,4 @@
+import { Viewer } from './Viewer'
 import { useEffect, useRef, useState } from 'react'
 import { X, Minus, Square, Copy, Check, LoaderCircle, Sailboat } from 'lucide-react'
 export const { subscribe } = window.pingvela
@@ -29,15 +30,26 @@ export function errorText(e) {
     CONTACT_REJECTED: 'Мессенджер отклонил добавление контакта.',
     CONTACT_LIMIT: 'Слишком много запросов. Повторите позже.',
     INVALID_PHONE: 'Введите номер с кодом страны.',
+    WA_PROXY: 'Проверьте настройки прокси Windows. Поддерживаются HTTP, HTTPS и SOCKS5.',
+    WA_CONNECT: 'Не удалось подключиться к WhatsApp. Проверьте сеть и прокси Windows.',
     NOT_AUTHORIZED: 'Войдите в аккаунт ещё раз.',
     TELEGRAM_CONFIG: 'Проверьте API ID и API Hash.',
     NO_SPEECH: 'Не удалось разобрать речь.',
     INVALID_INPUT: 'Проверьте введённые данные.',
+    MAX_FORWARD_SOURCE: 'Исходное сообщение недоступно. Обновите переписку.',
+    MAX_FORWARD_TARGET: 'Чат получателя недоступен. Обновите список чатов.',
+    MAX_LIMIT: 'Слишком много запросов к MAX. Попробуйте позже.',
+    MAX_FORWARD_MISSING: 'MAX не нашёл сообщение или чат.',
+    MAX_FORWARD_FORMAT: 'MAX не принял формат пересылки.',
+    MAX_FORWARD_DENIED: 'MAX запретил эту пересылку.',
+    MAX_FORWARD_REJECTED: 'MAX отклонил пересылку без уточнения причины.',
+    SEND_UNCONFIRMED: 'Отправка не подтверждена. Проверьте чат перед повтором.',
     INVALID_CHAT: 'Чат недоступен для этого аккаунта.',
     TOO_LARGE: 'Можно отправить файл до 24 МБ.',
     CLOSED: 'Связь с аккаунтом прервалась. Проверьте историю перед повтором.',
     MAX_VERIFY_CANCEL: 'Проверка закрыта. Можно открыть её ещё раз.',
     MAX_VERIFY_NETWORK: 'Не удалось загрузить проверку MAX. Повторите или войдите по QR-коду.',
+    UPDATE_NETWORK: 'Не удалось получить обновление с GitHub. Повторите позже.',
     UPDATE_INVALID: 'Обновление не прошло проверку. Выберите более новую версию с файлом подписи рядом.',
     BUSY: 'Идёт синхронизация. Попробуйте ещё раз.',
     OFFLINE: 'Нет связи с мессенджером.',
@@ -146,7 +158,8 @@ subscribe((name, val) => {
   if (name === 'clear') avatars.clear()
   if (name === 'avatar') avatars.set(val.key, val.image)
 })
-export function Avatar({ c, p, size = 45 }) {
+export function Avatar({ c, p, size = 45, viewable = false, badge = true }) {
+  const [large, zoom] = useState(false)
   const ref = useRef(),
     key = c.key,
     title = chatTitle(c)
@@ -197,6 +210,23 @@ export function Avatar({ c, p, size = 45 }) {
     <span
       ref={ref}
       className="avatar"
+      {...(viewable && image
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            title: 'Открыть фото контакта',
+            onClick: (e) => {
+              e.stopPropagation()
+              zoom(true)
+            },
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                zoom(true)
+              }
+            },
+          }
+        : {})}
       style={{ width: size, height: size, fontSize: size * 0.35, '--h': hue }}
     >
       {image ? (
@@ -209,9 +239,14 @@ export function Avatar({ c, p, size = 45 }) {
       ) : (
         initials
       )}
-      <span className="badge" title={accountName(p)}>
-        <Logo p={p} size={size * 0.39} />
-      </span>
+      {large && image && (
+        <Viewer src={'data:image/jpeg;base64,' + image} title={title} close={() => zoom(false)} />
+      )}
+      {badge && (
+        <span className="badge" title={accountName(p)}>
+          <Logo p={p} size={size * 0.39} />
+        </span>
+      )}
     </span>
   )
 }

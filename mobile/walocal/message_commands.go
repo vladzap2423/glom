@@ -45,22 +45,36 @@ func (c *Client) forwardMessage(chat types.JID, id, destinationKey string) (type
 	if err != nil {
 		return types.EmptyJID, nil, err
 	}
-	// Copy only text and the forwarding marker. Quotes, mentions, attachments
-	// and chat-specific context from the source aren't sent to the destination.
-	body := first(message.GetConversation(), message.GetExtendedTextMessage().GetText())
-	context := message.GetExtendedTextMessage().GetContextInfo()
-	if strings.TrimSpace(body) == "" || context.GetExpiration() != 0 {
+	// Do not transfer quotes, mentions or the source chat's context.
+	context := replyInfo(message)
+	if context.GetExpiration() != 0 || message.GetImageMessage().GetViewOnce() || message.GetVideoMessage().GetViewOnce() || message.GetAudioMessage().GetViewOnce() {
 		return types.EmptyJID, nil, errors.New("UNSUPPORTED_MESSAGE")
 	}
 	score := context.GetForwardingScore()
 	if score < ^uint32(0) {
 		score++
 	}
-	forwarded := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{
-		Text: proto.String(body),
-		ContextInfo: &waE2E.ContextInfo{
-			IsForwarded: proto.Bool(true), ForwardingScore: proto.Uint32(score),
-		},
-	}}
+	marker := &waE2E.ContextInfo{IsForwarded: proto.Bool(true), ForwardingScore: proto.Uint32(score)}
+	forwarded := &waE2E.Message{}
+	switch {
+	case message.ImageMessage != nil:
+		forwarded.ImageMessage = message.ImageMessage
+		forwarded.ImageMessage.ContextInfo = marker
+	case message.VideoMessage != nil:
+		forwarded.VideoMessage = message.VideoMessage
+		forwarded.VideoMessage.ContextInfo = marker
+	case message.AudioMessage != nil:
+		forwarded.AudioMessage = message.AudioMessage
+		forwarded.AudioMessage.ContextInfo = marker
+	case message.DocumentMessage != nil:
+		forwarded.DocumentMessage = message.DocumentMessage
+		forwarded.DocumentMessage.ContextInfo = marker
+	default:
+		body := first(message.GetConversation(), message.GetExtendedTextMessage().GetText())
+		if strings.TrimSpace(body) == "" {
+			return types.EmptyJID, nil, errors.New("UNSUPPORTED_MESSAGE")
+		}
+		forwarded.ExtendedTextMessage = &waE2E.ExtendedTextMessage{Text: proto.String(body), ContextInfo: marker}
+	}
 	return destination, forwarded, nil
 }

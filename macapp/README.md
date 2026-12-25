@@ -1,5 +1,7 @@
 # PingVela для Mac
 
+**[Перенос изменений Windows на Mac](docs/windows.md)** — примеры интерфейса, изменения общего SDK, порядок сборки и проверка на macOS.
+
 Приложение на SwiftUI для macOS 14 и новее. Использует локальный [PingVela Direct](../mobile/README-macos.md) для MAX и WhatsApp. Для связи с сервисами нужен интернет.
 
 ## Вход и работа

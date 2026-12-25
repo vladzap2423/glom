@@ -7,6 +7,18 @@ const { createHash } = require('node:crypto')
 
 // The Windows x64 0.9.27 staging directory is the reference, never a runtime dependency.
 const archive = 'f463c0fa025a4873f9ee3a1b8934c2a67e905d87715d1f238daa416cc61cded9'
+const localArchive = '7168ccc0a76a73031cd554a4414fa408b285a7e2463f9f11153ea9db002a6c2c'
+const archive29 = '3917ded22cffb210bb2946e08eaafd47e7f76181a2acb18aa3b37bb8de823b8d'
+const direct29 = '80dd40c7dd71120f62e75d55a6edfaf230cd93792899d3327c995d1f8a5625b9'
+const archive30 = '2a77e4359db402c70a70a1267545cc7c16a1c3ec5b743c1a053e4901d0a68b6d'
+const direct30 = 'fcae5b86bf75f4bfdba970dc0a1e8230ce04a470fc98c5f567b86f1af9cec761'
+const archive32 = '008822ee7efe70138ef791d859ed24bd7b734dee94be55d0cee7d3fa2b761569'
+const direct32 = 'edcf97c8f9f0b5c41322f03ee412f0a3397e75dc750fd41da7dee87acd9bced6'
+const archive34 = '1641acd81cf45a25a1e06fd4fd97de8504c0dd50801dda6230c525775a254655'
+const archive35 = '0327025f051f5fb66c340ac26939cd2329399aeb8defaac437f36e04da4812fb'
+const archive36 = '66aa07dcd947c34788e0e202f9211c7eec5e4153978586ebd8c7a212e33ee4c6'
+const archive37 = 'ef99040a985cb85f2bacb9d47f50c8657357e2c019a77d9b0a4c23a2e4a39b93'
+const archive38 = 'b997d265c71a59c9aaf7e7b101e0781463feede3803917a7e7ae1720f6d83cb7'
 const native = {
   'pingvela-direct.exe': '627f126ebd70c7c54aba05c90f8c73770e8c8dc0a45d3a040e04201de06361ea',
   'telegram/msvcp140.dll': '0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9',
@@ -35,7 +47,24 @@ function stage(source, out) {
   let dir
   let current = 'app.asar'
   try {
-    verify(path.join(source, current), archive)
+    const digest = createHash('sha256')
+      .update(fs.readFileSync(path.join(source, current)))
+      .digest('hex')
+    if (
+      ![
+        archive,
+        localArchive,
+        archive29,
+        archive30,
+        archive32,
+        archive34,
+        archive35,
+        archive36,
+        archive37,
+        archive38,
+      ].includes(digest)
+    )
+      throw Error('SHA-256')
     fs.mkdirSync(out, { recursive: true })
     dir = fs.mkdtempSync(path.join(out, 'dev-resources-'))
     for (const folder of ['telegram', 'voice', 'agents']) fs.mkdirSync(path.join(dir, folder))
@@ -47,15 +76,52 @@ function stage(source, out) {
       fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL)
       if (hash) verify(target, hash)
     }
-    for (const [name, hash] of Object.entries(native)) copy(source, name, hash)
+    for (const [name, hash] of Object.entries(native))
+      copy(
+        source,
+        name,
+        name === 'pingvela-direct.exe'
+          ? ({
+              [archive29]: direct29,
+              [archive30]: direct30,
+              [archive32]: direct32,
+              [archive34]: direct32,
+              [archive35]: direct32,
+              [archive36]: direct32,
+              [archive37]: direct32,
+              [archive38]: direct32,
+            }[digest] ?? hash)
+          : hash
+      )
     for (const [name, hash] of Object.entries(require('../voice/checksums.json')))
       copy(source, 'voice/' + name, hash)
+    if (
+      digest === localArchive ||
+      digest === archive29 ||
+      digest === archive30 ||
+      digest === archive32 ||
+      digest === archive34 ||
+      digest === archive35 ||
+      digest === archive36 ||
+      digest === archive37 ||
+      digest === archive38
+    ) {
+      fs.mkdirSync(path.join(dir, 'voice-ru'))
+      for (const [name, hash] of Object.entries(require('../voice/ru-checksums.json')))
+        copy(source, 'voice-ru/' + name, hash)
+    }
     for (const name of scripts) copy(path.resolve(__dirname, '..'), name)
     return dir
   } catch (error) {
     if (dir) cleanup(dir)
     const reason = error.message === 'SHA-256' ? 'не совпадает SHA-256' : error.code || 'ожидается файл'
-    throw Error('Нужна стандартная установка PingVela 0.9.27 x64. Проверьте ' + current + ' (' + reason + ').')
+    throw Error(
+      'Нужна проверенная установка PingVela 0.9.27–0.9.30 или 0.9.32, 0.9.34–0.9.38 x64. Проверьте ' +
+        current +
+        ' (' +
+        reason +
+        ').'
+    )
   }
 }
 

@@ -4,6 +4,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 AllowSkipFiles off
 !include MUI2.nsh
+!include FileFunc.nsh
 !include x64.nsh
 !addplugindir /x86-unicode "${PLUGINS}"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\PingVela"
@@ -94,7 +95,25 @@ Section "PingVela"
   Delete "$Stage"
   SetOutPath "$Stage"
   IfErrors failed
+!ifdef DELTA_FROM
+  ReadRegStr $0 HKCU "${ARP}" "DisplayVersion"
+  StrCmp $0 "${DELTA_FROM}" 0 failed
+  ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
+  StrCmp $0 "$INSTDIR" 0 failed
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\apply.exe" "${DELTA_HELPER}"
+  File "/oname=$PLUGINSDIR\blocks.bin" "${DELTA_PATCH}"
+  IfErrors failed
+  ExecWait '"$PLUGINSDIR\apply.exe" "$INSTDIR" "$Stage" "$PLUGINSDIR\blocks.bin"' $0
+  IfErrors delta_failed
+  StrCmp $0 0 delta_ok
+  delta_failed:
+  Exec '"$INSTDIR\PingVela.exe" --pv-full-update'
+  Goto failed
+  delta_ok:
+!else
   File /r "${APPDIR}/*"
+!endif
   WriteUninstaller "$Stage\Uninstall.exe"
   IfErrors failed
   SetOutPath "$LOCALAPPDATA\Programs"
@@ -143,6 +162,13 @@ Section "PingVela"
   SetErrorLevel 3
   Abort "Ошибка установки PingVela. Проверьте свободное место и доступ к папке приложения."
   finish:
+  IfSilent 0 done_update
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PVUPDATE" $1
+  IfErrors done_update
+  Exec '"$INSTDIR\PingVela.exe"'
+  done_update:
 SectionEnd
 
 Section "Uninstall"

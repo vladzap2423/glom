@@ -97,3 +97,16 @@ test(
     assert.deepEqual(await fs.readdir(dir), before)
   }
 )
+
+test('Installed Russian speech engine transcribes local PCM', {
+  skip: !process.env.PV_RU_TEST_WAV || !process.env.PV_INSTALLED_RESOURCES,
+}, async () => {
+  const root = process.env.PV_INSTALLED_RESOURCES
+  await fs.access(path.join(root, 'voice-ru', 'model.int8.onnx'))
+  const sample = await fs.readFile(process.env.PV_RU_TEST_WAV)
+  const result = await transcribe(sample, { resources: path.join(root, 'voice'), language: 'ru' })
+  assert.match(result, /[а-яё]{3}/iu)
+  await assert.rejects(transcribe(wav(), {
+    resources: path.join(root, 'voice'), language: 'ru',
+  }), /NO_SPEECH/)
+})
