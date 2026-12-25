@@ -18,6 +18,13 @@ private final class FakeBridge: MobileBridgeClient, @unchecked Sendable {
 }
 
 final class GoBridgeTransportTests: XCTestCase {
+    func testOutboxReceiptAndSafeErrors() throws {
+        let data = Data(#"{"requestId":"r","key":"k","text":"ok","state":"sent","messageId":"m","createdAt":1,"updatedAt":2}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(QueuedMessage.self, from: data).messageId, "m")
+        XCTAssertEqual(GoBridgeTransport.bridgeFailure(operation: "enqueue", code: "OUTBOX_ID_CONFLICT").code, "OUTBOX_ID_CONFLICT")
+        XCTAssertEqual(GoBridgeTransport.bridgeFailure(operation: "enqueue", code: "private detail").code, "BRIDGE_ERROR")
+    }
+
     func testScopedBridgeAndClose() async throws {
         let slot = UUID(), fake = FakeBridge()
         let transport = try GoBridgeTransport(provider: .max, slot: slot, client: fake)

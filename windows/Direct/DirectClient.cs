@@ -145,6 +145,14 @@ public sealed class DirectClient : IAsyncDisposable
         CallAsync<DraftResult>("saveDraft", new { key, text }, cancellationToken);
     public Task<NoteResult> SendAsync(SendMessage message, CancellationToken cancellationToken = default) =>
         CallAsync<NoteResult>("send", message, cancellationToken);
+    public Task<QueuedMessage> EnqueueAsync(QueueMessage message, CancellationToken cancellationToken = default) =>
+        CallAsync<QueuedMessage>("enqueue", message, cancellationToken);
+    public Task<QueuedMessage[]> OutboxAsync(CancellationToken cancellationToken = default) =>
+        CallAsync<QueuedMessage[]>("outbox", new { }, cancellationToken);
+    public Task<QueuedMessage> CancelQueuedAsync(string requestId, CancellationToken cancellationToken = default) =>
+        CallAsync<QueuedMessage>("cancelQueued", new { requestId }, cancellationToken);
+    public Task<QueuedMessage> ResolveQueuedAsync(string requestId, bool delivered, CancellationToken cancellationToken = default) =>
+        CallAsync<QueuedMessage>("resolveQueued", new { requestId, delivered }, cancellationToken);
     public Task<Status[]> StatusAsync(CancellationToken cancellationToken = default) =>
         CallAsync<Status[]>("status", cancellationToken: cancellationToken);
     public Task<Change> ChangesAsync(string? since = null, int waitMs = 0, CancellationToken cancellationToken = default) =>

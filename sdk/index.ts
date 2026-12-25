@@ -62,7 +62,7 @@ export type Command =
 export interface QueuedMessage {
   requestId: string; key: string; text: string; reply?: string;
   state: "queued" | "sending" | "sent" | "uncertain" | "cancelled";
-  createdAt: number; updatedAt: number;
+  createdAt: number; updatedAt: number; messageId?: string;
 }
 export interface Channel { account: string; key: string }
 export interface Person { id: string; name: string; channels: Channel[] }

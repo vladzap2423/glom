@@ -64,6 +64,14 @@ public final class GoBridgeTransport: PingVelaTransport, @unchecked Sendable {
             default: break
             }
         }
+        if ["enqueue", "cancelQueued", "resolveQueued", "outbox"].contains(operation) {
+            switch code {
+            case "OUTBOX_ID_CONFLICT", "OUTBOX_STATE_CONFLICT", "OUTBOX_NOT_FOUND",
+                 "INVALID_INPUT", "RESTORED_READ_ONLY":
+                return PingVelaError(code)
+            default: break
+            }
+        }
         return PingVelaError("BRIDGE_ERROR")
     }
 

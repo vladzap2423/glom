@@ -50,6 +50,16 @@ public final class GoBridgeTransport implements Transport, Closeable {
             Client client = new Client() {
                 public String call(String operation, String json) throws IOException {
                     try { return (String) call.invoke(handle, operation, json); }
+                    catch (java.lang.reflect.InvocationTargetException error) {
+                        Throwable cause = error.getCause();
+                        String code = cause == null ? null : cause.getMessage();
+                        if (("enqueue".equals(operation) || "outbox".equals(operation) ||
+                                "cancelQueued".equals(operation) || "resolveQueued".equals(operation)) &&
+                                ("OUTBOX_ID_CONFLICT".equals(code) || "OUTBOX_STATE_CONFLICT".equals(code) ||
+                                "OUTBOX_NOT_FOUND".equals(code) || "INVALID_INPUT".equals(code) ||
+                                "RESTORED_READ_ONLY".equals(code))) throw new PingVelaException(code, 0);
+                        throw failure();
+                    }
                     catch (ReflectiveOperationException | LinkageError error) { throw failure(); }
                 }
                 public void close() throws IOException {

@@ -68,7 +68,10 @@ public sealed class PingVelaException(string code, int status = 0) : Exception(c
 }
 
 public sealed record QueuedMessage(string RequestId, string Key, string Text, string? Reply,
-    string State, long CreatedAt, long UpdatedAt);
+    string State, long CreatedAt, long UpdatedAt)
+{
+    public string? MessageId { get; init; }
+}
 public sealed record QueueMessage(string RequestId, string Key, string Text, string? Reply = null);
 public sealed record Channel(string Account, string Key);
 public sealed record Person(string Id, string Name, Channel[] Channels);

@@ -19,6 +19,19 @@ public final class GoBridgeTransportTest {
         } catch (PingVelaException e) {
             if (!"ACCOUNT_NOT_FOUND".equals(e.code)) throw e;
         }
+        if (!"m".equals(api.account(slot).outbox().get(0).messageId)) throw new AssertionError();
+        try {
+            api.enqueue("r", "k", "different", null);
+            throw new AssertionError();
+        } catch (PingVelaException e) {
+            if (!"OUTBOX_ID_CONFLICT".equals(e.code)) throw e;
+        }
+        try {
+            api.cancelQueued("r");
+            throw new AssertionError();
+        } catch (PingVelaException e) {
+            if (!"BRIDGE_ERROR".equals(e.code)) throw e;
+        }
         transport.close(); transport.close();
         if (io.pingvela.bridge.Bridge.closes != 1) throw new AssertionError();
         try {

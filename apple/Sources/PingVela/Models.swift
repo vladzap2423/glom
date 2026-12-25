@@ -151,6 +151,7 @@ public struct QueuedMessage: Codable, Equatable, Sendable {
     public let text: String
     public let reply: String?
     public let state: State
+    public let messageId: String?
     public let createdAt: Int64
     public let updatedAt: Int64
 }

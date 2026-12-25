@@ -237,7 +237,7 @@ public final class Models {
     }
 
     public static final class QueuedMessage {
-        public final String requestId, key, text, reply, state;
+        public final String requestId, key, text, reply, state, messageId;
         public final long createdAt, updatedAt;
         QueuedMessage(Object value) {
             Map<?, ?> d = object(value);
@@ -246,6 +246,7 @@ public final class Models {
             text = required(d.get("text"), String.class);
             reply = d.get("reply") == null ? null : required(d.get("reply"), String.class);
             state = required(d.get("state"), String.class);
+            messageId = d.get("messageId") == null ? null : required(d.get("messageId"), String.class);
             createdAt = number(d.get("createdAt")).longValue();
             updatedAt = number(d.get("updatedAt")).longValue();
         }

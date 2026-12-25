@@ -28,7 +28,14 @@ Wrap opening in a try/finally when clearing a key on failure. Authentication
 requires the user's participation. Call `CapabilitiesAsync` before commands.
 The typed methods cover provider operations. `CallAsync<T>` accepts the
 bridge operation name and a JSON-serializable input object for other bridge
-operations. Gateway account management, people, proposals and outbox APIs are
+operations. Use EnqueueAsync with a new unique request ID for durable text or a reply.
+Retry the same operation with the same request ID if the local response was lost.
+OutboxAsync returns the states and MessageId when confirmed by the provider.
+CancelQueuedAsync works only before dispatch. If the result is uncertain, check
+the conversation before calling ResolveQueuedAsync. Resolution never sends.
+An ordinary SendAsync does not enter the queue. Do not use both for one message.
+
+Gateway account management, people and proposals are
 not part of this single-account bridge. Cancellation applies while waiting for
 the pipe; a dispatched operation is allowed to finish before the next request.
 Dispose the client before opening the same slot elsewhere.
