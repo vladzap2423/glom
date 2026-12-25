@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"strings"
+
+	"pingvela.local/mobile/core"
 )
 
 // PutPage commits a single page of historical messages without incrementing
@@ -63,7 +65,7 @@ func (s *Store) PutPage(chat string, messages []map[string]any) error {
 		return err
 	}
 	if changed {
-		s.signal()
+		s.feed.Publish(core.Messages, s.Key(chat))
 	}
 	return nil
 }

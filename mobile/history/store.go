@@ -2,6 +2,7 @@
 package history
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"database/sql"
@@ -11,23 +12,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"pingvela.local/mobile/internal/sqlfile"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 
-	"github.com/google/uuid"
 	_ "github.com/mutecomm/go-sqlcipher/v4"
+
+	"pingvela.local/mobile/core"
+	"pingvela.local/mobile/internal/sqlfile"
 )
 
 type Store struct {
 	db           *sql.DB
 	slot, source string
 	mu           sync.Mutex
-	cursor       string
-	changed      chan struct{}
+	feed         *core.Feed
 	closed       bool
 }
 
@@ -65,27 +66,16 @@ func Open(dir, slot, source string, key []byte) (*Store, error) {
 		db.Close()
 		return nil, errors.New("HISTORY_OPEN_FAILED")
 	}
-	return &Store{db: db, slot: slot, source: source, cursor: uuid.NewString(), changed: make(chan struct{})}, nil
+	return &Store{db: db, slot: slot, source: source, feed: core.NewFeed()}, nil
 }
-func (s *Store) Key(chat string) string {
-	b, _ := json.Marshal([]string{s.source, s.slot, chat})
-	return string(b)
-}
+func (s *Store) scope() core.Scope      { return core.Scope{Source: s.source, Slot: s.slot} }
+func (s *Store) Key(chat string) string { return s.scope().Key(chat) }
 func (s *Store) ChatID(key string) (string, error) {
-	var parts []string
-	if json.Unmarshal([]byte(key), &parts) != nil || len(parts) != 3 || parts[2] == "" || s.Key(parts[2]) != key {
+	id, err := s.scope().ChatID(key)
+	if err != nil {
 		return "", invalid
 	}
-	return parts[2], nil
-}
-func (s *Store) signal() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !s.closed {
-		close(s.changed)
-		s.changed = make(chan struct{})
-		s.cursor = uuid.NewString()
-	}
+	return id, nil
 }
 func (s *Store) Close() error {
 	s.mu.Lock()
@@ -94,12 +84,12 @@ func (s *Store) Close() error {
 		return nil
 	}
 	s.closed = true
-	close(s.changed)
+	s.feed.Close()
 	return s.db.Close()
 }
 func (s *Store) Clear() error {
 	_, e := s.db.Exec("begin;delete from chats;delete from revoked;commit;pragma wal_checkpoint(truncate)")
-	s.signal()
+	s.feed.Publish(core.Reset, "")
 	return e
 }
 func (s *Store) Chat(id, title string, unread int) error {
@@ -123,7 +113,7 @@ func (s *Store) upsertChat(id, title string, unread int, placeholder bool) error
     or (?4 >=0 and chats.unread<>excluded.unread)`, id, title, strings.ToLower(title), unread, placeholder)
 	if e == nil {
 		if n, _ := r.RowsAffected(); n > 0 {
-			s.signal()
+			s.feed.Publish(core.Chat, s.Key(id))
 		}
 	}
 	return e
@@ -176,7 +166,7 @@ func (s *Store) Put(chat string, m map[string]any) error {
 	}
 	if e = tx.Commit(); e == nil {
 		if n, _ := r.RowsAffected(); n > 0 {
-			s.signal()
+			s.feed.Publish(core.Messages, s.Key(chat))
 		}
 	}
 	return e
@@ -202,30 +192,26 @@ func (s *Store) Get(chat, id string) (map[string]any, error) {
 	e := json.Unmarshal(data, &out)
 	return out, e
 }
-func (s *Store) watch(in map[string]any) (any, error) {
+func (s *Store) Watch(ctx context.Context, in map[string]any) (any, error) {
 	wait := number(in["waitMs"], 0)
 	if wait < 0 || wait > 20000 {
 		return nil, invalid
 	}
-	since := str(in["since"])
-	s.mu.Lock()
-	if since == s.cursor && wait > 0 {
-		ch := s.changed
-		s.mu.Unlock()
-		select {
-		case <-ch:
-		case <-time.After(time.Duration(wait) * time.Millisecond):
+	batch, err := s.feed.Wait(ctx, str(in["since"]), time.Duration(wait)*time.Millisecond)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string]any{"cursor": batch.Cursor, "changed": batch.Changed}
+	if in["details"] == true {
+		result["reset"] = batch.Reset
+		if len(batch.Events) > 0 {
+			result["events"] = batch.Events
 		}
-		s.mu.Lock()
 	}
-	defer s.mu.Unlock()
-	if s.closed {
-		return nil, errors.New("CLOSED")
-	}
-	return map[string]any{"cursor": s.cursor, "changed": since != s.cursor}, nil
+	return result, nil
 }
-func (s *Store) ConnectionChanged() { s.signal() }
-func (s *Store) NamesChanged()      { s.signal() }
+func (s *Store) ConnectionChanged() { s.feed.Publish(core.Connection, "") }
+func (s *Store) NamesChanged()      { s.feed.Publish(core.Names, "") }
 func (s *Store) Call(op string, in map[string]any) (any, error) {
 	return s.CallWithNames(op, in, nil)
 }
@@ -234,7 +220,7 @@ func (s *Store) Call(op string, in map[string]any) (any, error) {
 // callback must not re-enter this store while the SQLite cursor is open.
 func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string, string) string) (any, error) {
 	if op == "changes" {
-		return s.watch(in)
+		return s.Watch(context.Background(), in)
 	}
 	take := number(in["take"], 60)
 	offset := number(in["offset"], 0)
@@ -247,9 +233,26 @@ func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string,
 		if src := str(in["source"]); src != "" && src != s.source {
 			return result, nil
 		}
+		// Filter in SQL, never by interpolating a chat identifier into the statement.
+		filter := ""
+		args := []any{q, q, in["unread"] == true}
+		if raw, exists := in["keys"]; exists {
+			keys, ok := raw.([]any)
+			if !ok || len(keys) == 0 || len(keys) > core.MaxKeys {
+				return nil, invalid
+			}
+			filter = " and c.id in (" + strings.Repeat("?,", len(keys)-1) + "?)"
+			for _, k := range keys {
+				id, err := s.ChatID(str(k))
+				if err != nil {
+					return nil, invalid
+				}
+				args = append(args, id)
+			}
+		}
 		rows, e := s.db.Query(`select c.id,c.title,n.name,c.unread,m.id,m.t,substr(m.body,1,180),
         case when ?='' then 1 else exists(select 1 from messages h where h.chat=c.id and instr(h.folded,?)) end
-        from chats c left join local_names n on n.chat=c.id left join messages m on m.seq=(select seq from messages where chat=c.id order by t desc,seq desc limit 1) where (?=0 or c.unread>0) order by m.t desc,c.id`, q, q, in["unread"] == true)
+        from chats c left join local_names n on n.chat=c.id left join messages m on m.seq=(select seq from messages where chat=c.id order by t desc,seq desc limit 1) where (?=0 or c.unread>0)`+filter+" order by m.t desc,c.id", args...)
 		if e != nil {
 			return nil, e
 		}
@@ -314,7 +317,7 @@ func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string,
 		if e != nil {
 			return nil, e
 		}
-		s.signal()
+		s.feed.Publish(core.Chat, s.Key(chat))
 		return map[string]any{"ok": true}, nil
 	case "draft", "saveDraft":
 		if op == "saveDraft" {
@@ -325,7 +328,7 @@ func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string,
 			if _, e = s.db.Exec("update chats set draft=? where id=?", text, chat); e != nil {
 				return nil, e
 			}
-			s.signal()
+			s.feed.Publish(core.Draft, s.Key(chat))
 		}
 		var text string
 		e = s.db.QueryRow("select draft from chats where id=?", chat).Scan(&text)
@@ -338,7 +341,7 @@ func (s *Store) CallWithNames(op string, in map[string]any, resolve func(string,
 		if n, _ := r.RowsAffected(); n == 0 {
 			return nil, errors.New("CHANGED_CHAT")
 		}
-		s.signal()
+		s.feed.Publish(core.Read, s.Key(chat))
 		return map[string]any{"ok": true}, nil
 	case "messages", "search":
 		if op == "search" && q == "" {
@@ -483,7 +486,7 @@ func (s *Store) Delete(chatID, id string) error {
 		return e
 	}
 	if e = tx.Commit(); e == nil {
-		s.signal()
+		s.feed.Publish(core.Messages, s.Key(chatID))
 	}
 	return e
 }

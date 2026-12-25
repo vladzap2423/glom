@@ -133,23 +133,38 @@ class Service {
     }
     return state
   }
-  async refresh(a) {
+  async refresh(a, keys) {
     if (a.loading) {
+      // A simultaneous write must not be acknowledged against an older snapshot.
       a.again = true
       return a.loading
     }
-    a.loading = this.load(a)
+    a.loading = (async () => {
+      do {
+        a.again = false
+        await this.load(a, keys)
+        keys = undefined
+      } while (a.again && !a.controller.signal.aborted)
+    })()
     try {
       await a.loading
     } finally {
       a.loading = null
-      if (a.again && !a.controller.signal.aborted) {
-        a.again = false
-        this.refresh(a).catch(() => {})
-      }
     }
   }
-  async load(a) {
+  async load(a, keys) {
+    if (keys?.size && a.loaded) {
+      const patch = await this.sdk(a, 'chats', { keys: [...keys], take: keys.size })
+      if (a.controller.signal.aborted) return
+      // Older bridges may ignore filters. Never merge unexpected or missing rows.
+      if (Array.isArray(patch) && patch.length === keys.size &&
+          new Set(patch.map(c => c.key)).size === keys.size && patch.every(c => keys.has(c.key))) {
+        const rows = a.rows.filter(c => !keys.has(c.key)).concat(patch)
+        rows.sort((x, y) => (y.lastTime || 0) - (x.lastTime || 0) ||
+          (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+        return this.applyRows(a, rows, new Set(rows.map(c => c.key)))
+      }
+    }
     const rows = [],
       ids = new Set()
     for (let offset = 0; ; offset += 250) {
@@ -163,6 +178,9 @@ class Service {
         }
       if (!added || page.length < 250) break
     }
+    this.applyRows(a, rows, ids)
+  }
+  applyRows(a, rows, ids) {
     if (a.controller.signal.aborted) return
     const previous = new Map(a.rows.map((c) => [c.key, c]))
     a.rows = rows
@@ -243,13 +261,27 @@ class Service {
   }
   async tick(a) {
     if (a.checking || !a.p.ready || a.controller.signal.aborted) return
+    clearTimeout(a.nextPoll)
     a.checking = true
+    const started = Date.now()
+    let delay = 25
     try {
       if (!a.started) a.started = Date.now()
       const fresh = !a.cursor
-      const change = await this.sdk(a, 'changes', { since: a.cursor || '', waitMs: 0 })
+      const change = await this.sdk(a, 'changes', {
+        since: a.cursor || '', waitMs: !fresh && this.running ? 1200 : 0, details: true,
+      })
+      if (a.controller.signal.aborted) return
       if (change.changed || fresh) {
-        await this.refresh(a)
+        let keys
+        const events = change.events
+        if (!fresh && change.reset === false && a.p.source !== 'Telegram' &&
+            Array.isArray(events) && events.length && events.length <= 64 &&
+            events.every(e => ['messages', 'chat', 'read', 'draft'].includes(e.kind))) {
+          for (const e of events) forProfile(a.p, e.key)
+          keys = new Set(events.map(e => e.key))
+        }
+        await this.refresh(a, keys)
         a.cursor = change.cursor
       } else this.drainIncoming(a)
       if (!a.lastCheck || Date.now() - a.lastCheck > 10000) {
@@ -278,22 +310,27 @@ class Service {
         a.lastCheck = Date.now()
         if (was !== a.online || err !== a.error || phone !== a.p.phone || fresh) this.publish()
       }
+      a.failures = 0
+      // A legacy provider may not implement a blocking wait.
+      if (!change.changed && !fresh && Date.now() - started < 100) delay = 1200
     } catch (e) {
       if (!a.controller.signal.aborted) {
         a.online = false
         a.error = safeCode(e)
+        a.failures = Math.min((a.failures || 0) + 1, 6)
+        delay = Math.min(30000, 500 * 2 ** a.failures) + Math.floor(Math.random() * 250)
         this.publish()
       }
     } finally {
       a.checking = false
+      if (this.running && !a.controller.signal.aborted)
+        a.nextPoll = setTimeout(() => this.tick(a), delay)
     }
   }
   start() {
-    const tick = () => {
-      for (const a of this.accounts.values()) this.tick(a)
-    }
-    tick()
-    this.timer = setInterval(tick, 1200)
+    if (this.running) return
+    this.running = true
+    for (const a of this.accounts.values()) this.tick(a)
   }
   async call(slot, op, input) {
     const a = this.get(slot),
@@ -492,6 +529,7 @@ class Service {
   async remove(slot, { unfinishedOnly = false } = {}) {
     const a = this.get(slot)
     check(!unfinishedOnly || !a.p.ready, 'PROFILE_ALREADY_LINKED')
+    clearTimeout(a.nextPoll)
     a.controller.abort()
     if (a.client) await a.client.then((c) => c.close()).catch(() => {})
     this.accounts.delete(slot)
@@ -502,9 +540,10 @@ class Service {
     fs.rmSync(path.join(this.dir, slot), { recursive: true, force: true, maxRetries: 3 })
   }
   async close() {
-    clearInterval(this.timer)
+    this.running = false
     await Promise.allSettled(
       Array.from(this.accounts.values(), async (a) => {
+        clearTimeout(a.nextPoll)
         a.controller.abort()
         if (a.client) await (await a.client).close()
       })

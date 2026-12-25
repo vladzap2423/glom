@@ -4,7 +4,6 @@ package bridge
 import (
 	"crypto/hmac"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,17 +11,14 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
+
+	"pingvela.local/mobile/core"
 )
 
-type provider interface {
-	Call(string, map[string]any) (any, error)
-	Close() error
-}
 type Client struct {
-	mu       sync.RWMutex
-	p        provider
-	path     string
-	restored bool
+	session *core.Session
+	once    sync.Once
+	path    string
 }
 
 var openSlots sync.Map
@@ -31,6 +27,9 @@ func Open(source, dir, slot string, key []byte) (*Client, error) {
 	u, e := uuid.Parse(slot)
 	if e != nil || !strings.EqualFold(slot, u.String()) || len(key) != 32 || !filepath.IsAbs(dir) || (source != "MAX" && source != "WhatsApp") {
 		return nil, errors.New("INVALID_CONFIG")
+	}
+	if source == "WhatsApp" && !hasWhatsApp {
+		return nil, errors.New("PROVIDER_DISABLED")
 	}
 	slot = u.String()
 	path := filepath.Join(dir, slot)
@@ -56,40 +55,16 @@ func Open(source, dir, slot string, key []byte) (*Client, error) {
 		openSlots.Delete(path)
 		return nil, errors.New("OPEN_FAILED")
 	}
-	return &Client{p: p, path: path, restored: restored}, nil
+	return &Client{session: core.NewSession(p, restored), path: path}, nil
 }
 func (c *Client) Call(op, inputJSON string) (string, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	if c.p == nil {
-		return "", errors.New("CLOSED")
-	}
-	if c.restored {
-		switch op {
-		case "chats", "messages", "status", "changes", "search", "draft", "download", "capabilities":
-		default:
-			return "", errors.New("RESTORED_READ_ONLY")
-		}
-	}
-	var in map[string]any
-	if len(inputJSON) > 34<<20 || json.Unmarshal([]byte(inputJSON), &in) != nil || in == nil {
-		return "", errors.New("INVALID_INPUT")
-	}
-	v, e := c.p.Call(op, in)
-	if e != nil {
-		return "", e
-	}
-	raw, e := json.Marshal(v)
-	return string(raw), e
+	return c.session.Call(op, inputJSON)
 }
 func (c *Client) Close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.p == nil {
-		return nil
-	}
-	err := c.p.Close()
-	c.p = nil
-	openSlots.Delete(c.path)
+	var err error
+	c.once.Do(func() {
+		err = c.session.Close()
+		openSlots.Delete(c.path)
+	})
 	return err
 }

@@ -1,6 +1,10 @@
 package history
 
-import "strings"
+import (
+	"strings"
+
+	"pingvela.local/mobile/core"
+)
 
 // OpenContact records a private chat and its optional local alias atomically.
 // Opening a contact must never reset an existing unread counter, draft or alias.
@@ -23,7 +27,7 @@ func (s *Store) OpenContact(chat, title, alias string) error {
 		}
 	}
 	if err = tx.Commit(); err == nil {
-		s.signal()
+		s.feed.Publish(core.Chat, s.Key(chat))
 	}
 	return err
 }

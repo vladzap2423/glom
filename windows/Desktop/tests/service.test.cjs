@@ -245,3 +245,54 @@ test('Discarding a login cannot remove a linked account, even after a late succe
   await svc.remove(pending.slot, { unfinishedOnly: true })
   assert.deepEqual(vault.data.profiles, [active])
 })
+
+test('Direct updates exactly the changed rows, with fallback after an expired cursor', async (t) => {
+  const account = profile()
+  const rooms = [room(account, 1), room(account, 2)]
+  let version = 0
+  const { svc, calls } = await fixture(t, [account], (_, op, input) => {
+    if (op === 'status') return [{ connected: true }]
+    if (op === 'accountPhone') return {}
+    if (op === 'changes') return { changed: true, cursor: String(++version), reset: version !== 2,
+      events: ['read', 'chat'].map(kind => ({ kind, key: rooms[1].key })) }
+    if (op === 'chats') return input.keys ? [{ ...rooms[1], unread: 5 }] : rooms
+    throw Error('UNEXPECTED_CALL')
+  })
+  const a = svc.get(account.slot)
+  await svc.tick(a)
+  await svc.tick(a)
+  assert.equal(a.rows.length, 2)
+  assert.equal(a.rows.find(c => c.key === rooms[1].key).unread, 5)
+  await svc.tick(a)
+  assert.deepEqual(calls.filter(c => c.op === 'chats').map(c => c.input.keys),
+    [undefined, [rooms[1].key], undefined])
+  assert.ok(!calls.some(c => c.op === 'markRead'))
+})
+
+test('Each account waits for events independently, closes without scheduling another wait', async (t) => {
+  const profiles = [profile(), profile('WhatsApp'), profile('Telegram')]
+  const ready = Promise.withResolvers()
+  const gate = Promise.withResolvers()
+  const waiting = new Set()
+  const { svc, calls } = await fixture(t, profiles, (p, op, input) => {
+    if (op === 'changes' && input.waitMs) {
+      assert.ok(!waiting.has(p.slot))
+      waiting.add(p.slot)
+      if (waiting.size === profiles.length) ready.resolve()
+      return gate.promise
+    }
+    if (op === 'changes') return { cursor: 'start', changed: true }
+    if (op === 'chats') return []
+    if (op === 'status') return [{ connected: true }]
+    if (op === 'accountPhone' || op === 'auth') return {}
+    throw Error('UNEXPECTED_CALL')
+  })
+  svc.start()
+  svc.start()
+  await ready.promise
+  await svc.close()
+  const n = calls.length
+  gate.resolve({ changed: true, cursor: 'late' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  assert.equal(calls.length, n)
+})

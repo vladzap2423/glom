@@ -20,12 +20,12 @@ func TestHistoricalPage(t *testing.T) {
 	}
 	check(s.Chat("a", "Chat", 2))
 	check(s.Put("a", M{"id": "old", "time": 1}))
-	before := s.cursor
+	before := s.feed.Cursor()
 	page := []M{{"id": "old", "_removed": true}, {"id": "old", "time": 1}, {"id": "b", "time": 2, "body": "Проверка", "_unread": true}}
 	if s.PutPage("a", append(page, M{"id": "invalid"})) == nil {
 		t.Fatal("accepted malformed page")
 	}
-	if s.cursor != before {
+	if s.feed.Cursor() != before {
 		t.Fatal("notified before commit")
 	}
 	_, err = s.Get("a", "old")
@@ -34,7 +34,7 @@ func TestHistoricalPage(t *testing.T) {
 		t.Fatal("partial page")
 	}
 	check(s.PutPage("a", page))
-	if before == s.cursor {
+	if before == s.feed.Cursor() {
 		t.Fatal("no notification")
 	}
 	if _, err = s.Get("a", "old"); err != sql.ErrNoRows {
@@ -50,9 +50,9 @@ func TestHistoricalPage(t *testing.T) {
 	if len(matches.([]M)) != 1 {
 		t.Fatal(matches)
 	}
-	before = s.cursor
+	before = s.feed.Cursor()
 	check(s.PutPage("a", page))
-	if before != s.cursor {
+	if before != s.feed.Cursor() {
 		t.Fatal("duplicate page notification")
 	}
 }

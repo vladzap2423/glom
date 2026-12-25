@@ -342,3 +342,7 @@ func (c *Client) command(ctx context.Context, jid types.JID, input map[string]an
 		return nil, errors.New("UNSUPPORTED")
 	}
 }
+
+func (c *Client) Watch(ctx context.Context, in map[string]any) (any, error) {
+	return c.history.Watch(ctx, in)
+}

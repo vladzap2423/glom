@@ -11,6 +11,12 @@ func TestMultipleOfflineProfiles(t *testing.T) {
 	key := bytes.Repeat([]byte{9}, 32)
 	for _, src := range []string{"MAX", "MAX", "WhatsApp", "WhatsApp"} {
 		slot := uuid.NewString()
+		if src == "WhatsApp" && !hasWhatsApp {
+			if _, err := Open(src, dir, slot, key); err == nil || err.Error() != "PROVIDER_DISABLED" {
+				t.Fatal("disabled provider opened", err)
+			}
+			continue
+		}
 		client, err := Open(src, dir, slot, key)
 		if err != nil {
 			t.Fatal(src, err)

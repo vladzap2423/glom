@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
+	"pingvela.local/mobile/core"
 )
 
 // ReadTargets snapshots the incoming tail of a WhatsApp chat. Keep only the
@@ -68,7 +70,7 @@ func (s *Store) ConfirmRead(chat string, last any, count int) (any, error) {
 		return nil, errors.New("CHANGED_CHAT")
 	}
 	if count > 0 {
-		s.signal()
+		s.feed.Publish(core.Read, s.Key(chat))
 	}
 	return map[string]any{"ok": true}, nil
 }

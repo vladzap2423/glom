@@ -1,6 +1,7 @@
 package maxlocal
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -317,4 +318,8 @@ func (c *Client) command(chat int64, input fields) (any, error) {
 		return fields{"note": "MAX принял пересылку", "receipt": "accepted", "id": mid}, nil
 	}
 	return nil, errors.New("Unsupported MAX command")
+}
+
+func (c *Client) Watch(ctx context.Context, in map[string]any) (any, error) {
+	return c.history.Watch(ctx, in)
 }

@@ -20,6 +20,9 @@ import (
 
 func TestRestoredMediaOffline(t *testing.T) {
 	for _, source := range []string{"MAX", "WhatsApp"} {
+		if source == "WhatsApp" && !hasWhatsApp {
+			continue
+		}
 		t.Run(source, func(t *testing.T) {
 			dir, slot, key := t.TempDir(), uuid.NewString(), bytes.Repeat([]byte{9}, 32)
 			path := filepath.Join(dir, slot)
