@@ -27,3 +27,9 @@ func begin(_ transport: GoBridgeTransport) async throws -> AuthState {
 ```
 
 Для WhatsApp выберите .whatsapp. Используйте отдельный UUID и приватный каталог приложения, исключённый из резервных копий. Сохраните UUID для повторного открытия. Вызовите auth с .poll до появления QR, запроса пароля или ready. Вызовы открытия и закрытия выполняйте вне главного потока. Для работы с чатами используйте `PingVela(transport: transport).scoped(to: transport.slot)`. При закрытии вызовите `try transport.close()`. Для остальных профилей откройте собственные транспорты. Telegram подключается отдельно через PingVelaTelegram с TDLib.
+
+## Telegram и большие файлы через Direct
+
+Вызовите `GoBridgeTransport.openTelegram(directory:slot:key:library:apiID:apiHash:)` для отдельного UUID и 32-байтного ключа из Keychain. Параметр `library` указывает на подписанный исполняемый файл TDLib в составе приложения. Для iOS нужна собственная совместимая сборка динамического фреймворка TDLib. В XCFramework ядра она не включена. Не открывайте тот же профиль через другой транспорт одновременно. База TDLib защищена ключом, но скачанные файлы TDLib могут оставаться в открытом виде.
+
+Метод `transport.uploadStream(key:name:source:size:)` читает из открытого FileHandle. Для получения файла используйте `transport.downloadStream(key:id:destination:)`. Передайте обработчик `progress` для прогресса по фазам. Владельцем файловых дескрипторов остаётся приложение. После отмены или ошибки удалите частично записанный результат. При SEND_UNCONFIRMED сверьтесь с историей перед новой попыткой. См. CORE.md в архиве SDK.

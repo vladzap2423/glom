@@ -15,6 +15,7 @@ public final class SdkTest {
         testHttp();
         testExtended();
         GoBridgeTransportTest.run();
+        DirectTransfersTest.run();
     }
 
     private static void testProvider() throws IOException {

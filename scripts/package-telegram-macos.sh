@@ -17,7 +17,7 @@ SUM
 tar -xzf "$cache/tdlib--1.8.71" -C "$tmp"
 tar -xzf "$cache/openssl@4--4.1.1" -C "$tmp"
 mkdir -p "$out"
-cp "$root/mobile/telegram/"* "$out/"
+cp "$root/mobile/telegram/"{README.md,TDLib-LICENSE.txt} "$out/"
 cp "$tmp/openssl@4/4.1.1/LICENSE.txt" "$out/OpenSSL-LICENSE.txt"
 cp -fL "$tmp/tdlib/1.8.71/lib/libtdjson.dylib" "$tmp/openssl@4/4.1.1/lib/"{libssl.4,libcrypto.4}.dylib "$out/"
 for lib in "$out"/*.dylib; do

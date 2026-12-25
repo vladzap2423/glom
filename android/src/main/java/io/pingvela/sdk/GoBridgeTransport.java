@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
-/** Optional local MAX/WhatsApp transport. The gomobile AAR is loaded only by open(). */
+/** Local transport for an optional gomobile AAR. Reflection runs only when opening a profile. */
 public final class GoBridgeTransport implements Transport, Closeable {
     /** Boundary for a generated gomobile client, also useful for testing. */
     public interface Client extends Closeable {
@@ -31,20 +31,56 @@ public final class GoBridgeTransport implements Transport, Closeable {
     }
 
     private static void validate(String provider, UUID slot) {
-        if (!("MAX".equals(provider) || "WhatsApp".equals(provider)) || slot == null ||
+        if (!("MAX".equals(provider) || "WhatsApp".equals(provider) || "Telegram".equals(provider)) || slot == null ||
                 slot.equals(new UUID(0, 0))) throw new IllegalArgumentException("Invalid bridge profile");
     }
 
     /** Requires the optional gomobile AAR in the application's dependencies. */
     public static GoBridgeTransport open(String provider, File directory, UUID slot, byte[] key) throws IOException {
+        if ("Telegram".equals(provider)) throw new IllegalArgumentException("Use openTelegram");
+        return openProfile(provider, directory, slot, key, (bridge, dir, id, copy) ->
+                bridge.getMethod("open", String.class, String.class, String.class, byte[].class)
+                        .invoke(null, provider, dir, id, copy));
+    }
+
+    /** Use only the TDLib library packaged with the app, from its private nativeLibraryDir. */
+    public static GoBridgeTransport openTelegram(File directory, UUID slot, byte[] key,
+            String tdlibPath, long apiId, String apiHash) throws IOException {
+        if (apiId <= 0 || apiId > Integer.MAX_VALUE || apiHash == null || !apiHash.matches("[0-9a-fA-F]{32}"))
+            throw new IllegalArgumentException("Invalid Telegram configuration");
+        String library = checkedLibrary(tdlibPath);
+        return openProfile("Telegram", directory, slot, key, (bridge, dir, id, copy) ->
+                bridge.getMethod("openTelegram", String.class, String.class, byte[].class,
+                        String.class, long.class, String.class)
+                        .invoke(null, dir, id, copy, library, apiId, apiHash));
+    }
+
+    private static String checkedLibrary(String path) {
+        if (path != null && path.indexOf(0) < 0) {
+            File file = new File(path);
+            try {
+                if (file.isAbsolute() && "libtdjson.so".equals(file.getName()) &&
+                        path.equals(file.getCanonicalPath()) &&
+                        java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                        file.canRead()) return path;
+            } catch (IOException | SecurityException ignored) { /* Never include paths in errors. */ }
+        }
+        throw new IllegalArgumentException("Invalid TDLib library");
+    }
+
+    private interface Opener {
+        Object open(Class<?> bridge, String directory, String slot, byte[] key) throws ReflectiveOperationException;
+    }
+
+    private static GoBridgeTransport openProfile(String provider, File directory, UUID slot, byte[] key,
+            Opener opener) throws IOException {
         validate(provider, slot);
         if (directory == null || !directory.isAbsolute() || key == null || key.length != 32)
             throw new IllegalArgumentException("Invalid bridge configuration");
         byte[] copy = key.clone();
         try {
             Class<?> bridge = Class.forName("io.pingvela.bridge.Bridge");
-            Object handle = bridge.getMethod("open", String.class, String.class, String.class, byte[].class)
-                    .invoke(null, provider, directory.getPath(), slot.toString(), copy);
+            Object handle = opener.open(bridge, directory.getPath(), slot.toString(), copy);
             Method call = handle.getClass().getMethod("call", String.class, String.class);
             Method close = handle.getClass().getMethod("close");
             Client client = new Client() {
@@ -53,6 +89,12 @@ public final class GoBridgeTransport implements Transport, Closeable {
                     catch (java.lang.reflect.InvocationTargetException error) {
                         Throwable cause = error.getCause();
                         String code = cause == null ? null : cause.getMessage();
+                        if (code != null && Arrays.asList("uploadStart", "uploadChunk", "uploadFinish",
+                                "downloadStart", "downloadChunk", "transferStatus", "transferCancel", "transferClose")
+                                .contains(operation) && Arrays.asList("TRANSFER_BUSY", "TRANSFER_STATE",
+                                "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE", "TRANSFER_OFFSET", "TOO_LARGE",
+                                "INVALID_INPUT", "RESTORED_READ_ONLY", "UNSUPPORTED").contains(code))
+                            throw new PingVelaException(code, 0);
                         if (("enqueue".equals(operation) || "outbox".equals(operation) ||
                                 "cancelQueued".equals(operation) || "resolveQueued".equals(operation)) &&
                                 ("OUTBOX_ID_CONFLICT".equals(code) || "OUTBOX_STATE_CONFLICT".equals(code) ||

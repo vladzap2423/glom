@@ -9,7 +9,7 @@ cp -R apple/Sources "$work/"
 mkdir -p "$work/Sources/PingVelaDirect"
 cp apple/mobile/PingVelaMobileBinding.swift "$work/Sources/PingVelaDirect/"
 cp apple/mobile/README.md apple/KEYS.md "$work/"
-cp mobile/BACKUP.md mobile/NOTICES.txt "$work/"
+cp mobile/telegram/TDLib-LICENSE.txt mobile/CORE.md mobile/BACKUP.md mobile/NOTICES.txt "$work/"
 cat > "$work/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.9
 import PackageDescription
@@ -29,5 +29,5 @@ let package = Package(
    .target(name:"PingVelaTelegram",dependencies:["PingVela"])
  ])
 SWIFT
-(cd "$work" && zip -q -r direct.zip Package.swift Sources PingVelaMobile.xcframework README.md KEYS.md BACKUP.md NOTICES.txt)
+(cd "$work" && zip -q -r direct.zip Package.swift Sources PingVelaMobile.xcframework README.md KEYS.md BACKUP.md NOTICES.txt CORE.md TDLib-LICENSE.txt)
 mv "$work/direct.zip" "releases/pingvela-ios-$version.zip"

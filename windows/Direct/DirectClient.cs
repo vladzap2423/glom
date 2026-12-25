@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace PingVela.Direct;
 
 /// <summary>A single account backed by the local Go provider. Dispose to release the slot.</summary>
-public sealed class DirectClient : IAsyncDisposable
+public sealed partial class DirectClient : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -24,15 +24,36 @@ public sealed class DirectClient : IAsyncDisposable
         this.process = process;
         input = process.StandardInput.BaseStream;
         output = process.StandardOutput;
-        _ = process.StandardError.ReadToEndAsync();
+        _ = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
     }
 
     /// <summary>The caller owns the 32-byte key and should clear it after opening.</summary>
     public static async Task<DirectClient> OpenAsync(string executable, Source source,
         string directory, Guid slot, byte[] key)
     {
+        if (source is not (Source.MAX or Source.WhatsApp))
+            throw new PingVelaException("INVALID_CONFIG");
+        return await OpenCoreAsync(executable, directory, key,
+            new { op = "open", source = source.ToString(), dir = directory, slot = slot.ToString("D") }).ConfigureAwait(false);
+    }
+
+    /// <summary>Load TDLib from a trusted installation controlled by the host.</summary>
+    public static async Task<DirectClient> OpenTelegramAsync(string executable, string directory,
+        Guid slot, byte[] key, string tdlibPath, int apiId, string apiHash)
+    {
+        if (!Path.IsPathFullyQualified(tdlibPath) || !File.Exists(tdlibPath) ||
+            apiId <= 0 || string.IsNullOrWhiteSpace(apiHash))
+            throw new PingVelaException("INVALID_CONFIG");
+        return await OpenCoreAsync(executable, directory, key,
+            new { op = "open", source = "Telegram", dir = directory, slot = slot.ToString("D"),
+                tdlibPath, apiId, apiHash }).ConfigureAwait(false);
+    }
+
+    private static async Task<DirectClient> OpenCoreAsync(string executable, string directory,
+        byte[] key, object request)
+    {
         ArgumentNullException.ThrowIfNull(key);
-        if (key.Length != 32 || source is not (Source.MAX or Source.WhatsApp) ||
+        if (key.Length != 32 ||
             !Path.IsPathFullyQualified(directory) || !Path.IsPathFullyQualified(executable))
             throw new PingVelaException("INVALID_CONFIG");
         var start = new ProcessStartInfo(executable)
@@ -45,7 +66,7 @@ public sealed class DirectClient : IAsyncDisposable
         try
         {
             await client.input.WriteAsync(key).ConfigureAwait(false);
-            await client.ExchangeAsync(new { op = "open", source = source.ToString(), dir = directory, slot = slot.ToString("D") }).ConfigureAwait(false);
+            await client.ExchangeAsync(request).ConfigureAwait(false);
             return client;
         }
         catch
@@ -75,9 +96,9 @@ public sealed class DirectClient : IAsyncDisposable
     private async Task<JsonElement> ExchangeAsync(object request)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request, Json);
-        if (bytes.Length >= 36 * 1024 * 1024) throw new PingVelaException("TOO_LARGE");
         try
         {
+            if (bytes.Length >= 36 * 1024 * 1024) throw new PingVelaException("TOO_LARGE");
             await input.WriteAsync(bytes).ConfigureAwait(false);
             await input.WriteAsync(new byte[] { 10 }).ConfigureAwait(false);
             await input.FlushAsync().ConfigureAwait(false);
@@ -94,6 +115,7 @@ public sealed class DirectClient : IAsyncDisposable
             Terminate();
             throw new PingVelaException("PROCESS_ERROR");
         }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
     private void Terminate()

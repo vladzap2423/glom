@@ -8,6 +8,15 @@ public final class Bridge {
             throw new IllegalArgumentException();
         return new Client();
     }
+    public static byte[] keyCopy;
+    public static Client openTelegram(String dir, String slot, byte[] key, String path, long id, String hash) {
+        keyCopy = key;
+        if (!dir.startsWith("/") || slot.isEmpty() || key.length != 32 || key[0] != 7 ||
+                !path.equals(new java.io.File(dir, "libtdjson.so").getPath()) || id != 123 ||
+                !"0123456789abcdef0123456789abcdef".equals(hash))
+            throw new IllegalArgumentException("private detail " + hash);
+        return new Client();
+    }
     public static final class Client {
         public String call(String operation, String input) {
             if ("enqueue".equals(operation)) throw new IllegalArgumentException("OUTBOX_ID_CONFLICT");

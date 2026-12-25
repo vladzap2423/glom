@@ -258,7 +258,7 @@ public final class PingVela {
         return "accounts/" + Objects.requireNonNull(id) + "/";
     }
 
-    private static Map<String, Object> input(Object... pairs) {
+    static Map<String, Object> input(Object... pairs) {
         Map<String, Object> input = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             if (pairs[i + 1] != null) input.put((String) pairs[i], pairs[i + 1]);

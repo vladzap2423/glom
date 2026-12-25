@@ -23,6 +23,26 @@ private final class BoundMobileClient: MobileBridgeClient, @unchecked Sendable {
 }
 
 public extension GoBridgeTransport {
+    /// Use a signed TDLib from the host application bundle. Run outside the main actor.
+    static func openTelegram(directory: URL, slot: UUID, key: Data, library: URL,
+                             apiID: Int32, apiHash: String) throws -> GoBridgeTransport {
+        guard directory.isFileURL, directory.path.hasPrefix("/"), library.isFileURL,
+              library.path.hasPrefix("/"), !library.path.contains("\0"), key.count == 32,
+              slot.uuidString != "00000000-0000-0000-0000-000000000000", apiID > 0,
+              apiHash.utf8.count == 32, apiHash.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+            throw PingVelaError("INVALID_CONFIG")
+        }
+        var error: NSError?
+        guard let client = PVBridgeOpenTelegram(directory.path, slot.uuidString.lowercased(), key,
+                                               library.path, Int64(apiID), apiHash, &error) else {
+            let code = error?.localizedDescription ?? ""
+            let allowed = ["INVALID_CONFIG", "TDLIB_UNAVAILABLE", "BUSY", "STORAGE_ERROR",
+                           "RESTORED_READ_ONLY", "API_ID_INVALID", "TELEGRAM_INIT"]
+            throw PingVelaError(allowed.contains(code) ? code : "BRIDGE_ERROR")
+        }
+        return try GoBridgeTransport(provider: .telegram, slot: slot, client: BoundMobileClient(client))
+    }
+
     static func openMobile(provider: MobileProvider, directory: URL, slot: UUID, key: Data) throws -> GoBridgeTransport {
         try GoBridgeTransport(provider: provider, directory: directory, slot: slot, key: key) {
             source, dir, slot, key in

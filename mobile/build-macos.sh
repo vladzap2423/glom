@@ -9,7 +9,7 @@ gomobile bind -target=macos -macosversion=13.0 -prefix=PV \
 cp -R ../apple/Sources/{PingVela,PingVelaTelegram} "$output/Sources/"
 ../scripts/package-telegram-macos.sh "$output/Telegram"
 cp ../apple/mobile/PingVelaMobileBinding.swift "$output/Sources/PingVelaDirect/"
-cp ../apple/KEYS.md BACKUP.md NOTICES.txt "$output/"
+cp ../apple/KEYS.md BACKUP.md CORE.md NOTICES.txt "$output/"
 cp README-macos.md "$output/README.md"
 cat > "$output/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.9

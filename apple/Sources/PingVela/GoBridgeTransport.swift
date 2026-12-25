@@ -9,6 +9,7 @@ public protocol MobileBridgeClient: Sendable {
 public enum MobileProvider: String, Sendable {
     case max = "MAX"
     case whatsapp = "WhatsApp"
+    case telegram = "Telegram"
 }
 
 /// One independent local profile. Keep the transport alive until all requests finish.
@@ -32,7 +33,7 @@ public final class GoBridgeTransport: PingVelaTransport, @unchecked Sendable {
     /// The factory opens the optional generated bridge and must copy the key during the call.
     public convenience init(provider: MobileProvider, directory: URL, slot: UUID, key: Data,
         open: (String, String, String, Data) throws -> any MobileBridgeClient) throws {
-        guard directory.isFileURL, directory.path.hasPrefix("/"), key.count == 32,
+        guard provider != .telegram, directory.isFileURL, directory.path.hasPrefix("/"), key.count == 32,
               slot.uuidString != "00000000-0000-0000-0000-000000000000" else {
             throw PingVelaError("INVALID_CONFIG")
         }
@@ -56,6 +57,12 @@ public final class GoBridgeTransport: PingVelaTransport, @unchecked Sendable {
     }
 
     public static func bridgeFailure(operation: String, code: String) -> PingVelaError {
+        if ["uploadStart", "uploadChunk", "uploadFinish", "downloadStart", "downloadChunk",
+            "transferStatus", "transferCancel", "transferClose"].contains(operation),
+           ["TRANSFER_BUSY", "TRANSFER_STATE", "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE",
+            "TRANSFER_OFFSET", "TOO_LARGE", "INVALID_INPUT", "RESTORED_READ_ONLY", "UNSUPPORTED"].contains(code) {
+            return PingVelaError(code)
+        }
         if operation == "markRead" {
             switch code {
             case "MAX_READ_CONNECTION", "MAX_READ_REJECTED", "MAX_READ_LIMIT", "MAX_READ_ID",
