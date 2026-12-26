@@ -128,7 +128,7 @@ public actor TelegramTransport: PingVelaTransport {
         return ["key": key(chat), "id": String(id), "time": date, "author": author(m),
                 "body": text(content), "cursor": ["t": date, "row": id],
                 "files": files, "reply": reply == 0 ? NSNull() as Any : String(reply),
-                "reactions": reactions]
+                "reactions": reactions, "forwarded": !m["forward_info"]["@type"].stringValue.isEmpty]
     }
     // TDLib's search and author lookups can contact Telegram. Scan only cached
     // history, with a fixed budget even for a query that never matches.

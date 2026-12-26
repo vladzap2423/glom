@@ -47,6 +47,7 @@ final class AvatarCache {
   private var writes = [Key: Task<Void, Never>]()
   private var generations = [UUID: Int]()
   private var keyFlights: [UUID: (id: UUID, task: Task<Data?, Never>)] = [:]
+  private var activeDiskOperations: [UUID: Int] = [:]
 
   init(
     root: URL, refreshAfter: TimeInterval = 5 * 60,
@@ -99,22 +100,55 @@ final class AvatarCache {
       return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
     flights[id] = Flight(id: flightID, task: task)
+    activeDiskOperations[id.profile, default: 0] += 1
     let result = await task.value
-    guard flights[id]?.id == flightID else { return entries[id]?.image }
+    guard flights[id]?.id == flightID else {
+      finishDiskOperation(id.profile)
+      return entries[id]?.image
+    }
     flights[id] = nil
     if let result {
       let updated = Date()
       put(id, image: result, updated: updated)
       await writeDisk(id, image: result, updated: updated)
+      finishDiskOperation(id.profile)
       return result
     }
     // Keep an old thumbnail; store failures briefly only for chats with no good image.
     if let current = entries[id], current.image != nil {
       put(id, image: current.image, updated: Date())
+      finishDiskOperation(id.profile)
       return current.image
     }
     put(id, image: nil, updated: Date().addingTimeInterval(-(refreshAfter - negativeTTL)))
+    finishDiskOperation(id.profile)
     return nil
+  }
+
+  /// Bytes occupied by recognized encrypted avatar and media files, excluding unrelated account data.
+  func diskSizeBytes() async -> Int64 {
+    let root = self.root
+    return await Task.detached(priority: .utility) { CacheMaintenance.sizeBytes(root: root) }.value
+  }
+
+  /// Removes eligible thumbnails and media cache entries. Automatic calls respect the toggle;
+  /// manual calls always run. Profiles with active avatar work are left untouched.
+  func cleanup(policy: CachePolicy = .default, automatic: Bool = false) async -> CacheCleanupResult {
+    if automatic && !policy.automaticEnabled {
+      let size = await diskSizeBytes()
+      return CacheCleanupResult(bytesBefore: size, bytesAfter: size, filesRemoved: 0)
+    }
+    let root = self.root
+    let protected = Set(activeDiskOperations.compactMap { $0.value > 0 ? $0.key : nil })
+    return await Task.detached(priority: .utility) {
+      CacheMaintenance.cleanup(
+        root: root, policy: policy, protectedProfiles: protected, automatic: automatic)
+    }.value
+  }
+
+  /// Call once during app startup to apply the persisted automatic-cleanup policy.
+  func cleanupAtStartup() async -> CacheCleanupResult {
+    await cleanup(policy: .saved, automatic: true)
   }
 
   /// Convenience retained for callers/tests that want local-first behavior in one call.
@@ -318,5 +352,11 @@ final class AvatarCache {
       guard let oldest = recency.first else { break }
       removeEntry(oldest)
     }
+  }
+
+  private func finishDiskOperation(_ profile: UUID) {
+    let count = activeDiskOperations[profile, default: 0] - 1
+    if count > 0 { activeDiskOperations[profile] = count }
+    else { activeDiskOperations[profile] = nil }
   }
 }

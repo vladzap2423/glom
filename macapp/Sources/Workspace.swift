@@ -34,6 +34,8 @@ struct Portrait: View {
   let chat: Chat
   let api: PingVela
   let profile: Profile
+  var showMark = false
+  var opensAvatar = false
   @State private var downloaded: (id: UnifiedChatID, image: NSImage)?
   private var id: UnifiedChatID { UnifiedChatID(profile: profile.id, key: chat.key) }
 
@@ -49,12 +51,16 @@ struct Portrait: View {
 
   private var sourceLabel: String { profile.tooltip(phone: nil) }
 
+  private var image: NSImage? {
+    (downloaded?.id == id ? downloaded?.image : nil)
+      ?? AvatarCache.shared.cached(profile: profile.id, key: chat.key)
+  }
+
   var body: some View {
     let hue = Double(chat.key.utf8.reduce(0) { ($0 * 31 + Int($1) * 137) % 360 }) / 360
     ZStack {
       Circle().fill(Color(hue: hue, saturation: 0.53, brightness: 0.68).gradient)
-      if let image = (downloaded?.id == id ? downloaded?.image : nil)
-        ?? AvatarCache.shared.cached(profile: profile.id, key: chat.key) {
+      if let image {
         Image(nsImage: image).resizable().scaledToFill()
       } else if initials.isEmpty {
         Image(systemName: "person.fill").font(.system(size: 16, weight: .medium))
@@ -66,14 +72,23 @@ struct Portrait: View {
     .frame(width: 42, height: 42)
     .clipShape(Circle())
     .overlay(alignment: .bottomTrailing) {
-      Mark(profile: profile, size: 17)
+      if showMark {
+        Mark(profile: profile, size: 17)
         .padding(2)
         .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 7))
         .offset(x: 2, y: 1)
+      }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(sourceLabel)
-    .help(sourceLabel)
+    .help(opensAvatar && image != nil ? "Открыть фотографию · " + sourceLabel : sourceLabel)
+    .overlay {
+      if opensAvatar, let image {
+        Button { MediaViewer.showAvatar(image, key: chat.key, api: api) } label: {
+          Color.clear.contentShape(Circle())
+        }.buttonStyle(.plain).accessibilityLabel("Открыть фотографию")
+      }
+    }
     .task(id: id) { [id] in
       let cache = AvatarCache.shared
       let initial = await cache.local(profile: id.profile, key: id.key)
@@ -106,236 +121,39 @@ struct SearchBox: View {
     }.padding(9).background(.primary.opacity(0.055), in: .rect(cornerRadius: 10))
   }
 }
-private struct UnreadIndicator: View {
-  @ObservedObject var session: Session
-  var body: some View {
-    if session.chats.contains(where: { ($0.unread ?? 0) > 0 }) {
-      Circle().fill(.orange).frame(width: 11, height: 11)
-        .overlay(Circle().stroke(.white, lineWidth: 1.5))
-        .accessibilityLabel("Есть непрочитанные сообщения")
-    }
-  }
-}
 
 struct Workspace: View {
   @ObservedObject var s: Session
   let api: PingVela
   @EnvironmentObject var hub: Hub
-  @State var filter = ""
-  @State var unread = false
-  @State private var showingHidden = false
-
-  private var accountRows: [Chat] {
-    let source = s.chats.map { UnifiedChat(profile: s.profile, chat: $0) }
-    return hub.chatPreferences.rows(source, showingHidden: showingHidden).map(\.chat).filter {
-      (!unread || ($0.unread ?? 0) > 0) &&
-        (filter.isEmpty || $0.visibleTitle.localizedCaseInsensitiveContains(filter))
-    }
-  }
-  @State private var addingContact = false
+  @Environment(\.accessibilityReduceMotion) private var reduced
+  @AppStorage("chatWidth") private var width = ChatWidth.min
+  @AppStorage("theme") private var theme = 0
+  @State private var preview: ChatWidth?
   @State private var editedChat: Chat?
   @State private var localName = ""
   @State private var editingLocalName = false
   @State private var savingLocalName = false
   @State private var nameSaveFailed = false
-  private var searchBinding: Binding<String> {
-    Binding(get: { hub.unified ? hub.unifiedFilter : filter },
-      set: { if hub.unified { hub.unifiedFilter = $0 } else { filter = $0 } })
-  }
-  private var unreadBinding: Binding<Bool> {
-    Binding(get: { hub.unified ? hub.unifiedUnread : unread },
-      set: { if hub.unified { hub.unifiedUnread = $0 } else { unread = $0 } })
-  }
+  private var mode: ChatWidth { preview ?? width }
   var body: some View {
-    HStack(spacing: 0) {
-      VStack(spacing: 18) {
-        Image(systemName: "sailboat.fill").font(.title).foregroundStyle(.white)
-        ScrollView {
-          VStack(spacing: 15) {
-            Button {
-              hub.showUnified()
-            } label: {
-              Image(systemName: "tray.full.fill").frame(width: 37, height: 37)
-                .background(.white.opacity(0.14), in: .rect(cornerRadius: 12))
-                .padding(4).overlay(
-                  RoundedRectangle(cornerRadius: 15).stroke(
-                    .white.opacity(hub.unified ? 0.9 : 0), lineWidth: 2))
-            }.help("Все чаты").accessibilityLabel("Все чаты")
-            ForEach(hub.saved) { p in
-              Button {
-                hub.select(p)
-              } label: {
-                Mark(profile: p, size: 37)
-                  .overlay(alignment: .topTrailing) {
-                    if p.id != s.profile.id, let session = hub.session(for: p.id) {
-                      UnreadIndicator(session: session).offset(x: 2, y: -2)
-                    }
-                  }
-                  .padding(4).overlay(
-                    RoundedRectangle(cornerRadius: 15).stroke(
-                      .white.opacity(!hub.unified && p.id == s.profile.id ? 0.9 : 0), lineWidth: 2))
-              }
-              .help(p.tooltip(phone: hub.session(for: p.id)?.accountPhone))
-              .accessibilityLabel(p.attribution(phone: hub.session(for: p.id)?.accountPhone, multiple: true))
-            }
-            Button {
-              hub.add(.max)
-            } label: {
-              Image(systemName: "plus").frame(width: 37, height: 37).background(
-                .white.opacity(0.14), in: .rect(cornerRadius: 12))
-            }.help("Добавить аккаунт")
-          }.padding(3)
-        }.scrollIndicators(.hidden)
-        AgentShortcut(access: hub.agent)
-        Button {
-          hub.openSettings()
-        } label: {
-          Image(systemName: "gearshape")
-        }.help("Настройки")
-      }.font(.title3).buttonStyle(.plain).foregroundStyle(.white).padding(.top, 44).padding(
-        .bottom, 22
-      ).frame(width: 76).background(Color(red: 0.026, green: 0.21, blue: 0.23))
-      VStack(spacing: 0) {
-        HStack {
-          VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 7) {
-              Text(hub.unified ? "Все чаты" : s.profile.displayTitle).font(.title2.bold()).lineLimit(1)
-              if !hub.unified { ConnectionDot(state: s.connectionState) }
-            }
-            if hub.unified {
-              Text("Все аккаунты · \(hub.saved.count)").font(.caption).foregroundStyle(.secondary)
-            } else {
-              AccountNumber(number: s.accountPhone, fallback: s.connectionState == .checking ? "Проверяем номер…" : "Номер недоступен")
-            }
-          }
-          Spacer()
-          if !hub.unified && s.profile.service != .tg {
-            Button { addingContact = true } label: { Image(systemName: "square.and.pencil") }
-              .disabled(s.offline).help("Новый чат по номеру телефона")
-          }
-          Button {
-            if hub.unified {
-              for p in hub.saved {
-                if let session = hub.session(for: p.id) { Task { await session.refresh() } }
-              }
-            } else {
-              Task { await s.refresh() }
-            }
-          } label: {
-            Image(systemName: "arrow.clockwise")
-          }.help("Обновить").keyboardShortcut("r")
-          if showingHidden || hub.chatPreferences.hasHidden(profile: hub.unified ? nil : s.profile.id) {
-            Button {
-              showingHidden.toggle()
-              unreadBinding.wrappedValue = false
-              searchBinding.wrappedValue = ""
-            } label: {
-              Image(systemName: showingHidden ? "eye.slash.fill" : "eye.slash")
-                .foregroundStyle(showingHidden ? Color.sea : Color.secondary)
-            }.help(showingHidden ? "Вернуться к чатам" : "Показать скрытые чаты")
-          }
-          Button {
-            unreadBinding.wrappedValue.toggle()
-          } label: {
-            Image(
-              systemName: unreadBinding.wrappedValue
-                ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
-            ).foregroundStyle(unreadBinding.wrappedValue ? Color.sea : Color.secondary)
-          }.help("Только непрочитанные")
-        }.font(.title3).buttonStyle(.plain).padding(.horizontal, 18).padding(.top, 34)
-        if !hub.unified && s.offline {
-          VStack(alignment: .leading, spacing: 6) {
-            Label("Локальная история", systemImage: "wifi.slash").font(.callout.bold())
-            Text(s.status).font(.caption).fixedSize(horizontal: false, vertical: true)
-            if s.needsLink {
-              Button("Привязать новый профиль") { hub.add(.wa) }
-            }
-          }.frame(maxWidth: .infinity, alignment: .leading).padding(10).background(
-            .orange.opacity(0.10), in: .rect(cornerRadius: 10)
-          ).padding(.horizontal, 14).padding(.top, 10)
-        }
-        SearchBox(text: searchBinding, title: "Поиск чатов").padding(14)
-        if showingHidden {
-          HStack {
-            Label("Скрытые чаты", systemImage: "eye.slash")
-            Spacer()
-            Button("Назад") { showingHidden = false }.buttonStyle(.link)
-          }.padding(.horizontal, 16).padding(.bottom, 8)
-        }
-        if hub.unified {
-          UnifiedList(filter: hub.unifiedFilter, unread: hub.unifiedUnread, showingHidden: showingHidden)
-        } else { ScrollView {
-          LazyVStack(spacing: 3) {
-            ForEach(accountRows, id: \.key) { chat in
-              let id = UnifiedChatID(profile: s.profile.id, key: chat.key)
-              Button {
-                s.selected = chat.key
-              } label: {
-                HStack(spacing: 10) {
-                  Portrait(chat: chat, api: api, profile: s.profile)
-                  VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                      Text(chat.visibleTitle).font(.system(size: 14, weight: .semibold)).lineLimit(
-                        1)
-                      Spacer(minLength: 4)
-                      ChatIndicators(alerts: hub.alerts, id: id)
-                      if let ms = chat.lastTime {
-                        Text(
-                          date(ms),
-                          format: Calendar.current.isDateInToday(date(ms))
-                            ? .dateTime.hour().minute() : .dateTime.day().month()
-                        ).font(.caption).foregroundStyle(.secondary)
-                      }
-                    }
-                    HStack {
-                      Text(chat.preview ?? "").lineLimit(1).foregroundStyle(.secondary)
-                      Spacer(minLength: 2)
-                      if let n = chat.unread, n > 0 {
-                        Text("\(n)").font(.caption.bold()).foregroundStyle(.white).padding(
-                          .horizontal, 6
-                        ).frame(minHeight: 18).background(Color.sea, in: Capsule())
-                      }
-                    }
-                  }
-                }.padding(11).background(
-                  s.selected == chat.key ? Color.sea.opacity(0.14) : Color.clear,
-                  in: .rect(cornerRadius: 13)
-                ).contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .contextMenu {
-                ChatActions(alerts: hub.alerts, id: id)
-                Divider()
-                Button("Изменить имя на этом Mac…") { editLocalName(chat) }
-                  .disabled(savingLocalName)
-              }
-            }
-            if s.more {
-              Button("Показать ещё") {
-                s.limit += 100
-                Task { await s.reload() }
-              }.padding()
-            } else if accountRows.isEmpty {
-              Text(showingHidden ? "Скрытые чаты не найдены" : (s.chats.isEmpty ? "Пока нет чатов" : "Чаты не найдены"))
-                .foregroundStyle(.secondary).padding()
-            }
-          }.padding(.horizontal, 7)
-        } }
-      }.frame(width: 295).background(.background)
-      Divider()
-      if let chat = s.chats.first(where: {
-        $0.key == s.selected && (!hub.unified ||
-          hub.unifiedSelection == UnifiedChatID(profile: s.profile.id, key: $0.key))
-      }) {
-        ThreadView(s: s, api: api, chat: chat, editName: { editLocalName(chat) })
-          .id(UnifiedChatID(profile: s.profile.id, key: chat.key))
-      } else {
-        VStack(spacing: 14) {
-          Image(systemName: "sailboat.fill").font(.system(size: 52)).foregroundStyle(Color.sea)
-          Text("Выберите чат").font(.title2.bold())
-          Text(hub.unified ? "Выберите переписку из любого аккаунта" : "Здесь появятся сообщения из \(s.profile.service.rawValue)").foregroundStyle(
-            .secondary)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+    GeometryReader { geometry in
+      HStack(spacing: 0) {
+        AccountRail()
+        ChatBrowser(s: s, api: api, width: $width, icons: mode == .icons, editName: editLocalName)
+          .frame(width: mode.points(window: geometry.size.width) - 5)
+          .clipped()
+        ListDivider(mode: $width, preview: $preview)
+          .frame(width: 10).frame(maxHeight: .infinity)
+          .background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor))
+        detail
+      }
+      .background(theme == 3 ? Color.black : Color.paper)
+      .animation(reduced ? nil : .easeInOut(duration: 0.26), value: mode)
+    }
+    .sheet(item: $hub.editingFolder) { folder in
+      if let session = hub.session(for: folder.profile) {
+        FolderEditor(folder: folder, session: session).environmentObject(hub)
       }
     }
     .alert(
@@ -352,11 +170,6 @@ struct Workspace: View {
       let account = session?.profile.attribution(phone: session?.accountPhone, multiple: true) ?? ""
       Text("PingVela скроет чат «\(title)» (\(account)) и его историю на этом Mac. Когда появится новое сообщение, чат вернётся в список. Поиск и агенты увидят только новые сообщения. Оригиналы останутся в мессенджере и локальном хранилище.")
     }
-    .sheet(isPresented: $addingContact) {
-      NewContact(s: s) { filter = ""; unread = false }
-    }
-    .onChange(of: hub.unified) { filter = ""; unread = false; showingHidden = false }
-    .onChange(of: s.profile.id) { _, _ in if !hub.unified { showingHidden = false } }
     .alert("Имя чата на этом Mac", isPresented: $editingLocalName, presenting: editedChat) { chat in
       TextField("Имя", text: $localName)
       Button("Сохранить") { saveLocalName(localName, for: chat) }
@@ -369,6 +182,23 @@ struct Workspace: View {
     }
     .alert("Не удалось изменить имя чата", isPresented: $nameSaveFailed) {
       Button("OK", role: .cancel) {}
+    }
+  }
+
+  @ViewBuilder private var detail: some View {
+    if let chat = s.chats.first(where: { chat in
+      let id = UnifiedChatID(profile: s.profile.id, key: chat.key)
+      return chat.key == s.selected && (hub.unified ? hub.unifiedSelection == id : hub.openFolder?.contains(id) != false)
+    }) {
+      ThreadView(s: s, api: api, chat: chat, editName: { editLocalName(chat) })
+        .id(UnifiedChatID(profile: s.profile.id, key: chat.key))
+    } else {
+      VStack(spacing: 13) {
+        Image(systemName: "sailboat.fill").font(.system(size: 48)).foregroundStyle(Color.sea)
+        Text("Выберите чат").font(.title2.bold())
+        Text(hub.unified ? "Выберите переписку из любого аккаунта" : "Здесь появятся сообщения из \(s.profile.service.rawValue)")
+          .foregroundStyle(.secondary)
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 
@@ -398,108 +228,6 @@ struct Workspace: View {
     }
   }
 }
-private struct UnifiedList: View {
-  @EnvironmentObject var hub: Hub
-  let filter: String
-  let unread: Bool
-  let showingHidden: Bool
-  @State private var loadingMore = false
-
-  private var pageable: [Session] {
-    hub.saved.compactMap { hub.session(for: $0.id) }.filter { $0.more }
-  }
-  private var unavailable: [Session] {
-    hub.saved.compactMap { hub.session(for: $0.id) }.filter { $0.offline || $0.error != nil }
-  }
-
-  private var rows: [UnifiedChat] {
-    hub.chatPreferences.rows(hub.unifiedRows, showingHidden: showingHidden).filter { row in
-      (!unread || (row.chat.unread ?? 0) > 0) &&
-        (filter.isEmpty || [row.chat.visibleTitle, row.profile.displayTitle, row.profile.service.rawValue, row.profile.tint.name,
-          row.chat.preview ?? "", hub.session(for: row.profile.id)?.accountPhone.map { String($0.suffix(4)) } ?? ""]
-          .contains { $0.localizedCaseInsensitiveContains(filter) })
-    }
-  }
-
-  var body: some View {
-    ScrollView {
-      LazyVStack(spacing: 3) {
-        ForEach(unavailable, id: \.profile.id) { session in
-          Button {
-            hub.select(session.profile)
-          } label: {
-            VStack(alignment: .leading, spacing: 3) {
-              Label(session.profile.attribution(phone: session.accountPhone, multiple: true), systemImage: "wifi.slash").font(.caption.bold())
-              Text(session.error ?? session.status).font(.caption).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-              .padding(9).background(.orange.opacity(0.10), in: .rect(cornerRadius: 9))
-          }.buttonStyle(.plain)
-        }
-        ForEach(rows) { row in
-          Button {
-            hub.openUnified(row.id)
-          } label: {
-            HStack(spacing: 10) {
-              if let api = hub.session(for: row.profile.id)?.api {
-                Portrait(chat: row.chat, api: api, profile: row.profile)
-              } else {
-                Mark(profile: row.profile, size: 42)
-              }
-              VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                  Text(row.chat.visibleTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
-                  Spacer(minLength: 4)
-                  ChatIndicators(alerts: hub.alerts, id: row.id)
-                  if let ms = row.chat.lastTime {
-                    Text(date(ms), format: Calendar.current.isDateInToday(date(ms))
-                      ? .dateTime.hour().minute() : .dateTime.day().month())
-                      .font(.caption).foregroundStyle(.secondary)
-                  }
-                }
-                AccountAttribution(profile: row.profile)
-                HStack {
-                  Text(row.chat.preview ?? "").lineLimit(1).foregroundStyle(.secondary)
-                  Spacer(minLength: 2)
-                  if let n = row.chat.unread, n > 0 {
-                    Text("\(n)").font(.caption.bold()).foregroundStyle(.white)
-                      .padding(.horizontal, 6).frame(minHeight: 18).background(Color.sea, in: Capsule())
-                  }
-                }
-              }
-            }.padding(11).background(
-              hub.unifiedSelection == row.id ? Color.sea.opacity(0.14) : Color.clear,
-              in: .rect(cornerRadius: 13)
-            ).contentShape(Rectangle())
-          }.buttonStyle(.plain)
-            .contextMenu { ChatActions(alerts: hub.alerts, id: row.id) }
-        }
-        if !pageable.isEmpty {
-          Button(loadingMore ? "Загружаем чаты…" : "Показать ещё") {
-            guard !loadingMore else { return }
-            loadingMore = true
-            let sessions = pageable
-            Task { @MainActor in
-              await withTaskGroup(of: Void.self) { group in
-                for session in sessions {
-                  group.addTask { @MainActor in
-                    session.limit += 100
-                    await session.reload()
-                  }
-                }
-              }
-              loadingMore = false
-            }
-          }.disabled(loadingMore).padding()
-        }
-        if rows.isEmpty {
-          Text(showingHidden ? "Скрытые чаты не найдены" : (filter.isEmpty && !unread ? "Пока нет сохранённых чатов" : "Чаты не найдены"))
-            .foregroundStyle(.secondary).padding()
-        }
-      }.padding(.horizontal, 7)
-    }
-  }
-}
-
 struct ThreadView: View {
   @ObservedObject var s: Session
   @EnvironmentObject private var hub: Hub
@@ -512,6 +240,12 @@ struct ThreadView: View {
   @State var searching = false
   @State var more = false
   @State var reply: Message?
+  @State private var forwarding: Message?
+  @AppStorage("theme") private var theme = 0
+  @AppStorage("incomingColor") private var incoming = BubbleTint.standard
+  @AppStorage("outgoingColor") private var outgoing = BubbleTint.standard
+  @AppStorage("messageScale") private var scale = 100
+  @Environment(\.colorScheme) private var scheme
   @State var problem: String?
   @State var atEnd = true
   @State var jump = 0
@@ -539,23 +273,23 @@ struct ThreadView: View {
 
   private var alertID: UnifiedChatID { UnifiedChatID(profile: s.profile.id, key: chat.key) }
   private var watchingTail: Bool {
-    phase == .active && window == .key && !searching && atEnd && !hub.settings
+    phase == .active && window == .key && !searching && atEnd && !hub.settings && forwarding == nil && hub.editingFolder == nil
   }
 
   private var readTarget: ReadReceipt? {
     return ReadReceipt.target(
       chat: chat, selected: s.selected, visible: visibleTail,
-      active: phase == .active && window == .key, offline: s.offline, searching: searching)
+      active: watchingTail, offline: s.offline, searching: searching)
   }
 
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 10) {
-        Portrait(chat: chat, api: api, profile: s.profile).scaleEffect(0.82).frame(width: 35, height: 35)
-        VStack(alignment: .leading, spacing: 1) {
+        Portrait(chat: chat, api: api, profile: s.profile, showMark: hub.unified, opensAvatar: true).scaleEffect(0.82).frame(width: 35, height: 35)
+        Button { hub.select(s.profile) } label: {
           Text(chat.visibleTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-          AccountAttribution(profile: s.profile, opensProfile: true)
-        }
+        }.help("Открыть профиль · " + s.profile.tooltip(phone: s.accountPhone))
+          .accessibilityLabel(chat.visibleTitle + " · " + s.profile.attribution(phone: s.accountPhone, multiple: true))
         Spacer()
         ChatMuteButton(alerts: hub.alerts, id: alertID)
         if s.profile.service != .tg {
@@ -574,7 +308,7 @@ struct ThreadView: View {
         }.keyboardShortcut("f").help("Поиск по переписке")
           .accessibilityLabel("Поиск по переписке")
       }.font(.system(size: 15)).buttonStyle(.plain).padding(.horizontal, 16)
-        .padding(.top, 11).padding(.bottom, 9).background(.background)
+        .padding(.top, 11).padding(.bottom, 9).background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor))
       Divider()
       if searching { SearchBox(text: $search, title: "Искать в этом чате").padding(12) }
       if let readProblem, !s.offline {
@@ -678,13 +412,23 @@ struct ThreadView: View {
           .onChange(of: messages.last?.id) { if atEnd { reader.scrollTo("end", anchor: .bottom) } }
       }
       Divider()
-      Composer(api: api, key: chat.key, voice: voice, reply: $reply) {
+      if let direct = s.transport {
+        RecoveredAttachments(shelf: s.transfers, direct: direct, key: chat.key) {
+          Task { await s.reload() }
+        }.disabled(s.offline)
+      }
+      Composer(api: api, direct: s.transport, key: chat.key, voice: voice, reply: $reply) {
         search = ""
         searching = false
         jump += 1
         Task { await s.reload() }
-      }.background(.background).disabled(s.offline)
+      }.background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor)).disabled(s.offline)
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      .sheet(isPresented: Binding(get: { forwarding != nil }, set: { if !$0 { forwarding = nil } })) {
+        if let message = forwarding {
+          ForwardSheet(s: s, api: api, message: message).environmentObject(hub)
+        }
+      }
       .onChange(of: chat.lastId) { readProblem = nil }
       .onChange(of: watchingTail, initial: true) { _, visible in
         if visible { hub.alerts.visibleChat = alertID }
@@ -875,10 +619,12 @@ struct ThreadView: View {
 
   func bubble(_ m: Message) -> some View {
     let mine = m.author == "Вы"
-    let photo = m.files.count == 1 && (m.files[0].kind == .photo || m.files[0].kind == .sticker)
-    let caption = MediaLayout.caption(m.body, hasVoice: m.files.contains { $0.kind == .voice })
+    let photo = m.files.count == 1 && (m.files[0].kind == .photo || m.files[0].kind == .sticker || m.files[0].kind == .video)
+    let caption = MediaLayout.caption(m.body, hasVoice: m.files.contains { $0.kind == .voice },
+      visual: photo ? m.files.first?.kind : nil)
+    let column = photo ? AnyLayout(PhotoColumn()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
     let voiceOnly = m.files.count == 1 && m.files[0].kind == .voice && caption.isEmpty
-    let photoOnly = photo && caption.isEmpty && m.quote == nil && m.reactions.isEmpty
+    let photoOnly = photo && m.forwarded != true && caption.isEmpty && m.quote == nil && m.reactions.isEmpty
     let hasMedia = !m.files.isEmpty
     let author = displayName(m.author) ?? "Без имени"
     let showAuthor = !mine && author != chat.visibleName
@@ -887,10 +633,14 @@ struct ThreadView: View {
     let overlay = imageTime + (receipt == nil ? "" : (m.delivery == "accepted" ? " ✓" : " ✓✓"))
     return HStack(spacing: 0) {
       if mine { Spacer(minLength: 35) }
-      VStack(alignment: .leading, spacing: 5) {
+      column {
         if showAuthor {
           Text(author).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             .padding(.horizontal, photo ? 8 : 0).padding(.top, photo ? 4 : 0)
+        }
+        if m.forwarded == true {
+          Label("Пересланное сообщение", systemImage: "arrowshape.turn.up.right")
+            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, photo ? 8 : 0)
         }
         if let q = m.quote {
           Text((displayName(q.author) ?? "Без имени") + " · " + q.body)
@@ -898,14 +648,15 @@ struct ThreadView: View {
             .background(.primary.opacity(0.06), in: .rect(cornerRadius: 7))
         }
         ForEach(m.files, id: \.index) { file in
-          MediaTile(api: api, key: chat.key, message: m, file: file, voice: voice, inbox: s.voiceInbox,
+          MediaTile(api: api, direct: s.transport, transfers: s.transfers, key: chat.key, message: m, file: file, voice: voice, inbox: s.voiceInbox,
             photoTime: photoOnly ? overlay : nil, inlineVoiceStamp: voiceOnly)
             .help(photoOnly ? (receipt ?? imageTime) : "")
+            .layoutValue(key: PhotoTileKey.self, value: photo)
         }
         if !photoOnly && !voiceOnly {
           HStack(alignment: .lastTextBaseline, spacing: 9) {
             if !caption.isEmpty {
-              Text(verbatim: caption).font(.system(size: 14.5)).textSelection(.enabled)
+              Text(verbatim: caption).font(.system(size: 14.5 * CGFloat(scale) / 100)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             }
             if hasMedia { Spacer(minLength: 0) }
@@ -922,15 +673,18 @@ struct ThreadView: View {
           }
         }
       }
-      .frame(maxWidth: hasMedia && !photoOnly ? (photo ? 310 : 294) : nil, alignment: .leading)
+      .frame(maxWidth: hasMedia && !photo ? 294 : nil, alignment: .leading)
       .padding(.horizontal, photo ? (photoOnly && !showAuthor ? 0 : 3) : 11)
       .padding(.vertical, photo ? (photoOnly && !showAuthor ? 0 : 3) : (hasMedia ? 9 : 7))
       .background(
-        photoOnly && !showAuthor ? Color.clear : (mine ? Color.sea.opacity(0.20) : Color(nsColor: .textBackgroundColor)),
+        photoOnly && !showAuthor ? Color.clear : (mine ? outgoing : incoming).color(mine: mine, dark: scheme == .dark, amoled: theme == 3),
         in: .rect(cornerRadius: 15)
       )
         .contextMenu {
           Button("Ответить") { reply = m }
+          if ForwardBatch.supports(m, in: chat) {
+            Button("Переслать…") { forwarding = m }
+          }
           if !caption.isEmpty {
             Button("Скопировать") {
               NSPasteboard.general.clearContents()

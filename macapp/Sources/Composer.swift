@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct Composer: View {
   let api: PingVela
+  let direct: GoBridgeTransport?
   let key: String
   @ObservedObject var voice: VoiceController
   @Binding var reply: Message?
@@ -50,7 +51,8 @@ struct Composer: View {
         HStack {
           Label(attachment.lastPathComponent, systemImage: "paperclip").lineLimit(1)
           Spacer()
-          Button("Убрать") { self.attachment = nil }.buttonStyle(.borderless)
+          if sending { ProgressView().controlSize(.small) }
+          else { Button("Убрать") { self.attachment = nil }.buttonStyle(.borderless) }
         }.font(.caption)
       }
       if voice.recording {
@@ -206,6 +208,7 @@ struct Composer: View {
     let file = attachment
     let pcm = recordingData
     sending = true
+    problem = nil
     Task {
       defer { sending = false }
       do {
@@ -218,13 +221,19 @@ struct Composer: View {
         } else if let file {
           let scoped = file.startAccessingSecurityScopedResource()
           defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-          let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-          guard size > 0, size <= 24 * 1024 * 1024 else { throw PingVelaError("TOO_LARGE") }
-          let data = try Data(contentsOf: file)
           let photo = ["jpg", "jpeg", "png"].contains(file.pathExtension.lowercased())
-          _ = try await api.upload(
-            key: current, name: file.lastPathComponent, data: data,
-            caption: body.isEmpty ? nil : body, reply: replyID, kind: photo ? .photo : .document)
+          let kind: UploadKind = photo ? .photo : .document
+          if let direct {
+            try await AttachmentTransfer.send(file, via: direct, key: current,
+              caption: body.isEmpty ? nil : body, reply: replyID, kind: kind)
+          } else {
+            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0, size <= 24 * 1024 * 1024 else { throw PingVelaError("TOO_LARGE") }
+            let data = try Data(contentsOf: file)
+            _ = try await api.upload(
+              key: current, name: file.lastPathComponent, data: data,
+              caption: body.isEmpty ? nil : body, reply: replyID, kind: kind)
+          }
         } else {
           _ = try await api.send(key: current, text: body, reply: replyID)
         }
@@ -239,6 +248,10 @@ struct Composer: View {
         reply = nil
         _ = try? await api.saveDraft(key: current, text: "")
         sent()
+      } catch let error as PingVelaError where error.code == "TOO_LARGE" {
+        problem = "Файл слишком большой для отправки. Лимит приложения — \(direct == nil ? 24 : 256) МБ."
+      } catch let error as PingVelaError where error.code == "EMPTY_FILE" {
+        problem = "Нельзя отправить пустой файл."
       } catch let error as PingVelaError {
         problem = "Отправка не подтверждена. Перед повтором проверьте чат (\(error.code))."
       } catch {

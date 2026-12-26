@@ -29,9 +29,11 @@ await using (var api = await Open())
     if (!(await api.ChangesAsync(cursor.Cursor)).Changed) throw new Exception("feed");
     var staged = await api.CallAsync<TransferInfo>("uploadStart", new { key = chat.Key, name = "resume.bin", size = data.Length });
     await api.CallAsync<TransferInfo>("uploadChunk", new { staged.TransferId, offset = 0, base64 = Convert.ToBase64String(data, 0, 34321) });
-    await api.EnqueueAsync(new QueueMessage(Guid.NewGuid().ToString(), chat.Key, "fixture"));
+    const string queuedText = "Привет 🌿";
+    await api.EnqueueAsync(new QueueMessage(Guid.NewGuid().ToString(), chat.Key, queuedText));
     for (int i = 0; i < 100 && (await api.OutboxAsync()).Single().State != "sent"; i++) await Task.Delay(30);
     if ((await api.OutboxAsync()).Single().State != "sent") throw new Exception("outbox");
+    if ((await api.OutboxAsync()).Single().Text != queuedText) throw new Exception("outbox UTF-8");
 }
 await using (var reopened = await Open())
 {

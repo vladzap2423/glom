@@ -1,5 +1,7 @@
 import CoreImage.CIFilterBuiltins
+import ImageIO
 import PingVela
+import PingVelaDirect
 import PingVelaTelegram
 import Security
 import SwiftUI
@@ -48,7 +50,27 @@ enum TelegramDesktop {
     guard status == errSecSuccess else { throw PingVelaError("TELEGRAM_KEYCHAIN") }
   }
 
-  static func open(profileID: UUID, root: URL, key: Data) throws -> TelegramTransport {
+  enum Connection {
+    case direct(GoBridgeTransport)
+    case legacy(TelegramTransport)
+  }
+
+  // Never start a second TDLib session when a legacy database is inaccessible.
+  static func usesLegacyDatabase(_ profile: URL) throws -> Bool {
+    let db = profile.appendingPathComponent("telegram/db")
+    do {
+      let info = try db.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+      guard info.isDirectory == true, info.isSymbolicLink != true else {
+        throw PingVelaError("TELEGRAM_STORAGE")
+      }
+      return true
+    } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
+      error.code == NSFileReadNoSuchFileError {
+      return false
+    }
+  }
+
+  static func open(profileID: UUID, root: URL, key: Data) throws -> Connection {
     guard supported, let frameworks = Bundle.main.privateFrameworksURL else {
       throw PingVelaError("TELEGRAM_PLATFORM")
     }
@@ -60,6 +82,12 @@ enum TelegramDesktop {
       let credentials = try? JSONDecoder().decode(Credentials.self, from: data)
     else { throw PingVelaError("TELEGRAM_KEYCHAIN") }
     let profile = root.appendingPathComponent(profileID.uuidString.lowercased())
+    let library = frameworks.appendingPathComponent("libtdjson.dylib")
+    if try !usesLegacyDatabase(profile) {
+      guard let id = Int32(exactly: credentials.id) else { throw PingVelaError("TELEGRAM_API_INVALID") }
+      return .direct(try .openTelegram(directory: root, slot: profileID, key: key,
+        library: library, apiID: id, apiHash: credentials.hash))
+    }
     let db = profile.appendingPathComponent("telegram/db")
     let files = profile.appendingPathComponent("telegram/files")
     for url in [db, files] {
@@ -69,9 +97,33 @@ enum TelegramDesktop {
     let config = try TelegramConfiguration(
       account: profileID, apiID: credentials.id, apiHash: credentials.hash,
       databaseEncryptionKey: key, databaseDirectory: db.path, filesDirectory: files.path)
-    let client = try NativeTDJSONClient(
-      libraryPath: frameworks.appendingPathComponent("libtdjson.dylib").path)
-    return TelegramTransport(client: client, configuration: config)
+    let client = try NativeTDJSONClient(libraryPath: library.path)
+    return .legacy(TelegramTransport(client: client, configuration: config))
+  }
+
+  static func loginError(_ reason: String?) -> String {
+    switch reason {
+    case "TELEGRAM_API_INVALID", "API_ID_INVALID", "API_ID_PUBLISHED_FLOOD":
+      return "Проверьте API ID и API Hash приложения."
+    case "TELEGRAM_CODE_INVALID", "PHONE_CODE_INVALID", "EMAIL_CODE_INVALID":
+      return "Проверьте код подтверждения."
+    case "PHONE_CODE_EXPIRED": return "Срок действия кода истёк. Начните вход заново."
+    case "TELEGRAM_PASSWORD_INVALID", "PASSWORD_HASH_INVALID": return "Проверьте пароль Telegram."
+    case "EMAIL_INVALID": return "Проверьте адрес электронной почты."
+    case "TELEGRAM_LIMIT", "RATE_LIMITED": return "Telegram временно ограничил попытки входа."
+    case "TELEGRAM_AUTH_UNSUPPORTED": return "Этот способ подтверждения пока не поддерживается."
+    case "TELEGRAM_PHONE_INVALID", "PHONE_NUMBER_INVALID": return "Проверьте номер с кодом страны."
+    case "PHONE_NUMBER_BANNED": return "Telegram заблокировал этот номер."
+    case "TELEGRAM_KEYCHAIN", "KEY_MISSING": return "Проверьте доступ к Связке ключей."
+    case "TDLIB_UNAVAILABLE", "TELEGRAM_PLATFORM": return "Библиотека Telegram недоступна на этом Mac."
+    case "TELEGRAM_STORAGE", "STORAGE_ERROR": return "Не удалось открыть хранилище Telegram."
+    case "BUSY": return "Профиль Telegram уже открыт. Повторите попытку позже."
+    case "TELEGRAM_SERVER_ERROR": return "Telegram временно недоступен. Повторите вход позже."
+    case "TRANSFER_BUSY": return "Дождитесь завершения передачи файла и повторите вход."
+    case "NOT_AUTHORIZED": return "Сессия Telegram завершена. Войдите заново."
+    case "OFFLINE": return "Нет связи с Telegram. Проверьте подключение к сети."
+    default: return "Не удалось подключить Telegram. Проверьте настройки подключения."
+    }
   }
 }
 
@@ -143,7 +195,21 @@ struct TelegramChallengeView: View {
     value = ""
   }
   static func qrImage(_ link: String?) -> NSImage? {
-    guard let link, link.hasPrefix("tg://login?token="), link.utf8.count > 17 else { return nil }
+    guard let link, link.utf8.count <= 128 * 1024 else { return nil }
+    let prefix = "data:image/png;base64,"
+    if link.hasPrefix(prefix) {
+      guard let data = Data(base64Encoded: String(link.dropFirst(prefix.count))),
+        data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+        let source = CGImageSourceCreateWithData(data as CFData, nil),
+        let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        let width = metadata[kCGImagePropertyPixelWidth] as? Int,
+        let height = metadata[kCGImagePropertyPixelHeight] as? Int,
+        width == height, (1...1024).contains(width),
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+      else { return nil }
+      return NSImage(cgImage: image, size: .zero)
+    }
+    guard link.hasPrefix("tg://login?token="), (18...2048).contains(link.utf8.count) else { return nil }
     let generator = CIFilter.qrCodeGenerator()
     generator.message = Data(link.utf8)
     guard let output = generator.outputImage else { return nil }

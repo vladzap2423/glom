@@ -1,0 +1,47 @@
+name: PingVela Direct Windows
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mobile/**', 'windows/Direct/**', 'windows/PingVela/Models.cs', 'scripts/direct-profiles/**', '.github/workflows/direct-windows.yml']
+  pull_request:
+    paths: ['mobile/**', 'windows/Direct/**', 'windows/PingVela/Models.cs', 'scripts/direct-profiles/**', '.github/workflows/direct-windows.yml']
+permissions:
+  contents: read
+jobs:
+  direct:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mobile/go.mod
+          cache-dependency-path: mobile/go.sum
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run native Go tests and compile a local Windows helper
+        working-directory: mobile
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gcc --version
+          go test -mod=readonly -count=1 -timeout 4m ./...
+          New-Item -ItemType Directory -Force ../releases/WinDirect | Out-Null
+          go build -mod=readonly -trimpath -o ../releases/WinDirect/pingvela-direct.exe ./cmd/direct
+      - name: Exercise .NET against the real Windows process
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build windows/Direct/PingVela.Direct.csproj -c Release -o releases/WinDirect
+          dotnet run --project scripts/direct-profiles/Profiles.csproj -c Release -- releases/WinDirect/pingvela-direct.exe
+          dotnet run --project windows/PingVela.KeyTests -c Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pingvela-direct-win-x64
+          path: |
+            releases/WinDirect/pingvela-direct.exe
+            releases/WinDirect/PingVela.Direct.dll
+            mobile/NOTICES.txt
+            windows/Direct/README.md
+          if-no-files-found: error

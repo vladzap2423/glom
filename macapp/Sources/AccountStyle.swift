@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AccountTint: String, CaseIterable {
+enum AccountTint: String, Codable, CaseIterable {
   case ocean, coral, violet, green, sky, rose, amber, slate
 
   private var palette: (name: String, start: UInt32, end: UInt32, light: UInt32, dark: UInt32) {
@@ -139,33 +139,5 @@ struct AccountPalette: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
       }
     }
-  }
-}
-
-struct AccountAttribution: View {
-  @EnvironmentObject private var hub: Hub
-  @Environment(\.colorScheme) private var scheme
-  let profile: Profile
-  var opensProfile = false
-
-  var body: some View {
-    if opensProfile && hub.unified {
-      Button { hub.select(profile) } label: { label }
-        .buttonStyle(.plain)
-        .help("Открыть чаты этого аккаунта")
-    } else {
-      label
-    }
-  }
-
-  private var label: some View {
-    let phone = hub.session(for: profile.id)?.accountPhone
-    let multiple = hub.saved.lazy.filter { $0.service == profile.service }.prefix(2).count > 1
-    return HStack(spacing: 5) {
-      Circle().fill(profile.tint.gradient).frame(width: 6, height: 6)
-      Text(profile.attribution(phone: phone, multiple: multiple))
-        .font(.caption.weight(.medium)).monospacedDigit().lineLimit(1).truncationMode(.middle)
-        .foregroundStyle(profile.tint.ink(scheme))
-    }.help(profile.tooltip(phone: phone))
   }
 }

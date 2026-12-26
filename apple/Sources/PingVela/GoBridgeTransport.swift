@@ -57,11 +57,27 @@ public final class GoBridgeTransport: PingVelaTransport, @unchecked Sendable {
     }
 
     public static func bridgeFailure(operation: String, code: String) -> PingVelaError {
+        if operation == "auth", ["TELEGRAM_AUTH_UNSUPPORTED", "TELEGRAM_PHONE_INVALID",
+             "PHONE_NUMBER_INVALID", "TELEGRAM_SERVER_ERROR", "RATE_LIMITED", "OFFLINE",
+             "API_ID_INVALID", "API_ID_PUBLISHED_FLOOD", "NOT_AUTHORIZED", "TRANSFER_BUSY"].contains(code) {
+            return PingVelaError(code)
+        }
         if ["transferList", "transferResume", "uploadStart", "uploadChunk", "uploadFinish", "downloadStart", "downloadChunk",
             "transferStatus", "transferCancel", "transferClose"].contains(operation),
            ["TRANSFER_RESUME_REQUIRED", "ATTACHMENT_CHANGED", "TRANSFER_STORAGE", "NOT_AUTHORIZED", "TRANSFER_BUSY", "TRANSFER_STATE", "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE",
             "TRANSFER_OFFSET", "TOO_LARGE", "INVALID_INPUT", "RESTORED_READ_ONLY", "UNSUPPORTED"].contains(code) {
             return PingVelaError(code)
+        }
+        // Forwarding failures are rendered per recipient. Only relay known
+        // provider codes; never pass through arbitrary remote descriptions.
+        if operation == "command" {
+            switch code {
+            case "MAX_FORWARD_DENIED", "MAX_FORWARD_SOURCE", "MAX_FORWARD_MISSING",
+                 "MAX_FORWARD_TARGET", "MAX_FORWARD_FORMAT", "MAX_FORWARD_REJECTED",
+                 "MAX_LIMIT", "UNSUPPORTED_MESSAGE", "SEND_UNCONFIRMED":
+                return PingVelaError(code)
+            default: break
+            }
         }
         if operation == "markRead" {
             switch code {

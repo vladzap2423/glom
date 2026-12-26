@@ -8,14 +8,18 @@ import { randomBytes } from "node:crypto";
 import { createHost } from "./host.mjs";
 import { openRuntime } from "./index.mjs";
 
-function fixture(t) {
+function fixture(t, currentRuntime) {
   const dir = mkdtempSync(join(tmpdir(), "pingvela-runtime-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(async () => {
+    await currentRuntime()?.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   return { dir, masterKey: randomBytes(32) };
 }
 
 test("isolates same-provider accounts and restores their registry and data", async (t) => {
-  const options = fixture(t);
+  let runtime;
+  const options = fixture(t, () => runtime);
   const started = [];
   const launch = ({ dir, source, key }) => {
     const config = { dir, source, key, closed: false };
@@ -37,8 +41,7 @@ test("isolates same-provider accounts and restores their registry and data", asy
       },
     };
   };
-  let runtime = await createHost(options, launch);
-  t.after(() => runtime.close());
+  runtime = await createHost(options, launch);
   const a = await runtime.create("Telegram");
   const b = await runtime.create("Telegram");
   assert.notEqual(a.id, b.id);
@@ -76,8 +79,8 @@ test("isolates same-provider accounts and restores their registry and data", asy
 });
 
 test("starts each real adapter with an empty slot without signing in", async (t) => {
-  const runtime = await openRuntime(fixture(t));
-  t.after(() => runtime.close());
+  let runtime;
+  runtime = await openRuntime(fixture(t, () => runtime));
   for (const source of ["Telegram", "WhatsApp", "MAX"]) {
     const slot = await runtime.create(source);
     assert.deepEqual(await runtime.auth(slot.id, "poll"), { source });
@@ -87,8 +90,8 @@ test("starts each real adapter with an empty slot without signing in", async (t)
 });
 
 test("two Telegram slots independently request API keys offline", async (t) => {
-  const runtime = await openRuntime(fixture(t));
-  t.after(() => runtime.close());
+  let runtime;
+  runtime = await openRuntime(fixture(t, () => runtime));
   const slots = await Promise.all([runtime.create("Telegram"), runtime.create("Telegram")]);
   const states = await Promise.all(slots.map(({ id }) => runtime.auth(id, "begin")));
   for (const state of states) {

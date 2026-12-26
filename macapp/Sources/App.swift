@@ -95,11 +95,11 @@ extension Color {
     Window("PingVela", id: "main") {
       Group {
         if let s = hub.current {
-          Connected(s: s).id(hub.unified && !s.fresh ? "inbox" : s.profile.id.uuidString)
+          Connected(s: s)
         } else {
           Welcome(s: Session(Profile(id: UUID(), service: .max, name: ""), fresh: true))
         }
-      }.frame(minWidth: 910, minHeight: 625).background(Color.paper).ignoresSafeArea()
+      }.frame(minWidth: 910, minHeight: 625).background(theme == 3 ? Color.black : Color.paper).ignoresSafeArea()
         .sheet(isPresented: $hub.settings) { Preferences().environmentObject(hub) }
         .alert(
           "PingVela",
@@ -124,6 +124,7 @@ extension Color {
           delegate.reopen = { [openWindow] in openWindow(id: "main") }
           if Bundle.main.bundleIdentifier == "io.pingvela.mac" { hub.alerts.start() }
           hub.start()
+          Task { _ = await AvatarCache.shared.cleanupAtStartup() }
           delegate.routePendingNotification()
           if CommandLine.arguments.contains("--mcp-settings") {
             hub.openSettings(.agents)
@@ -152,7 +153,7 @@ struct Connected: View {
     } else if hub.unified, !s.fresh, let fallback = hub.saved.compactMap({ hub.session(for: $0.id) })
       .first(where: { $0.ready && $0.api != nil }), let api = fallback.api {
       Workspace(s: fallback, api: api)
-    } else { Welcome(s: s) }
+    } else { Welcome(s: s).id(s.profile.id) }
   }
 }
 struct Rename: View {
@@ -243,7 +244,8 @@ struct Welcome: View {
               ProgressView("Подключаемся к \(service.rawValue)…").frame(maxWidth: .infinity)
               back
             } else if let a = s.auth,
-              a.error == nil || ["max-password", "max-code"].contains(a.step ?? ""),
+              a.error == nil || ["max-password", "max-code"].contains(a.step ?? "") ||
+                (service == .tg && ["code", "password", "email", "emailCode"].contains(a.step ?? "")),
               a.step != "phone"
             {
               if service == .tg { TelegramChallengeView(s: s, state: a).id(a.step) } else { challenge(a) }
@@ -267,9 +269,13 @@ struct Welcome: View {
   var back: some View {
     Button {
       secret = ""
-      if service == .tg && s.fresh { hub.add(.tg) } else { s.begin("cancel") }
+      if service != .tg { s.begin("cancel") }
+      else if s.fresh || s.auth?.step == "qr" || s.telegram != nil { hub.add(.tg) }
+      else { s.chooseTelegramLogin() }
     } label: {
-      Label("Другой способ входа", systemImage: "chevron.left").frame(maxWidth: .infinity)
+      Label(service == .tg && !s.fresh && (s.auth?.step == "qr" || s.telegram != nil)
+        ? "Войти в отдельный профиль" : "Другой способ входа", systemImage: "chevron.left")
+        .frame(maxWidth: .infinity)
     }.buttonStyle(.plain).foregroundStyle(color)
   }
   func heading(_ title: String, _ hint: String) -> some View {
@@ -341,7 +347,7 @@ struct Welcome: View {
   var line: some View { Rectangle().fill(.secondary.opacity(0.22)).frame(height: 1) }
   func login() { start("phone", phone: "+" + digits) }
   func start(_ method: String, phone: String = "") {
-    if hub.current == nil { hub.add(service) }
+    if hub.current == nil || (service == .wa && !s.fresh) { hub.add(service) }
     hub.current?.begin(method, phone: phone)
   }
   func primary(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {

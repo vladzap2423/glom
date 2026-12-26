@@ -2,6 +2,8 @@ import SwiftUI
 
 enum PreferencesSection: String, CaseIterable {
   case general = "Основные"
+  case appearance = "Внешний вид"
+  case cache = "Хранилище"
   case accounts = "Аккаунты"
   case notifications = "Уведомления"
   case voice = "Голосовые"
@@ -9,6 +11,8 @@ enum PreferencesSection: String, CaseIterable {
 
   var icon: String {
     switch self {
+    case .appearance: "paintpalette.fill"
+    case .cache: "internaldrive.fill"
     case .general: "gearshape.fill"
     case .accounts: "person.2.fill"
     case .notifications: "bell.fill"
@@ -19,6 +23,8 @@ enum PreferencesSection: String, CaseIterable {
 
   var color: Color {
     switch self {
+    case .appearance: .indigo
+    case .cache: .orange
     case .general: .gray
     case .accounts: .blue
     case .notifications: .red
@@ -30,7 +36,6 @@ enum PreferencesSection: String, CaseIterable {
 
 struct Preferences: View {
   @EnvironmentObject var hub: Hub
-  @AppStorage("theme") var theme = 0
   @AppStorage("autoVoiceText") var autoVoiceText = true
   @AppStorage("language") var language = "ru-RU"
   @State var removing: Profile?
@@ -72,17 +77,12 @@ struct Preferences: View {
         switch hub.preferencesSection {
         case .general:
           Form {
-            Section("Оформление") {
-              Picker("Тема", selection: $theme) {
-                Text("Как в системе").tag(0)
-                Text("Светлая").tag(1)
-                Text("Тёмная").tag(2)
-              }.pickerStyle(.segmented)
-            }
             Section("При закрытии окна") {
               BackgroundPreferences(alerts: hub.alerts)
             }
           }.formStyle(.grouped)
+        case .appearance: AppearanceSettings()
+        case .cache: CachePreferences()
         case .notifications:
           NotificationPreferences(alerts: hub.alerts)
         case .agents:

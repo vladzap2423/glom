@@ -40,7 +40,7 @@ enum Local {
     return try .openMobile(
       provider: provider, directory: root, slot: profile.id, key: key)
   }
-  static func openTelegram(_ profile: Profile, new: Bool) throws -> TelegramTransport {
+  static func openTelegram(_ profile: Profile, new: Bool) throws -> TelegramDesktop.Connection {
     try prepare()
     let store = try keys()
     guard let key = try (new ? store.loadOrCreate(profile.id) : store.load(profile.id)) else {
@@ -65,11 +65,27 @@ enum Local {
   @Published var problem: String?
   @Published var chatPreferences = ChatPreferences()
 
+  @Published var folders = FolderStore()
+  @Published var folderID: UUID?
+  @Published var editingFolder: ChatFolder?
+  var openFolder: ChatFolder? {
+    guard !unified, let folderID else { return nil }
+    return folders.entries.first { $0.id == folderID && $0.profile == current?.profile.id }
+  }
+  func selectFolder(_ folder: ChatFolder) {
+    guard current?.profile.id == folder.profile, !unified else { return }
+    folderID = folder.id
+    if let key = current?.selected, !folder.contains(.init(profile: folder.profile, key: key)) {
+      current?.selected = nil
+    }
+  }
+
   @Published var pendingChatRemoval: UnifiedChatID?
 
   func removeChatLocally(_ id: UnifiedChatID, now: Date = Date()) {
     guard let session = session(for: id.profile),
       let chat = session.chats.first(where: { $0.key == id.key }) else { return }
+    folders.forget(id)
     chatPreferences.removeLocally(id, head: chat.lastTime, now: now)
     if unifiedSelection == id { unifiedSelection = nil }
     if session.selected == id.key { session.selected = nil }
@@ -105,10 +121,15 @@ enum Local {
         session.removedThrough = { [weak self, profile = session.profile.id] key in
           self?.chatPreferences.cutoff(UnifiedChatID(profile: profile, key: key))
         }
+        session.disconnected = { [weak self] id in
+          self?.agent.disconnect(profile: id)
+          self?.alerts.remove(id)
+        }
         session.reauthorize = { [weak self] id in
           self?.agent.revoke(profile: id)
           self?.alerts.remove(id, forget: true)
           self?.chatPreferences.forget(id)
+          self?.folders.forget(id)
         }
         session.snapshot = { [weak self, weak session] chats, complete, live, api in
           guard let self, let session, self.sessions[session.profile.id] === session,
@@ -150,10 +171,17 @@ enum Local {
     }
   }
   func session(for id: UUID) -> Session? { sessions[id] }
+  #if DEBUG
+  func previewSessions(_ fixtures: [Session]) {
+    saved = fixtures.map(\.profile)
+    sessions = Dictionary(uniqueKeysWithValues: fixtures.map { ($0.profile.id, $0) })
+  }
+  #endif
   var unifiedRows: [UnifiedChat] {
     UnifiedChat.sorted(saved.compactMap { sessions[$0.id] })
   }
   func showUnified() {
+    folderID = nil
     unified = true
     unifiedSelection = nil
   }
@@ -167,6 +195,7 @@ enum Local {
     session.selected = id.key
   }
 
+  @Published var notificationSequence = 0
   func openNotification(_ identifier: String) {
     notificationRoute?.cancel()
     guard let profile = saved.first(where: { identifier.hasPrefix(UnifiedChatID.notificationPrefix($0.id)) }),
@@ -181,6 +210,7 @@ enum Local {
           UnifiedChatID(profile: profile.id, key: $0.key).notificationID == identifier
         }) {
           self.settings = false
+          self.notificationSequence += 1
           self.unifiedFilter = ""
           self.unifiedUnread = false
           self.openUnified(UnifiedChatID(profile: profile.id, key: chat.key))
@@ -211,6 +241,7 @@ enum Local {
     guard valid else { return }
     unified = false
     unifiedSelection = nil
+    folderID = nil
     if current?.fresh == true { discard() }
     let profile = Profile(id: UUID(), service: service, name: service.rawValue,
       tintID: AccountTint.next(service, among: saved).rawValue)
@@ -237,6 +268,7 @@ enum Local {
     current = nil
   }
   func select(_ p: Profile) {
+    folderID = nil
     unified = false
     unifiedSelection = nil
     guard current?.profile.id != p.id else { return }
@@ -254,6 +286,7 @@ enum Local {
     agent.revoke(profile: p.id)
     alerts.remove(p.id, forget: true)
     chatPreferences.forget(p.id)
+    folders.forget(p.id)
     let s = sessions.removeValue(forKey: p.id) ?? Session(p, fresh: false)
     if current === s { current = nil }
     s.stop(erase: true) { [weak self] in self?.problem = "Не все локальные файлы удалось удалить." }
@@ -296,7 +329,7 @@ enum Local {
   private var phoneLookup: Task<Void, Never>?
 
   var connectionState: AccountConnection {
-    if needsLink || auth?.error != nil || (!fresh && auth?.step == "phone") { return .requiresLogin }
+    if needsLink || challenged || auth?.error != nil || (!fresh && auth?.step == "phone") { return .requiresLogin }
     if offline || error != nil { return .offline }
     return confirmedOnline && ready ? .connected : .checking
   }
@@ -322,12 +355,27 @@ enum Local {
   @Published var more = false
   @Published var limit = 100
   var accepted: (() -> Void)?
+  var disconnected: ((UUID) -> Void)?
   var reauthorize: ((UUID) -> Void)?
   var snapshot: (([Chat], Bool, Bool, PingVela) -> Void)?
   var fresh: Bool
+  let transfers = TransferShelf()
   var transport: GoBridgeTransport?
   var telegram: TelegramTransport?
+  #if DEBUG
+  var previewAPI: PingVela?
+  func preparePreview(api: PingVela, number: String) throws {
+    previewAPI = api
+    voiceInbox.stop()
+    auth = try JSONDecoder().decode(AuthState.self, from: Data(#"{"step":"ready"}"#.utf8))
+    accountPhone = number
+    confirmedOnline = true
+  }
+  #endif
   var api: PingVela? {
+    #if DEBUG
+    if let previewAPI { return previewAPI }
+    #endif
     if let telegram { return PingVela(transport: telegram).scoped(to: profile.id) }
     return transport.map { PingVela(transport: $0).scoped(to: profile.id) }
   }
@@ -337,7 +385,17 @@ enum Local {
   @Published var needsLink = false
   private var lastConnection = ""
   var ready: Bool {
-    restoring || cachedMAX || auth?.step == "ready" || (!fresh && profile.service == .wa && auth?.step == "offline")
+    restoring || cachedMAX || auth?.step == "ready" ||
+      (!fresh && profile.service == .wa && (auth?.step == "offline" || (needsLink && !chats.isEmpty)))
+  }
+  private func keepLocalWhatsAppHistory() {
+    needsLink = true
+    offline = true
+    confirmedOnline = false
+    accountPhone = nil
+    watch?.cancel()
+    disconnected?(profile.id)
+    status = "WhatsApp требует повторной привязки. Локальная история сохранена."
   }
   private func connection(_ label: String, connected: Bool?, disconnect: String?, heartbeat: Bool?) {
     let online = profile.service == .wa ? (label == "Connected" || label == "History sync failed") : connected == true
@@ -373,9 +431,8 @@ enum Local {
       "LOGGED_OUT": "Привязка отключена на телефоне",
     ]
     offline = !online
-    needsLink = label == "LOGGED_OUT"
-    if needsLink { accountPhone = nil; reauthorize?(profile.id) }
-    status = states[label] ?? "Нет связи"
+    if label == "LOGGED_OUT" { keepLocalWhatsAppHistory() }
+    else { status = states[label] ?? "Нет связи" }
     if lastConnection != label {
       lastConnection = label
       let code = states[label] == nil ? "UNKNOWN" : label
@@ -392,6 +449,7 @@ enum Local {
   private var job: Task<Void, Never>?
   private var watch: Task<Void, Never>?
   private var generation = 0
+  private var challenged = false
   private var closed = false
   private var reloadID = 0
   init(_ p: Profile, fresh: Bool) {
@@ -399,14 +457,43 @@ enum Local {
     voiceInbox = VoiceInbox(p.id)
     self.fresh = fresh
   }
+  // Only reset UI navigation. Changing login method must not log out a saved
+  // account, discard its local history or request another code by itself.
+  func chooseTelegramLogin() {
+    guard !closed, profile.service == .tg, !ready else { return }
+    generation += 1
+    job?.cancel()
+    busy = false
+    waiting = false
+    auth = nil
+    error = nil
+  }
   func reloadTelegramCredentials() {
     guard !busy, profile.service == .tg else { return }
     busy = true
+    transfers.invalidate()
     let previous = telegram
+    let bridge = transport
     telegram = nil
-    Task {
+    transport = nil
+    let before = job
+    before?.cancel()
+    generation += 1
+    let stamp = generation
+    job = Task {
+      await before?.value
       await previous?.close()
+      do {
+        try await Task.detached { try bridge?.close() }.value
+      } catch {
+        guard stamp == generation else { return }
+        busy = false
+        self.error = "Не удалось закрыть профиль Telegram. Перезапустите приложение."
+        return
+      }
+      guard stamp == generation else { return }
       busy = false
+      job = nil
       begin()
     }
   }
@@ -415,6 +502,8 @@ enum Local {
   }
   func submit(_ op: AuthOperation, _ fields: [String: String]) {
     guard !closed, !busy || fields["method"] == "cancel" else { return }
+    // Pairing clears the SDK slot. Only restore an existing WhatsApp profile.
+    if !fresh && profile.service == .wa && (op != .begin || fields["method"] != "restore") { return }
     let before = job
     before?.cancel()
     generation += 1
@@ -443,7 +532,11 @@ enum Local {
           let p = profile
           let new = fresh
           if p.service == .tg {
-            telegram = try await Task.detached { try Local.openTelegram(p, new: new) }.value
+            let connection = try await Task.detached { try Local.openTelegram(p, new: new) }.value
+            switch connection {
+            case .legacy(let client): telegram = client
+            case .direct(let client): transport = client
+            }
           } else {
             transport = try await Task.detached { try Local.open(p, new: new) }.value
           }
@@ -462,11 +555,26 @@ enum Local {
         for _ in 0..<240 {
           try Task.checkCancellation()
           auth = state
-          if !fresh && (state.qr != nil || state.pairingCode != nil ||
-            ["phone", "max-verify", "max-code", "max-password", "code", "password"].contains(state.step ?? "")) {
+          if !fresh, profile.service == .wa, state.step == "phone", fields["method"] == "restore" {
+            keepLocalWhatsAppHistory()
+            self.error = status + " (WA_UNLINKED)"
+            return
+          }
+          if !fresh && !challenged && (state.qr != nil || state.pairingCode != nil ||
+            ["phone", "max-verify", "max-code", "max-password", "code", "password", "email", "emailCode"].contains(state.step ?? "")) {
+            challenged = true
+            confirmedOnline = false
+            phoneLookup?.cancel()
+            accountPhone = nil
+            watch?.cancel()
+            transfers.invalidate()
             reauthorize?(profile.id)
           }
           if state.error != nil {
+            if profile.service == .tg {
+              self.error = TelegramDesktop.loginError(state.error)
+              return
+            }
             self.error =
               (state.note ?? "Не удалось подключиться. Попробуйте снова.") + " ("
               + (state.error ?? "") + ")"
@@ -487,16 +595,13 @@ enum Local {
             return
           }
           if state.step == "ready" {
+            challenged = false
             offline = false
             needsLink = false
             fresh = false
             accepted?()
             accepted = nil
             sync(api)
-            return
-          }
-          if state.step == "phone", fields["method"] == "restore" {
-            self.error = "Для этого профиля нет сохранённой привязки WhatsApp. (WA_UNLINKED)"
             return
           }
           if ["phone", "max-verify", "max-code", "max-password", "password", "email", "emailCode", "code"].contains(state.step ?? "") {
@@ -514,17 +619,7 @@ enum Local {
         if op == .answer { auth = previous }
         let reason = (error as? PingVelaError)?.code
         if profile.service == .tg {
-          let descriptions = [
-            "TELEGRAM_API_INVALID": "Проверьте API ID и API Hash приложения.",
-            "TELEGRAM_CODE_INVALID": "Проверьте код подтверждения.",
-            "TELEGRAM_PASSWORD_INVALID": "Проверьте пароль Telegram.",
-            "TELEGRAM_LIMIT": "Telegram временно ограничил попытки входа.",
-            "TELEGRAM_AUTH_UNSUPPORTED": "Этот способ подтверждения пока не поддерживается.",
-            "TELEGRAM_PHONE_INVALID": "Проверьте номер с кодом страны.",
-            "TELEGRAM_KEYCHAIN": "Проверьте доступ к Связке ключей.",
-            "TDLIB_UNAVAILABLE": "Библиотека Telegram недоступна на этом Mac."
-          ]
-          self.error = descriptions[reason ?? ""] ?? "Не удалось подключить Telegram. Проверьте настройки подключения."
+          self.error = TelegramDesktop.loginError(reason)
           return
         }
         if reason == "INVALID_RESPONSE" {
@@ -543,6 +638,7 @@ enum Local {
   @discardableResult func stop(erase: Bool, failed: @escaping () -> Void = {}) -> Task<Void, Never>
   {
     closed = true
+    transfers.invalidate()
     let avatarWrites = AvatarCache.shared.remove(profile: profile.id)
     phoneLookup?.cancel()
     voiceInbox.stop()
@@ -573,16 +669,30 @@ enum Local {
     do {
       var list = [Chat]()
       let count = limit
-      while list.count < count {
+      // An unread row may have come from beyond this page. Keep an open
+      // conversation mounted when it becomes read and leaves the unread index.
+      let retain = profile.service != .tg && chats.count > count ? selected : nil
+      var seenPage = Set<String>()
+      var hasMore = false
+      repeat {
         let part = try await api.chats(.init(take: 100, offset: list.count))
+        guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return }
+        let previous = seenPage.count
         list += part
-        if part.count < 100 { break }
-      }
+        seenPage.formUnion(part.map(\.key))
+        hasMore = part.count == 100
+        if !hasMore || seenPage.count == previous { break }
+      } while list.count < count || (retain.map { !seenPage.contains($0) } ?? false)
       guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return }
       var keys = Set<String>()
-      chats = visibleChats(list.filter { keys.insert($0.key).inserted })
-      more = list.count >= count
+      let pageChats = visibleChats(list.filter { keys.insert($0.key).inserted })
+      if list.count > count { limit = ((list.count + 99) / 100) * 100 }
+      more = hasMore
+      let previousUnread = hasMore && profile.service != .tg
+        ? chats.filter { ($0.unread ?? 0) > 0 && !keys.contains($0.key) } : []
+      chats = pageChats + previousUnread
       revision += 1
+      guard !needsLink else { return }
       guard checkStatus else {
         snapshot?(chats, !more, false, api)
         return
@@ -602,7 +712,15 @@ enum Local {
           let previous = unread.count
           unread += page.filter { seen.insert($0.key).inserted }
           if page.count < 100 {
-            snapshot(visibleChats(unread), true, ready && !offline, api)
+            // The unread index can contain older threads beyond the first loaded page.
+            // Publish them as rows too, so every badge has a corresponding conversation.
+            let visible = visibleChats(unread)
+            let extra = visible.filter { keys.insert($0.key).inserted }
+            if extra != previousUnread {
+              chats = visibleChats(pageChats + extra)
+              if !offline && ready { voiceInbox.changed(chats, api: api, telegram: false, removedThrough: removedThrough) }
+            }
+            snapshot(visible, true, ready && !offline, api)
             break
           }
           if unread.count == previous { break }
@@ -629,6 +747,9 @@ enum Local {
           cursor = event.cursor
           if event.changed || (self.offline && self.profile.service == .max) || Date().timeIntervalSince(last) > 15 {
             await self.reload()
+            if !self.offline, !Task.isCancelled, let direct = self.transport {
+              await self.transfers.open(direct)
+            }
             last = Date()
           }
           if self.profile.service == .wa && self.lastConnection == "WA_CONNECT" && Date() >= retry {

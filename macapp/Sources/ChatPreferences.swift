@@ -17,7 +17,7 @@ struct ChatPreferences {
   }
 
   func isPinned(_ id: UnifiedChatID) -> Bool { pinned.contains(id.notificationID) }
-  func isHidden(_ id: UnifiedChatID) -> Bool { hidden.contains(id.notificationID) }
+  func isHidden(_ id: UnifiedChatID) -> Bool { !hidden.isEmpty && hidden.contains(id.notificationID) }
   func hasHidden(profile: UUID?) -> Bool {
     guard let profile else { return !hidden.isEmpty }
     return hidden.contains { $0.hasPrefix(UnifiedChatID.notificationPrefix(profile)) }
@@ -56,12 +56,14 @@ struct ChatPreferences {
   }
 
   func rows(_ chats: [UnifiedChat], showingHidden: Bool) -> [UnifiedChat] {
-    var top = [UnifiedChat]()
-    var rest = [UnifiedChat]()
-    for row in chats where isHidden(row.id) == showingHidden {
-      if isPinned(row.id) { top.append(row) } else { rest.append(row) }
+    var groups = Array(repeating: [UnifiedChat](), count: 4)
+    for row in chats {
+      let route = hidden.isEmpty && pinned.isEmpty ? "" : row.id.notificationID
+      guard hidden.contains(route) == showingHidden else { continue }
+      let group = ((row.chat.unread ?? 0) > 0 ? 0 : 2) + (pinned.contains(route) ? 0 : 1)
+      groups[group].append(row)
     }
-    return top + rest
+    return groups.flatMap { $0.sorted { ($0.chat.lastTime ?? 0) > ($1.chat.lastTime ?? 0) } }
   }
 }
 
@@ -74,6 +76,7 @@ struct ChatActions: View {
     let pinned = hub.chatPreferences.isPinned(id)
     let muted = alerts.isMuted(id)
     let hidden = hub.chatPreferences.isHidden(id)
+    FolderActions(id: id)
     Button {
       hub.chatPreferences.togglePin(id)
     } label: {

@@ -7,13 +7,17 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { createHost } from "./host.mjs";
 
-function fixture(t) {
+function fixture(t, currentHost) {
   const dir = mkdtempSync(join(tmpdir(), "outbox-host-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  t.after(async () => {
+    await currentHost()?.close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  });
   return { dir, masterKey: randomBytes(32) };
 }
 test("queued sends require explicit opt-in and verified readiness", async t => {
-  const options = fixture(t);
+  let host;
+  const options = fixture(t, () => host);
   let ready = false, sends = 0;
   const launch = () => ({
     closed: false,
@@ -24,7 +28,7 @@ test("queued sends require explicit opt-in and verified readiness", async t => {
       return { step: "ready" };
     },
   });
-  let host = await createHost(options, launch);
+  host = await createHost(options, launch);
   let account = await host.create("Telegram");
   let core = host.get(account.id);
   let key = core.store.chat("Telegram", "a", "1", "Chat", 0);
@@ -49,10 +53,10 @@ test("queued sends require explicit opt-in and verified readiness", async t => {
   assert.equal(core.outbox.list()[0].state, "sent");
   await host.auth(account.id, "forget");
   assert.deepEqual(core.outbox.list(), []);
-  await host.close();
 });
 test("worker replacement invalidates readiness until reverified", async t => {
-  const options = fixture(t);
+  let host;
+  const options = fixture(t, () => host);
   let workers = [], sends = 0;
   const launch = () => {
     const worker = {
@@ -67,7 +71,7 @@ test("worker replacement invalidates readiness until reverified", async t => {
     workers.push(worker);
     return worker;
   };
-  const host = await createHost({ ...options, allowQueuedSend: true }, launch);
+  host = await createHost({ ...options, allowQueuedSend: true }, launch);
   const account = await host.create("Telegram");
   const core = host.get(account.id);
   const key = core.store.chat("Telegram", "a", "1", "Chat", 0);
@@ -83,12 +87,12 @@ test("worker replacement invalidates readiness until reverified", async t => {
   core.outbox.flush();
   await delay(10);
   assert.equal(sends, 1);
-  await host.close();
 });
 test("supervisor restarts an exited worker without replaying a failed operation",async t=>{
   const workers = [];
   let sends = 0;
-  const host = await createHost(fixture(t),()=>{
+  let host;
+  host = await createHost(fixture(t, () => host),()=>{
     const worker = {closed:false,close(){this.closed=true;},async call(op){
       if(op==="send") { sends++; this.closed=true; throw Error("disconnected"); }
       return {step:"ready"};
@@ -96,7 +100,6 @@ test("supervisor restarts an exited worker without replaying a failed operation"
     workers.push(worker);
     return worker;
   });
-  t.after(()=>host.close());
   const {id} = await host.create("Telegram");
   const core = host.get(id);
   const k = core.store.chat("Telegram","a","1","Chat");

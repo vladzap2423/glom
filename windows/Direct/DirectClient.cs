@@ -59,7 +59,9 @@ public sealed partial class DirectClient : IAsyncDisposable
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            // The Go helper writes UTF-8 JSON regardless of the Windows console code page.
+            StandardOutputEncoding = Encoding.UTF8
         };
         var process = Process.Start(start) ?? throw new PingVelaException("PROCESS_ERROR");
         var client = new DirectClient(process);

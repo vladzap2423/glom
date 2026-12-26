@@ -13,6 +13,22 @@ final class MediaLayoutTests: XCTestCase {
     XCTAssertEqual(MediaLayout.caption("Привет", hasVoice: true), "Привет")
   }
 
+  func testOnlyMatchingSyntheticCaptionsAreHidden() {
+    for label in ["[Фото]", "［Фото］"] {
+      XCTAssertEqual(MediaLayout.caption(" " + label + "\n", hasVoice: false, visual: .photo), "")
+      XCTAssertEqual(MediaLayout.caption(label, hasVoice: false), label)
+      XCTAssertEqual(MediaLayout.caption(label, hasVoice: false, visual: .video), label)
+    }
+    for label in ["Фото", "[Фото] с прогулки", "  Подпись к фотографии\n"] {
+      XCTAssertEqual(MediaLayout.caption(label, hasVoice: false, visual: .photo), label)
+    }
+  }
+
+  func testCompactPortraitPreview() {
+    let size = MediaLayout.fittedSize(imageSize: CGSize(width: 900, height: 1200), maxSize: MediaLayout.previewLimit)
+    XCTAssertEqual(size, CGSize(width: 225, height: 300))
+  }
+
   func testLandscapePhotoKeepsAspectAndFitsWidth() {
     let size = MediaLayout.fittedSize(
       imageSize: CGSize(width: 1600, height: 900), maxSize: CGSize(width: 310, height: 360))

@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ImageIO
 import PingVela
 import PingVelaDirect
@@ -8,6 +9,8 @@ import UniformTypeIdentifiers
 @MainActor
 struct MediaTile: View {
   let api: PingVela
+  let direct: GoBridgeTransport?
+  let transfers: TransferShelf
   let key: String
   let message: Message
   let file: Attachment
@@ -20,7 +23,7 @@ struct MediaTile: View {
 
   @AppStorage("language") private var language = "ru-RU"
   @State private var preview: NSImage?
-  @State private var enlarged: NSImage?
+  @State private var movie: MemoryVideo?
   @State private var busy = false
   @State private var problem: String?
   @State private var wav: Data?
@@ -29,6 +32,7 @@ struct MediaTile: View {
 
   private let teal = Color(red: 0.13, green: 0.54, blue: 0.51)
   private var id: String { "\(key.count):\(key)\(message.id.count):\(message.id):\(file.index)" }
+  private var isVisual: Bool { isImage || file.kind == .video }
   private var isImage: Bool { file.kind == .photo || file.kind == .sticker }
   private var name: String {
     let leaf = file.name.components(separatedBy: CharacterSet(charactersIn: "/\\")).last ?? ""
@@ -58,8 +62,8 @@ struct MediaTile: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: isImage ? 0 : 9) {
-      if isImage {
+    VStack(alignment: .leading, spacing: isVisual ? 0 : 9) {
+      if isVisual {
         imageTile
       } else if file.kind == .voice {
         voiceTile
@@ -71,7 +75,7 @@ struct MediaTile: View {
       } else {
         fileTile
       }
-      if !isImage, let problem {
+      if !isVisual, let problem {
         Text(problem)
           .font(.caption)
           .foregroundStyle(.secondary)
@@ -80,42 +84,26 @@ struct MediaTile: View {
     }
     .onChange(of: transcriptID) { transcriptExpanded = false }
     .task(id: id) {
-      if isImage, preview == nil, !busy { await loadPreview() }
-    }
-    .sheet(isPresented: Binding(get: { enlarged != nil }, set: { if !$0 { enlarged = nil } })) {
-      if let enlarged {
-        VStack(spacing: 0) {
-          HStack {
-            Text(name).font(.headline).lineLimit(1)
-            Spacer()
-            Button("Закрыть") { self.enlarged = nil }
-              .keyboardShortcut(.cancelAction)
-          }
-          .padding(12)
-          Image(nsImage: enlarged)
-            .resizable()
-            .scaledToFit()
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(.black.opacity(0.92))
-        }
-        .frame(minWidth: 360, idealWidth: 760, minHeight: 280, idealHeight: 580)
+      guard preview == nil, !busy else { return }
+      if isImage {
+        await loadPreview()
+      } else if MemoryVideo.shouldPreview(file) {
+        await loadVideo(open: false)
       }
     }
   }
 
   private var imageTile: some View {
     Button {
-      Task {
-        if preview == nil {
-          await loadPreview()
-          return
+      if file.kind == .video {
+        Task { await loadVideo(open: true) }
+      } else if let preview {
+        MediaViewer.showImage(preview, title: name) {
+          guard let data = try? await download() else { return nil }
+          return Self.image(data, maxPixels: 2400)
         }
-        await run("Не удалось открыть изображение.") {
-          let data = try await download()
-          guard let image = Self.image(data, maxPixels: 2400) else { throw MediaError.invalidData }
-          enlarged = image
-        }
+      } else {
+        Task { await loadPreview() }
       }
     } label: {
       Group {
@@ -126,7 +114,7 @@ struct MediaTile: View {
             RoundedRectangle(cornerRadius: 14).fill(Color.gray.opacity(0.12))
             if busy {
               ProgressView().controlSize(.small)
-            } else {
+            } else if isImage {
               Label("Загрузить", systemImage: "photo")
             }
           }
@@ -137,8 +125,21 @@ struct MediaTile: View {
     }
     .buttonStyle(.plain)
     .disabled(busy)
-    .help("Открыть изображение")
-    .accessibilityLabel("Открыть изображение")
+    .help(isImage ? "Открыть изображение" : "Воспроизвести видео")
+    .accessibilityLabel(isImage ? "Открыть изображение" : "Воспроизвести видео")
+    .overlay(alignment: .bottomLeading) {
+      if file.kind == .video {
+        HStack(spacing: 6) {
+          Image(systemName: "play.fill")
+          if file.duration > 0 { Text(durationLabel).monospacedDigit() }
+          else if let size = file.size, size > 0 {
+            Text(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
+          }
+        }
+        .font(.caption).foregroundStyle(.white).padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.black.opacity(0.65), in: Capsule()).padding(8).allowsHitTesting(false)
+      }
+    }
     .overlay(alignment: .topTrailing) {
       saveButton.foregroundStyle(.white).background(.black.opacity(0.43), in: Circle()).padding(7)
     }
@@ -322,8 +323,12 @@ struct MediaTile: View {
           panel.nameFieldStringValue = saveName
           panel.canCreateDirectories = true
           guard await panel.begin() == .OK, let url = panel.url else { return }
-          let data = try await download()
-          try data.write(to: url, options: .atomic)
+          if let direct {
+            try await transfers.save(to: url, via: direct, key: key, id: message.id, index: file.index)
+          } else {
+            let data = try await download()
+            try data.write(to: url, options: .atomic)
+          }
         }
       }
     } label: {
@@ -345,6 +350,8 @@ struct MediaTile: View {
     defer { busy = false }
     do {
       try await action()
+    } catch let error as PingVelaError where error.code == "DOWNLOAD_INTERRUPTED" {
+      problem = "Загрузка прервана. Нажмите «Сохранить» ещё раз, чтобы продолжить."
     } catch let error as PingVelaError where error.code == "VOICE_DECODING_FAILED" {
       problem = "Файл получен, но аудиоформат не удалось прочитать."
     } catch is CancellationError {
@@ -359,6 +366,34 @@ struct MediaTile: View {
       let data = try await download()
       guard let image = Self.image(data, maxPixels: 600) else { throw MediaError.invalidData }
       preview = image
+    }
+  }
+
+  private func loadVideo(open: Bool) async {
+    await run("Не удалось открыть видео. Проверьте подключение и формат файла.") {
+      let clip: MemoryVideo
+      if let movie {
+        clip = movie
+      } else {
+        let data = try await download()
+        clip = MemoryVideo(data: data, mimeType: file.mimeType, name: saveName)
+        if !open {
+          let frame = try await clip.thumbnail()
+          try Task.checkCancellation()
+          preview = NSImage(cgImage: frame, size: NSSize(width: frame.width, height: frame.height))
+          movie = clip
+        }
+      }
+      if open {
+        let tracks = try await clip.asset.loadTracks(withMediaType: .video)
+        guard let track = tracks.first, try await clip.asset.load(.isPlayable) else { throw MediaError.invalidData }
+        let natural = try await track.load(.naturalSize)
+        let transform = try await track.load(.preferredTransform)
+        let size = CGRect(origin: .zero, size: natural).applying(transform).size
+        try Task.checkCancellation()
+        guard size.width > 0, size.height > 0 else { throw MediaError.invalidData }
+        MediaViewer.play(clip, title: name, size: size)
+      }
     }
   }
 
@@ -393,10 +428,10 @@ struct MediaTile: View {
 
   private var photoSize: CGSize {
     guard let preview else { return CGSize(width: 208, height: 145) }
-    return MediaLayout.fittedSize(imageSize: preview.size, maxSize: CGSize(width: 310, height: 360))
+    return MediaLayout.fittedSize(imageSize: preview.size, maxSize: MediaLayout.previewLimit)
   }
 
-  private static func image(_ data: Data, maxPixels: Int) -> NSImage? {
+  static func image(_ data: Data, maxPixels: Int) -> NSImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -438,12 +473,46 @@ private struct WaveformView: View {
   }
 }
 
+struct PhotoTileKey: LayoutValueKey {
+  static let defaultValue = false
+}
+
+/// Wrap captions, sender names and quotes against the actual thumbnail width.
+/// A separate measurement pass avoids storing image sizes in chat state.
+struct PhotoColumn: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let image = subviews.first { $0[PhotoTileKey.self] }
+    let width = image?.sizeThatFits(.unspecified).width ?? 208
+    let column = subviews.count > 1 ? max(128, width) : width
+    let fit = ProposedViewSize(width: column, height: nil)
+    let height = subviews.reduce(CGFloat.zero) { $0 + $1.sizeThatFits(fit).height }
+    return CGSize(width: column, height: height + CGFloat(max(0, subviews.count - 1)) * 5)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let fit = ProposedViewSize(width: bounds.width, height: nil)
+    var y = bounds.minY
+    for item in subviews {
+      let size = item.sizeThatFits(fit)
+      let x = item[PhotoTileKey.self] ? bounds.midX - size.width / 2 : bounds.minX
+      item.place(at: CGPoint(x: x, y: y), anchor: .topLeading, proposal: fit)
+      y += size.height + 5
+    }
+  }
+}
+
 enum MediaLayout {
-  // MAX uses full-width brackets for attachment-only messages in local history.
-  static func caption(_ body: String, hasVoice: Bool) -> String {
-    guard hasVoice else { return body }
-    switch body.trimmingCharacters(in: .whitespacesAndNewlines) {
-    case "［Голосовое сообщение］", "[Голосовое сообщение]", "Голосовое сообщение": return ""
+  static let previewLimit = CGSize(width: 288, height: 300)
+
+  // Only discard a placeholder when the matching attachment is present.
+  static func caption(_ body: String, hasVoice: Bool, visual: Attachment.Kind? = nil) -> String {
+    let label = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    if hasVoice && ["［Голосовое сообщение］", "[Голосовое сообщение]", "Голосовое сообщение"].contains(label) {
+      return ""
+    }
+    switch (visual, label) {
+    case (.photo, "[Фото]"), (.photo, "［Фото］"), (.video, "[Видео]"), (.video, "［Видео］"),
+         (.sticker, "[Стикер]"), (.sticker, "［Стикер］"): return ""
     default: return body
     }
   }

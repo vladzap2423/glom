@@ -445,9 +445,12 @@ enum AgentFault: Error { case unavailable, invalid, revoked }
     proposals.removeAll { $0.grant.profile == id.profile && $0.grant.key == id.key }
   }
 
-  func revoke(profile: UUID) {
+  func disconnect(profile: UUID) {
     revision = UUID()
     catalog[profile] = nil
+  }
+  func revoke(profile: UUID) {
+    disconnect(profile: profile)
     var next = policy
     next.removeProfiles { $0 == profile }
     if next.clients.isEmpty { next.autoStart = false }

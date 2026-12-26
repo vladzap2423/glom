@@ -36,6 +36,24 @@ final class Stub: MobileBridgeClient, @unchecked Sendable {
       provider: XCTUnwrap(service.provider), slot: p.id, client: Stub(script))
     return s
   }
+  func testDetachedWhatsAppKeepsHistoryAndCannotRePairInPlace() async throws {
+    let saved = try session(.wa, ["begin:restore:phone"])
+    saved.fresh = false
+    saved.chats = [try JSONDecoder().decode(Chat.self, from: Data(
+      #"{"key":"fixture","id":"1","source":"WhatsApp","account":"a","title":"Test","hasGap":false}"#.utf8))]
+    var disconnected = false
+    saved.disconnected = { _ in disconnected = true }
+    saved.reauthorize = { _ in XCTFail("Must preserve profile preferences") }
+    saved.begin("restore")
+    try await expect("phone", saved)
+    XCTAssertTrue(saved.offline && saved.ready && saved.needsLink && disconnected)
+    XCTAssertEqual(saved.chats.map(\.key), ["fixture"])
+    for method in ["qr", "phone"] {
+      saved.begin(method)
+      XCTAssertFalse(saved.busy)
+    }
+    await saved.stop(erase: false).value
+  }
   func expect(_ step: String, _ s: Session) async throws {
     for _ in 0..<200 {
       if s.auth?.step == step && !s.busy { return }

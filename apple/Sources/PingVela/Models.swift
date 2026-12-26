@@ -55,6 +55,7 @@ public struct Message: Codable, Equatable, Sendable {
     public let reactions: [Reaction]
     public let quote: Quote?
     public let delivery: String?
+    public let forwarded: Bool?
 }
 
 public struct Match: Codable, Equatable, Sendable {
