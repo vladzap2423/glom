@@ -17,7 +17,9 @@ struct Profile: Codable, Identifiable, Sendable {
     let service: Service
     let number: Int
 
-    var title: String { "\(service.rawValue) · Профиль \(number)" }
+    var alias: String? = nil
+
+    var title: String { alias ?? (number == 1 ? service.rawValue : "\(service.rawValue) · \(number)") }
 }
 
 enum ProfileStorage {
@@ -59,7 +61,19 @@ enum ProfileStorage {
 }
 
 @MainActor
-final class ProfileSession: ObservableObject {
+final class ProfileSession: ObservableObject, Identifiable {
+    nonisolated let id: UUID
+    @Published private(set) var profile: Profile
+    @Published private(set) var chats = [Chat]()
+    @Published private(set) var online = false
+    @Published private(set) var phone: String?
+    @Published private(set) var syncIssue = false
+    private var active = false
+    private var watcher: Task<Void, Never>?
+    private var revision = 0
+    var authorized: Bool { auth?.step == "ready" || online }
+    func rename(_ profile: Profile) { self.profile = profile }
+
     @Published private(set) var auth: AuthState?
     @Published private(set) var busy = false
     @Published private(set) var waiting = false
@@ -87,39 +101,20 @@ final class ProfileSession: ObservableObject {
         UIApplication.shared.endBackgroundTask(task)
     }
 
-    let profile: Profile
-
-    init(profile: Profile) { self.profile = profile }
+    init(profile: Profile) { self.profile = profile; id = profile.id }
 
     var client: PingVela? {
         transport.map { PingVela(transport: $0).scoped(to: profile.id) }
     }
 
-    // Lab diagnostics: a single fixed status per service in a purgeable
-    // file. Never serialize account IDs, user input, raw errors or responses.
-    private func recordLogin(_ status: String) {
-        let known: Set<String> = [
-            "request", "max-verify", "max-code", "max-password", "wa-link", "ready", "timeout",
-            "MAX_NUMBER", "MAX_STORAGE", "MAX_CONNECT", "MAX_INTERRUPTED", "MAX_LIMIT",
-            "MAX_PASSWORD_SETUP", "MAX_UPDATE", "MAX_VERIFY", "MAX_UNAVAILABLE", "MAX_REJECTED", "MAX_RESPONSE", "WA_CONNECT", "WA_LIMIT",
-            "WA_REQUEST", "WA_REJECTED", "WA_UNAVAILABLE", "WA_OUTDATED", "WA_RESPONSE",
-            "WA_PAIRING", "PAIRING_EXPIRED", "PROFILE_OPEN", "BRIDGE_ERROR", "ANSWER_ERROR"
-        ]
-        guard known.contains(status),
-              let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let target = folder.appendingPathComponent("lab-login-\(profile.service.rawValue).txt")
-        try? Data(status.utf8).write(to: target, options: [.atomic, .completeFileProtection])
-    }
-
     func start() {
         // SwiftUI can run the view task again when the app returns to the
         // foreground. Starting the phone form would cancel a live challenge.
-        guard transport == nil, running == nil else { return }
-        submit(.begin, fields: ["method": "phone"])
+        guard running == nil, auth == nil, !closing else { return }
+        submit(.begin, fields: ["method": profile.service == .whatsapp ? "restore" : "phone"])
     }
 
     func requestPhone(_ phone: String) {
-        recordLogin("request")
         submit(.begin, fields: ["method": "phone", "phone": phone], failure: "Не удалось запросить код. Попробуйте вход по QR-коду. (PHONE_REQUEST)")
     }
 
@@ -174,12 +169,12 @@ final class ProfileSession: ObservableObject {
                 }
                 try Task.checkCancellation()
                 guard let client else { return }
+                observeIfNeeded()
 
                 var state = try await client.auth(account: profile.id, op: operation, fields: fields)
                 try Task.checkCancellation()
-                for _ in 0..<240 {
-                    if let problem = state.error {
-                        recordLogin(problem)
+                for tick in 0..<240 {
+                    if state.error != nil {
                         auth = challenge
                         if let reason = state.error,
                            reason.hasPrefix("MAX_") || reason.hasPrefix("WA_") || reason == "PAIRING_EXPIRED",
@@ -192,7 +187,6 @@ final class ProfileSession: ObservableObject {
                         return
                     }
 
-                    if let step = state.step, step != auth?.step { recordLogin(step) }
                     auth = state
                     if ["ready", "phone", "max-verify", "max-code", "max-password"].contains(state.step ?? "") {
                         return
@@ -201,16 +195,20 @@ final class ProfileSession: ObservableObject {
                     busy = false
                     waiting = true
                     try await Task.sleep(nanoseconds: 1_000_000_000)
-                    state = try await client.auth(account: profile.id, op: .poll)
+                    if fields["method"] == "restore", ["offline", "disconnected"].contains(state.step ?? "") {
+                        if online { state = try await client.auth(account: profile.id, op: .poll) }
+                        else if !active || tick % 12 != 11 { continue }
+                        else { state = try await client.auth(account: profile.id, op: .begin, fields: fields) }
+                    } else {
+                        state = try await client.auth(account: profile.id, op: .poll)
+                    }
                     try Task.checkCancellation()
                 }
                 auth = nil
-                recordLogin("timeout")
                 self.error = "Время ожидания истекло. Начните вход заново."
             } catch {
                 guard !Task.isCancelled else { return }
                 auth = challenge
-                recordLogin(transport == nil ? "PROFILE_OPEN" : operation == .answer ? "ANSWER_ERROR" : "BRIDGE_ERROR")
                 if transport == nil {
                     self.error = "Не удалось открыть локальный профиль. Разблокируйте iPhone и откройте профиль снова. (PROFILE_OPEN)"
                 } else {
@@ -223,12 +221,105 @@ final class ProfileSession: ObservableObject {
     func close() async {
         guard !closing else { return }
         closing = true
+        setActive(false)
+        revision += 1
         finishHandoff()
         running?.cancel()
         await running?.value
+        chats = []
         if let transport {
             self.transport = nil
             await Task.detached { try? transport.close() }.value
+        }
+    }
+}
+
+extension ProfileSession {
+    func setActive(_ value: Bool) {
+        active = value
+        if value {
+            if auth == nil { start() }
+            observeIfNeeded()
+        } else {
+            watcher?.cancel()
+            watcher = nil
+        }
+    }
+
+    private func observeIfNeeded() {
+        guard active, watcher == nil, let client, !closing else { return }
+        watcher = Task { [weak self] in
+            var cursor: String?
+            var check = Date.distantPast
+            var full = Date.distantPast
+            while !Task.isCancelled {
+                guard let self else { return }
+                do {
+                    // Establish the cursor before the initial snapshot, so an
+                    // event arriving during pagination cannot fall into a gap.
+                    let batch = try await client.changeBatch(since: cursor, waitMs: cursor == nil ? 0 : 2500)
+                    try Task.checkCancellation()
+                    if cursor == nil || Date() >= full || batch.affectedChatKeys == nil {
+                        await self.refresh()
+                        full = Date().addingTimeInterval(60)
+                    } else if let keys = batch.affectedChatKeys, !keys.isEmpty {
+                        await self.refresh(keys: keys)
+                    }
+                    if Date() >= check || batch.changed {
+                        await self.connection(client)
+                        check = Date().addingTimeInterval(12)
+                    }
+                    cursor = batch.cursor
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    cursor = nil
+                    await self.refresh()
+                    await self.connection(client)
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                }
+            }
+        }
+    }
+
+    private func connection(_ api: PingVela) async {
+        let linked = (try? await api.status().first?.connected) == true
+        guard !closing, !Task.isCancelled else { return }
+        if online != linked { online = linked }
+        if linked && phone == nil, let number = try? await api.accountPhone(), !number.isEmpty {
+            phone = number
+        }
+    }
+
+    func refresh(keys: [String]? = nil) async {
+        guard let client, !closing else { return }
+        revision += 1
+        let ticket = revision
+        do {
+            var index = [String: Chat]()
+            if let keys, keys.count <= 64, !syncIssue, !chats.isEmpty {
+                index = Dictionary(uniqueKeysWithValues: chats.map { ($0.key, $0) })
+                for key in keys { index.removeValue(forKey: key) }
+                for row in try await client.chatsByKeys(keys) { index[row.key] = row }
+            } else {
+                var offset = 0
+                repeat {
+                    let page = try await client.chats(.init(take: 100, offset: offset))
+                    guard !Task.isCancelled, revision == ticket else { return }
+                    let previous = index.count
+                    for chat in page { index[chat.key] = chat }
+                    guard page.count == 100, index.count > previous else { break }
+                    offset += page.count
+                } while true
+            }
+            guard !Task.isCancelled, revision == ticket else { return }
+            let next = index.values.sorted { $0.key < $1.key }
+            if chats != next { chats = next }
+            if syncIssue { syncIssue = false }
+        } catch {
+            guard !Task.isCancelled, revision == ticket else { return }
+            if keys != nil { await refresh() }
+            else if !syncIssue { syncIssue = true }
         }
     }
 }

@@ -1,83 +1,345 @@
+import UIKit
 import SwiftUI
 import WebKit
 
-/// The provider renders and validates the challenge. Only the result of the
-/// currently displayed frame may be submitted, and only once.
-struct MAXVerification: UIViewRepresentable {
-    let link: String
-    let completed: (String) -> Void
-    let cancelled: () -> Void
+/// Displays the provider's verification challenge for a person to complete.
+struct MAXVerification: View {
+  let link: String
+  let completed: (String) -> Void
+  let cancelled: () -> Void
 
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
-        var active = true
-        let parent: MAXVerification
-        init(_ parent: MAXVerification) { self.parent = parent }
+  @State private var attempt = UUID()
+  @State private var phase = MAXVerificationPhase.loading
 
-        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard active, message.frameInfo.isMainFrame,
-                  let token = message.body as? String, token.utf8.count <= 16384 else { return }
-            active = false
-            if token.isEmpty { parent.cancelled() } else { parent.completed(token) }
-        }
-
-        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            guard let frame = action.targetFrame, let url = action.request.url else {
-                decisionHandler(.cancel)
-                return
+  var body: some View {
+    VStack(spacing: 8) {
+      ZStack {
+        if case .failed(let reason) = phase {
+          VStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle").font(.title2)
+            Text(reason).multilineTextAlignment(.center)
+          }.padding()
+        } else {
+          let current = attempt
+          MAXVerificationPage(
+            link: link,
+            completed: { token in
+              if current == attempt { completed(token) }
+            },
+            cancelled: {
+              if current == attempt { cancelled() }
+            },
+            report: { status in
+              if current == attempt { phase = status }
             }
-            if frame.isMainFrame {
-                decisionHandler(url.absoluteString == "about:blank" || url.absoluteString == "https://pingvela.invalid/" ? .allow : .cancel)
-            } else {
-                decisionHandler(url.scheme == "https" || url.absoluteString == "about:blank" ? .allow : .cancel)
-            }
+          ).id(current)
+          if phase != .visible {
+            Rectangle().fill(.background)
+            VStack(spacing: 12) {
+              ProgressView()
+              if phase == .slow {
+                Text("Проверка MAX пока не появилась")
+                  .font(.headline)
+                Text("Можно подождать, повторить загрузку или выбрать вход по QR-коду.")
+                  .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                Button("Показать страницу как есть") { phase = .visible }
+              } else {
+                Text("Загружаем проверку MAX…")
+              }
+            }.padding()
+          }
         }
+      }.frame(maxWidth: .infinity, maxHeight: .infinity).clipShape(
+        RoundedRectangle(cornerRadius: 12))
+      Button("Повторить загрузку") {
+        attempt = UUID()
+        phase = .loading
+      }.accessibilityIdentifier("auth.max.verify.retry")
+    }.frame(minHeight: 240)
+  }
+}
+
+private enum MAXVerificationPhase: Equatable {
+  case loading, slow, visible
+  case failed(String)
+}
+
+private struct MAXVerificationPage: UIViewRepresentable {
+  let link: String
+  let completed: (String) -> Void
+  let cancelled: () -> Void
+  let report: (MAXVerificationPhase) -> Void
+
+  static func validatedURL(_ link: String) -> URL? {
+    guard link.utf8.count <= 16384,
+      let parts = URLComponents(string: link),
+      parts.scheme?.lowercased() == "https",
+      let host = parts.host?.lowercased(),
+      ["id.vk.ru", "id.vk.com"].contains(host),
+      parts.port == nil, parts.user == nil, parts.password == nil,
+      parts.percentEncodedPath == "/not_robot_captcha",
+      parts.fragment == nil, let items = parts.queryItems,
+      items.filter({ $0.name == "domain" }).map({ $0.value }) == ["web.max.ru"],
+      items.filter({ $0.name == "session_token" }).count == 1,
+      let token = items.first(where: { $0.name == "session_token" })?.value, !token.isEmpty
+    else { return nil }
+    return parts.url
+  }
+
+  // Some issued challenges explicitly prohibit being framed. Keep the provider
+  // document at its real origin and preserve its signed query bytes verbatim.
+  static func pageURL(_ link: String) -> URL? {
+    guard let url = validatedURL(link), let host = url.host,
+      var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+      let query = parts.percentEncodedQuery, let items = parts.queryItems
+    else { return nil }
+    let origin = "https://" + host
+    let origins = items.filter { $0.name == "origin" }
+    guard origins.isEmpty || (origins.count == 1 && origins.first?.value == origin) else {
+      return nil
+    }
+    var options = URLComponents()
+    options.queryItems = [
+      URLQueryItem(name: "origin", value: origin),
+      URLQueryItem(name: "variant", value: "block"),
+      URLQueryItem(name: "scheme", value: "light"),
+      URLQueryItem(name: "autofocus", value: "1"),
+    ].filter { item in !items.contains { $0.name == item.name } }
+    if let suffix = options.percentEncodedQuery, !suffix.isEmpty {
+      parts.percentEncodedQuery = query + "&" + suffix
+    }
+    return parts.url
+  }
+
+  @MainActor final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    var parent: MAXVerificationPage
+    var active = true
+    var watchdog: Task<Void, Never>?
+    func stop() {
+      active = false
+      watchdog?.cancel()
+      watchdog = nil
+    }
+    @MainActor func startTimer(delay: Duration = .seconds(10)) {
+      watchdog = Task { [weak self] in
+        do { try await Task.sleep(for: delay) } catch { return }
+        guard let self, active else { return }
+        parent.report(.slow)
+      }
+    }
+    init(_ parent: MAXVerificationPage) { self.parent = parent }
+
+    func finish(_ token: String?) {
+      guard active else { return }
+      stop()
+      if let token = token { parent.completed(token) } else { parent.cancelled() }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func fail(_ message: String) {
+      guard active else { return }
+      stop()
+      parent.report(.failed(message))
+    }
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(context.coordinator, name: "verification")
-        let view = WKWebView(frame: .zero, configuration: config)
-        view.navigationDelegate = context.coordinator
-        guard let url = URL(string: link), url.scheme == "https", url.port == nil,
-              url.user == nil, url.password == nil, let host = url.host,
-              ["id.vk.ru", "id.vk.com"].contains(host), url.path == "/not_robot_captcha" else {
-            DispatchQueue.main.async { cancelled() }
-            return view
+    func accepts(_ url: URL?) -> Bool {
+      guard active, let url, let expected = MAXVerificationPage.pageURL(parent.link) else {
+        return false
+      }
+      // The widget may re-encode the origin with URLSearchParams. Compare
+      // decoded items, including duplicates, while pinning the full endpoint.
+      guard var current = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        var target = URLComponents(url: expected, resolvingAgainstBaseURL: false),
+        current.queryItems == target.queryItems
+      else { return false }
+      current.query = nil
+      target.query = nil
+      return current.url == target.url
+    }
+
+    func webView(
+      _ view: WKWebView, decidePolicyFor response: WKNavigationResponse,
+      decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+    ) {
+      guard active else {
+        decisionHandler(.cancel)
+        return
+      }
+      guard response.isForMainFrame else {
+        decisionHandler(.allow)
+        return
+      }
+      guard accepts(response.response.url), response.canShowMIMEType,
+        let http = response.response as? HTTPURLResponse
+      else {
+        decisionHandler(.cancel)
+        fail("Не удалось открыть страницу проверки MAX. Начните вход заново.")
+        return
+      }
+      if let reason = MAXVerificationPage.failure(for: http.statusCode) {
+        decisionHandler(.cancel)
+        fail(reason)
+      } else {
+        decisionHandler(.allow)
+      }
+    }
+
+    func userContentController(
+      _ controller: WKUserContentController,
+      didReceive message: WKScriptMessage
+    ) {
+      let frame = message.frameInfo
+      guard frame.isMainFrame, frame.securityOrigin.protocol == "https",
+        frame.securityOrigin.host == MAXVerificationPage.validatedURL(parent.link)?.host,
+        accepts(message.webView?.url)
+      else { return }
+      if message.name == "rendered" {
+        watchdog?.cancel()
+        parent.report(.visible)
+      } else if message.name == "verification", let token = message.body as? String,
+        token.utf8.count <= 16384, !token.contains(where: { $0.isWhitespace })
+      {
+        finish(token.isEmpty ? nil : token)
+      }
+    }
+
+    func webView(
+      _ view: WKWebView, decidePolicyFor action: WKNavigationAction,
+      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+      guard active, let frame = action.targetFrame, let url = action.request.url else {
+        decisionHandler(.cancel)
+        return
+      }
+      if frame.isMainFrame {
+        let allowed = accepts(url) && action.request.httpMethod == "GET"
+        decisionHandler(allowed ? .allow : .cancel)
+        if !allowed && action.navigationType != .linkActivated {
+          fail("Страница проверки MAX изменила адрес. Начните вход заново или выберите QR-код.")
         }
-        let encoded = Data(link.utf8).base64EncodedString()
-        let html = """
-        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src https://\(host)">
-        <style>body,iframe{border:0;margin:0;width:100%;height:100vh;background:white}</style>
-        <iframe title="Проверка MAX" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
-        <script>
-        const frame=document.querySelector('iframe'), url=new URL(atob('\(encoded)'));
-        for (const [k,v] of Object.entries({origin:location.origin,variant:'block',scheme:'light',autofocus:'1'}))
-          url.searchParams.set(k,v);
-        window.addEventListener('message', e => {
-          if (e.origin !== url.origin || e.source !== frame.contentWindow || e.data?.type !== 'vk-sak-sdk') return;
-          const handler=e.data.handler, token=e.data.params?.token;
-          if (handler==='VKCaptchaGetResult' && typeof token==='string' && token.length)
-            window.webkit.messageHandlers.verification.postMessage(token);
-          if (handler==='VKCaptchaCloseCaptcha' || handler==='common: close')
-            window.webkit.messageHandlers.verification.postMessage('');
-        });
-        frame.src=url.href;
-        </script>
-        """
-        view.loadHTMLString(html, baseURL: URL(string: "https://pingvela.invalid/"))
-        return view
+      } else {
+        decisionHandler(
+          url.scheme?.lowercased() == "https" || url.absoluteString == "about:blank"
+            ? .allow : .cancel)
+      }
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-
-    static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
-        coordinator.active = false
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "verification")
-        view.stopLoading()
+    func webView(
+      _ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error
+    ) {
+      if (error as NSError).code != NSURLErrorCancelled {
+        fail(
+          "Не удалось подключиться к странице проверки MAX. Проверьте сеть и повторите загрузку.")
+      }
     }
+
+    func webView(
+      _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+      withError error: Error
+    ) {
+      if (error as NSError).code != NSURLErrorCancelled {
+        fail(
+          "Не удалось подключиться к странице проверки MAX. Проверьте сеть и повторите загрузку.")
+      }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+      fail("Процесс отображения проверки завершился. Повторите загрузку.")
+    }
+  }
+
+  static func failure(for status: Int) -> String? {
+    switch status {
+    case 200...203, 206...299: return nil
+    case 401, 410:
+      return "Срок проверки мог истечь. Вернитесь к выбору способа входа и введите номер заново."
+    case 429: return "Слишком много попыток. Попробуйте войти позже."
+    default:
+      return
+        "Страница проверки MAX недоступна (HTTP \(status)). Попробуйте позже или войдите по QR-коду."
+    }
+  }
+
+  // The isolated client world can listen for the provider's window messages
+  // without exposing native handlers to scripts in the page or its children.
+  static let events = """
+    (() => {
+      if (window !== window.top) return;
+      window.addEventListener('message', e => {
+        if (!e.isTrusted || e.origin !== location.origin || e.source !== window ||
+            e.data?.type !== 'vk-sak-sdk') return;
+        const handler=e.data.handler, token=e.data.params?.token;
+        if (handler==='VKCaptchaGetResult' && typeof token==='string' && token.length && token.length <= 16384)
+          window.webkit.messageHandlers.verification.postMessage(token);
+        if (handler==='VKCaptchaCloseCaptcha' || handler==='common: close')
+          window.webkit.messageHandlers.verification.postMessage('');
+      });
+    })();
+    """
+
+  static let readiness = """
+    (() => {
+      const timer = setInterval(() => {
+        if (!document.body) return;
+        for (const el of document.body.querySelectorAll('button,input,canvas,img,svg,[role=button],iframe,a,span,p,label')) {
+          const r = el.getBoundingClientRect();
+          if (r.width < 5 || r.height < 5 || r.right <= 0 || r.bottom <= 0 ||
+              r.left >= innerWidth || r.top >= innerHeight ||
+              (el.checkVisibility && !el.checkVisibility({opacityProperty:true,visibilityProperty:true}))) continue;
+          clearInterval(timer);
+          window.webkit.messageHandlers.rendered.postMessage(true);
+          break;
+        }
+      }, 250);
+    })();
+    """
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  static func configuration(handler: WKScriptMessageHandler) -> WKWebViewConfiguration {
+    let config = WKWebViewConfiguration()
+    config.websiteDataStore = .nonPersistent()
+    let content = config.userContentController
+    for name in ["verification", "rendered"] {
+      content.add(handler, contentWorld: .defaultClient, name: name)
+    }
+    content.addUserScript(
+      WKUserScript(
+        source: events, injectionTime: .atDocumentStart,
+        forMainFrameOnly: true, in: .defaultClient))
+    content.addUserScript(
+      WKUserScript(
+        source: readiness, injectionTime: .atDocumentEnd,
+        forMainFrameOnly: true, in: .defaultClient))
+    return config
+  }
+
+  func makeUIView(context: Context) -> WKWebView {
+    let coordinator = context.coordinator
+    let view = WKWebView(frame: .zero, configuration: Self.configuration(handler: coordinator))
+    view.navigationDelegate = coordinator
+    guard let url = Self.pageURL(link) else {
+      DispatchQueue.main.async { [weak coordinator] in
+        coordinator?.fail("Ссылка проверки MAX недействительна. Начните вход заново.")
+      }
+      return view
+    }
+    coordinator.startTimer()
+    view.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+    return view
+  }
+
+  func updateUIView(_ view: WKWebView, context: Context) {
+    let coordinator = context.coordinator
+    coordinator.parent = self
+  }
+
+  static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
+    coordinator.stop()
+    view.configuration.userContentController.removeScriptMessageHandler(
+      forName: "rendered", contentWorld: .defaultClient)
+    view.navigationDelegate = nil
+    view.configuration.userContentController.removeScriptMessageHandler(
+      forName: "verification", contentWorld: .defaultClient)
+    view.stopLoading()
+  }
 }

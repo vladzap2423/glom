@@ -4,104 +4,21 @@ import PhotosUI
 import PingVela
 import PingVelaDirect
 import SwiftUI
+import UniformTypeIdentifiers
 
-@MainActor
-private func watchHistory(_ client: PingVela, refresh: () async -> Void) async {
-    var cursor: String?
-    while !Task.isCancelled {
-        if UIApplication.shared.applicationState == .active,
-           let event = try? await client.changes(since: cursor, waitMs: 0) {
-            cursor = event.cursor
-            if event.changed && !Task.isCancelled { await refresh() }
-        }
-        try? await Task.sleep(nanoseconds: 1_200_000_000)
+private enum ThreadScrollTarget: Hashable { case end }
+
+private struct ThreadEnd: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { _, newer in newer }
     }
 }
 
-struct ChatsView: View {
-    let service: Service
-    let client: PingVela
-    @State private var chats: [Chat] = []
-    @State private var query = ""
-    @State private var loading = true
-    @State private var failed = false
-
-    var body: some View {
-        List {
-            Section {
-                if loading {
-                    ProgressView("Загружаем чаты…")
-                } else if chats.isEmpty {
-                    Notice(title: query.isEmpty ? "Пока нет чатов" : "Чаты не найдены",
-                           icon: "bubble.left.and.bubble.right",
-                           detail: query.isEmpty ? "Список появится после синхронизации." : "Попробуйте другой запрос.")
-                }
-                ForEach(chats, id: \.key) { chat in
-                    NavigationLink {
-                        ConversationView(chat: chat, client: client)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "bubble.left.fill")
-                                .foregroundStyle(accent)
-                                .frame(width: 40, height: 40)
-                                .background(accent.opacity(0.10), in: Circle())
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(chat.title.isEmpty ? "Чат" : chat.title).font(.headline)
-                                if let preview = chat.preview, !preview.isEmpty {
-                                    Text(preview).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                            }
-                            Spacer(minLength: 4)
-                            if let unread = chat.unread, unread > 0 {
-                                Text(unread.formatted())
-                                    .font(.caption.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 4)
-                                    .background(accent, in: Capsule())
-                                    .accessibilityLabel("Непрочитанных: \(unread)")
-                            }
-                        }
-                        .padding(.vertical, 5)
-                    }
-                }
-            } header: {
-                HStack {
-                    Text("Чаты")
-                    Spacer()
-                    ServiceBadge(service: service)
-                }
-                .textCase(nil)
-            }
-            if failed {
-                Section {
-                    Text("Не удалось загрузить чаты.").foregroundStyle(.secondary)
-                    Button("Повторить") { Task { await load(query) } }
-                }
-            }
-        }
-        .searchable(text: $query, prompt: "Поиск чатов")
-        .task(id: query) {
-            if !query.isEmpty {
-                try? await Task.sleep(nanoseconds: 300_000_000)
-            }
-            if !Task.isCancelled { await load(query) }
-        }
-        .refreshable { await load(query) }
-        .task { await watchHistory(client) { await load(query) } }
-    }
-
-    private func load(_ search: String) async {
-        do {
-            let result = try await client.chats(.init(query: search.isEmpty ? nil : search, take: 100))
-            guard !Task.isCancelled, search == query else { return }
-            chats = result
-            failed = false
-        } catch {
-            guard !Task.isCancelled, search == query else { return }
-            failed = true
-        }
-        loading = false
+private struct ThreadStart: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
     }
 }
 
@@ -109,227 +26,432 @@ struct ConversationView: View {
     let chat: Chat
     let client: PingVela
     @Environment(\.scenePhase) private var scenePhase
-    @State private var messages: [Message] = []
+    @AppStorage("autoRead") private var autoRead = true
+    @StateObject private var history = ThreadHistory()
+    @StateObject private var voice = VoiceDraft()
+    @StateObject private var media = ThreadMedia()
     @State private var draft = ""
-    @State private var loading = true
+    @State private var reply: Message?
     @State private var sending = false
     @State private var reading = false
-    @State private var endOfHistory = false
-    @State private var loadingEarlier = false
+    @State private var readID: String?
+    @State private var visibleEnd: String?
+    @State private var active = false
     @State private var feedback: String?
-    @State private var photo: UIImage?
-    @State private var showsPhoto = false
-    @State private var player: AVAudioPlayer?
-    @State private var mediaTask: Task<Void, Never>?
     @State private var selection: PhotosPickerItem?
     @State private var photoDraft: Data?
     @State private var loadingPhoto = false
-    @StateObject private var voice = VoiceDraft()
+    @State private var importing = false
+    @State private var pickingPhoto = false
+    @State private var fileDraft: (name: String, data: Data)?
+    @State private var firstFrame: CGRect?
+    @State private var pageTask: Task<Void, Never>?
+    @FocusState private var composing: Bool
+
+    private var eligible: String? {
+        guard active, scenePhase == .active, UIApplication.shared.applicationState == .active,
+              !media.exporting, media.image == nil, !importing, !pickingPhoto, selection == nil, history.syncError == nil,
+              !history.paging, let last = history.rows.last, last.id == visibleEnd,
+              last.author != "Вы", last.id != readID else { return nil }
+        return last.id
+    }
 
     var body: some View {
+        VStack(spacing: 0) {
+            timeline
+            composer
+        }
+            .background(backdrop)
+            .navigationTitle(chat.title.isEmpty ? "Чат" : chat.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button { Task { await history.refresh(chat, client: client) } } label: {
+                            Label("Обновить", systemImage: "arrow.clockwise")
+                        }
+                        Button { if let id = eligible { Task { await markRead(id) } } } label: {
+                            Label("Отметить прочитанным", systemImage: "checkmark.circle")
+                        }
+                        .disabled(eligible == nil || reading)
+                        if media.playing != nil {
+                            Button(action: media.stopPlayback) { Label("Остановить аудио", systemImage: "stop.circle") }
+                        }
+                    } label: { Label("Действия чата", systemImage: "ellipsis.circle") }
+                }
+            }
+            .sheet(isPresented: Binding(get: { media.image != nil }, set: { if !$0 { media.image = nil } })) {
+                NavigationStack {
+                    Group {
+                        if let photo = media.image, scenePhase == .active {
+                            Image(uiImage: photo).resizable().scaledToFit()
+                        } else {
+                            backdrop.ignoresSafeArea()
+                        }
+                    }
+                    .navigationTitle("Фото")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Готово") { media.image = nil }
+                        }
+                    }
+                }
+            }
+            .fileExporter(isPresented: $media.exporting, document: media.document, contentType: .data,
+                          defaultFilename: media.filename) { result in
+                media.document = nil
+                if case .failure = result { feedback = "Не удалось сохранить файл." }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.data], onCompletion: importFile)
+            .photosPicker(isPresented: $pickingPhoto, selection: $selection, matching: .images)
+            .task(id: selection) {
+                if let selection { await preparePhoto(selection) }
+            }
+            .task(id: active && scenePhase == .active) {
+                if active && scenePhase == .active { await history.observe(chat, client: client) }
+            }
+            .task(id: autoRead ? eligible : nil) {
+                guard autoRead, let id = eligible else { return }
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                if autoRead && !Task.isCancelled { await markRead(id, automatic: true) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
+                if let raw = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                   AVAudioSession.InterruptionType(rawValue: raw) == .began {
+                    voice.interrupt()
+                    media.stop()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange)) { _ in
+                if voice.recording { voice.interrupt() }
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase != .active {
+                    if phase == .background { media.stop() }
+                    else { media.stopPlayback() }
+                    if !voice.requesting { voice.interrupt() }
+                }
+            }
+            .onAppear { active = true }
+            .onDisappear {
+                active = false
+                pageTask?.cancel()
+                media.stop()
+                voice.discard()
+            }
+    }
+
+    private var timeline: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if loading {
-                        ProgressView("Загружаем сообщения…").frame(maxWidth: .infinity)
-                    } else if messages.isEmpty {
-                        Notice(title: "Пока нет сообщений", icon: "bubble.left", detail: "Потяните вниз, чтобы обновить историю.")
-                    } else if !endOfHistory {
-                        Button {
-                            Task { await loadEarlier() }
-                        } label: {
-                            if loadingEarlier {
-                                ProgressView()
-                            } else {
-                                Text("Показать более ранние сообщения")
+            GeometryReader { viewport in
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        historyHeader(proxy, height: viewport.size.height)
+                        let snapshot = history.rows
+                        ForEach(Array(snapshot.enumerated()), id: \.element.id) { index, message in
+                            VStack(spacing: 5) {
+                                if index == 0 || !Calendar.current.isDate(date(message), inSameDayAs: date(snapshot[index - 1])) {
+                                    Text(date(message), format: .dateTime.day().month(.wide).year())
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 12).padding(.vertical, 5)
+                                        .background(.regularMaterial, in: Capsule())
+                                        .padding(.vertical, 6)
+                                }
+                                ThreadBubble(message: message, client: client, media: media) {
+                                    reply = message
+                                    composing = true
+                                } beforeMedia: {
+                                    voice.stopPreview()
+                                }
+                                .disabled(voice.recording || voice.requesting)
                             }
+                            .background {
+                                if index == 0 {
+                                    GeometryReader { row in
+                                        Color.clear.preference(key: ThreadStart.self,
+                                                               value: row.frame(in: .named("conversation")))
+                                    }
+                                }
+                            }
+                            .id(message.id)
                         }
-                        .disabled(loadingEarlier)
-                        .frame(maxWidth: .infinity)
-                    }
-                    ForEach(messages, id: \.id) { message in
-                        messageCard(message)
-                    }
-                    Color.clear.frame(height: 1).id("conversation-end")
-                }
-                .padding()
-            }
-            .task {
-                await reload()
-                proxy.scrollTo("conversation-end", anchor: .bottom)
-            }
-            .refreshable { await reload() }
-            .task {
-                await watchHistory(client) {
-                    if !loadingEarlier && !sending && messages.count <= 50 { await reload() }
-                }
-            }
-            .onChange(of: messages.last?.id) { _ in
-                proxy.scrollTo("conversation-end", anchor: .bottom)
-            }
-        }
-        .background(backdrop)
-        .navigationTitle(chat.title.isEmpty ? "Чат" : chat.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Button { Task { await reload() } } label: {
-                        Label("Обновить", systemImage: "arrow.clockwise")
-                    }
-                    Button(action: markRead) {
-                        Label("Отметить прочитанным", systemImage: "checkmark.circle")
-                    }
-                        .disabled(reading || messages.isEmpty)
-                    if player != nil {
-                        Button(action: stopAudio) {
-                            Label("Остановить аудио", systemImage: "stop.circle")
+                        if let id = history.rows.last?.id {
+                            GeometryReader { end in
+                                Color.clear.preference(key: ThreadEnd.self, value: [id: end.frame(in: .named("conversation")).maxY])
+                            }
+                            .frame(height: 1)
+                            .id(ThreadScrollTarget.end)
                         }
                     }
-                } label: {
-                    Label("Действия чата", systemImage: "ellipsis.circle")
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let feedback {
-                    Text(feedback).font(.footnote).foregroundStyle(.secondary)
+                .coordinateSpace(name: "conversation")
+                .scrollDismissesKeyboard(.interactively)
+                .refreshable { await history.refresh(chat, client: client) }
+                .onPreferenceChange(ThreadStart.self) { firstFrame = $0 }
+                .onPreferenceChange(ThreadEnd.self) { frames in
+                    let end = frames.first
+                    visibleEnd = end.map { $0.value > 0 && $0.value <= viewport.size.height + 1 } == true ? end?.key : nil
                 }
-                if let error = voice.error {
-                    Text(error).font(.footnote).foregroundStyle(.secondary)
-                }
-                attachmentComposer
-                HStack(alignment: .bottom, spacing: 10) {
-                    TextField("Сообщение", text: $draft, axis: .vertical)
-                        .lineLimit(1...4)
-                        .textFieldStyle(.roundedBorder)
-                    Button(action: send) {
-                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 30))
-                    }
-                    .accessibilityLabel("Отправить сообщение")
-                    .disabled(sending || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-            .padding(12)
-            .background(.regularMaterial)
-        }
-        .sheet(isPresented: $showsPhoto, onDismiss: { photo = nil }) {
-            NavigationStack {
-                Group {
-                    if let photo, scenePhase == .active {
-                        Image(uiImage: photo).resizable().scaledToFit().padding()
-                    } else {
-                        backdrop.ignoresSafeArea()
+                .onChange(of: history.rows.last?.id) { next in
+                    if next != nil && (visibleEnd != nil || !didOpen) {
+                        didOpen = true
+                        proxy.scrollTo(ThreadScrollTarget.end, anchor: .bottom)
                     }
                 }
-                .navigationTitle("Фото")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Готово") { showsPhoto = false }
+                .onChange(of: viewport.size.height) { _ in
+                    if visibleEnd != nil { proxy.scrollTo(ThreadScrollTarget.end, anchor: .bottom) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !history.rows.isEmpty && visibleEnd == nil {
+                        Button { withAnimation { proxy.scrollTo(ThreadScrollTarget.end, anchor: .bottom) } } label: {
+                            Image(systemName: "arrow.down").font(.headline).frame(width: 44, height: 44)
+                                .background(.thickMaterial, in: Circle()).shadow(color: .black.opacity(0.09), radius: 5)
+                        }
+                        .accessibilityLabel("К последнему сообщению")
+                        .padding(10)
                     }
                 }
             }
-        }
-        .task(id: selection) {
-            guard let selection else { return }
-            await preparePhoto(selection)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { event in
-            if let rawValue = event.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-               AVAudioSession.InterruptionType(rawValue: rawValue) == .began {
-                voice.interrupt()
-                stopAudio()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange)) { _ in
-            if voice.recording { voice.interrupt() }
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active {
-                stopMedia()
-                if !voice.requesting { voice.interrupt() }
-            }
-        }
-        .onDisappear {
-            stopMedia()
-            voice.discard()
         }
     }
 
+    @State private var didOpen = false
+
+    private func date(_ row: Message) -> Date { Date(timeIntervalSince1970: Double(row.time) / 1000) }
+
     @ViewBuilder
-    private var attachmentComposer: some View {
-        if let photoDraft, let image = UIImage(data: photoDraft) {
-            HStack(spacing: 12) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("Предпросмотр фото")
-                Text("Фото").font(.subheadline.weight(.semibold))
-                Spacer()
-                Button("Отмена") { self.photoDraft = nil }.disabled(sending)
-                Button("Отправить") {
-                    upload(name: "photo.jpg", kind: .photo, data: photoDraft)
+    private func historyHeader(_ proxy: ScrollViewProxy, height: CGFloat) -> some View {
+        if history.rows.isEmpty {
+            if history.refreshing { ProgressView("Загружаем сообщения…") }
+            else {
+                Notice(title: "Пока нет сообщений", icon: "bubble.left", detail: "Потяните вниз, чтобы обновить историю.")
+            }
+        } else if !history.reachedStart {
+            Button {
+                pageTask = Task {
+                    guard let anchor = history.rows.first?.id, !history.paging else { return }
+                    await history.earlier(chat, client: client)
+                    guard !Task.isCancelled, history.rows.first?.id != anchor,
+                          let frame = firstFrame, frame.maxY >= 0, frame.minY < height else { return }
+                    // Align the same point in the old first row and in the viewport.
+                    let space = height - frame.height
+                    let fraction = space > 1 ? min(1, max(0, frame.minY / space)) : 0
+                    proxy.scrollTo(anchor, anchor: UnitPoint(x: 0.5, y: fraction))
                 }
-                .buttonStyle(.borderedProminent)
+            } label: {
+                if history.paging { ProgressView() }
+                else { Label("Загрузить ранее", systemImage: "clock.arrow.circlepath") }
+            }
+            .font(.subheadline.weight(.medium))
+            .frame(height: 44)
+            .disabled(history.paging)
+            if let hint = history.historyHint {
+                Text(hint).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func markRead(_ id: String, automatic: Bool = false) async {
+        guard eligible == id, !reading, !Task.isCancelled else { return }
+        reading = true
+        defer { reading = false }
+        do {
+            let current: Chat?
+            if chat.source == "Telegram" {
+                // TDLib lacks scoped metadata reads. Refresh if its head has advanced.
+                if chat.lastId == id { current = chat }
+                else {
+                    let chats = try await client.chats(.init(source: chat.source, take: 100))
+                    current = chats.first { $0.key == chat.key }
+                }
+            } else {
+                current = try await client.chatsByKeys([chat.key]).first
+            }
+            guard let current, current.key == chat.key, current.lastId == id,
+                  eligible == id, !Task.isCancelled, (!automatic || autoRead) else { return }
+            if automatic && (current.unread ?? 0) <= 0 { return }
+            let result = try await client.markRead(key: chat.key, lastId: id, remote: true)
+            if result.ok { readID = id }
+            else { feedback = "Не удалось отметить чат прочитанным." }
+        } catch {
+            if !Task.isCancelled { feedback = "Не удалось отметить чат прочитанным." }
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let warning = media.error ?? feedback ?? voice.error ?? history.syncError {
+                HStack {
+                    Text(warning).font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    if history.syncError == warning {
+                        Button("Повторить") { Task { await history.refresh(chat, client: client) } }
+                    } else if media.error != nil || feedback != nil {
+                        Button { media.error = nil; feedback = nil } label: {
+                            Label("Закрыть", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                        }
+                    }
+                }
+            }
+            if let reply {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 2).fill(accent).frame(width: 3, height: 36)
+                    VStack(alignment: .leading) {
+                        Text(verbatim: reply.author).bold().foregroundStyle(accent)
+                        Text(verbatim: reply.body.isEmpty ? "Вложение" : reply.body).lineLimit(1)
+                    }
+                    .font(.subheadline)
+                    Spacer()
+                    Button { self.reply = nil } label: {
+                        Label("Отменить ответ", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                    }
+                    .disabled(sending)
+                }
+            }
+            if voice.recording {
+                HStack {
+                    Label("Запись", systemImage: "waveform").foregroundStyle(.red)
+                    Spacer()
+                    Button("Отмена") { voice.discard() }
+                    Button("Готово") { voice.finish() }.buttonStyle(.borderedProminent)
+                }
+            } else if let pcm = voice.pcm {
+                HStack(spacing: 12) {
+                    Button { media.stopPlayback(); voice.preview() } label: {
+                        Label("Прослушать", systemImage: "play.circle.fill").labelStyle(.iconOnly).font(.title)
+                    }
+                    Button(action: voice.stopPreview) {
+                        Label("Остановить", systemImage: "stop.circle").labelStyle(.iconOnly).font(.title)
+                    }
+                    Text("\(voice.duration) с")
+                    Spacer()
+                    Button("Отмена") { voice.discard() }
+                    Button {
+                        voice.stopPreview()
+                        send(data: pcm, name: "voice.ogg", kind: .voice, duration: voice.duration)
+                    } label: { sendIcon }
+                }
                 .disabled(sending)
+            } else {
+                if photoDraft != nil || fileDraft != nil {
+                    HStack {
+                        if let photoDraft, let image = UIImage(data: photoDraft) {
+                            Image(uiImage: image).resizable().scaledToFill()
+                                .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 9))
+                                .accessibilityLabel("Предпросмотр фото")
+                        } else if let fileDraft {
+                            Label(fileDraft.name, systemImage: "doc").lineLimit(2)
+                        }
+                        Spacer()
+                        Button("Отмена") { photoDraft = nil; fileDraft = nil }.disabled(sending)
+                    }
+                }
+                HStack(alignment: .bottom, spacing: 6) {
+                    Menu {
+                        Button { pickingPhoto = true } label: {
+                            Label("Фото", systemImage: "photo")
+                        }
+                        Button { importing = true } label: { Label("Файл", systemImage: "doc") }
+                    } label: {
+                        Label("Вложение", systemImage: "plus.circle.fill").labelStyle(.iconOnly)
+                            .font(.title2).frame(width: 40, height: 44)
+                    }
+                    .disabled(photoDraft != nil || fileDraft != nil)
+                    TextField(photoDraft != nil || fileDraft != nil ? "Подпись" : "Сообщение", text: $draft, axis: .vertical)
+                        .lineLimit(1...4)
+                        .focused($composing)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 10)
+                        .background(canvas, in: RoundedRectangle(cornerRadius: 20))
+                    if loadingPhoto || voice.requesting || sending {
+                        ProgressView().frame(width: 44, height: 44)
+                    } else if let photoDraft {
+                        Button { send(data: photoDraft, name: "photo.jpg", kind: .photo) } label: { sendIcon }
+                    } else if let fileDraft {
+                        Button { send(data: fileDraft.data, name: fileDraft.name, kind: .document) } label: { sendIcon }
+                    } else if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            media.stop()
+                            composing = false
+                            Task { await voice.start() }
+                        } label: {
+                            Label("Записать голосовое", systemImage: "mic.fill")
+                                .labelStyle(.iconOnly).font(.title3).frame(width: 44, height: 44)
+                        }
+                    } else {
+                        Button { send() } label: { sendIcon }
+                    }
+                }
+                .disabled(loadingPhoto || voice.requesting || sending)
             }
-        } else if voice.recording {
-            HStack {
-                Label("Идёт запись", systemImage: "waveform").foregroundStyle(.red)
-                Spacer()
-                Button("Отмена") { voice.discard() }
-                Button("Завершить") { voice.finish() }.buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.regularMaterial)
+    }
+
+    private var sendIcon: some View {
+        Image(systemName: "arrow.up.circle.fill").font(.largeTitle)
+            .frame(width: 44, height: 44).accessibilityLabel("Отправить")
+    }
+
+    private func send(data: Data? = nil, name: String = "", kind: UploadKind? = nil, duration: Int? = nil) {
+        guard !sending else { return }
+        let submitted = draft
+        let text = submitted.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard data != nil || !text.isEmpty else { return }
+        let replyID = reply?.id
+        sending = true
+        feedback = nil
+        Task {
+            defer { sending = false }
+            do {
+                let response: Note
+                if let data, let kind {
+                    let payload = kind == .voice ? try await Task.detached { try VoiceCodec.encode(data) }.value : data
+                    response = try await client.upload(key: chat.key, name: name, data: payload,
+                                                       caption: text.isEmpty || kind == .voice ? nil : submitted,
+                                                       reply: replyID, kind: kind, duration: duration)
+                } else {
+                    response = try await client.send(key: chat.key, text: submitted, reply: replyID)
+                }
+                if kind == .voice { voice.discard() }
+                else if draft == submitted { draft = "" }
+                photoDraft = nil
+                fileDraft = nil
+                reply = nil
+                feedback = response.receipt == .accepted ? nil : "Передано на отправку."
+                await history.refresh(chat, client: client)
+            } catch let error as PingVelaError where ["TOO_LARGE", "INVALID_INPUT"].contains(error.code) {
+                feedback = "Проверьте размер вложения, имя файла и длину сообщения."
+            } catch {
+                feedback = "Отправка не подтверждена. Проверьте историю перед повтором."
             }
-        } else if let pcm = voice.pcm {
-            HStack {
-                Button {
-                    stopAudio()
-                    voice.preview()
-                } label: {
-                    Image(systemName: "play.circle.fill").font(.title2)
+        }
+    }
+
+    private func importFile(_ result: Result<URL, Error>) {
+        guard case let .success(url) = result else { return }
+        loadingPhoto = true
+        Task {
+            defer { loadingPhoto = false }
+            do {
+                let bytes = try await Task.detached {
+                    let access = url.startAccessingSecurityScopedResource()
+                    defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    return try file.read(upToCount: 24 * 1024 * 1024 + 1)
+                }.value
+                guard let bytes, !bytes.isEmpty, bytes.count <= 24 * 1024 * 1024 else {
+                    feedback = "Нужен непустой файл размером до 24 МБ."
+                    return
                 }
-                .accessibilityLabel("Прослушать запись")
-                Button {
-                    voice.stopPreview()
-                } label: {
-                    Image(systemName: "stop.circle").font(.title2)
-                }
-                .accessibilityLabel("Остановить предпросмотр")
-                Text("\(voice.duration) с").font(.subheadline)
-                Spacer()
-                Button("Отмена") { voice.discard() }.disabled(sending)
-                Button("Отправить") {
-                    voice.stopPreview()
-                    upload(name: "voice.ogg", kind: .voice, data: pcm, duration: voice.duration)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(sending)
-            }
-        } else {
-            HStack(spacing: 18) {
-                PhotosPicker(selection: $selection, matching: .images) {
-                    Label("Выбрать фото", systemImage: "photo")
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                }
-                Button {
-                    stopMedia()
-                    Task { await voice.start() }
-                } label: {
-                    Label("Записать голосовое", systemImage: "mic")
-                        .labelStyle(.iconOnly)
-                        .font(.title3)
-                }
-                if loadingPhoto || voice.requesting {
-                    ProgressView().controlSize(.small)
-                }
-                Spacer()
-            }
-            .disabled(sending || loadingPhoto || voice.requesting)
+                fileDraft = (url.lastPathComponent, bytes)
+            } catch { feedback = "Не удалось прочитать файл." }
         }
     }
 
@@ -368,188 +490,5 @@ struct ConversationView: View {
                 kCGImageSourceThumbnailMaxPixelSize: 2048
               ] as CFDictionary) else { return nil }
         return UIImage(cgImage: image).jpegData(compressionQuality: 0.85)
-    }
-
-    private func upload(name: String, kind: UploadKind, data: Data, duration: Int? = nil) {
-        guard !sending else { return }
-        sending = true
-        feedback = "Готовим отправку…"
-        Task {
-            defer { sending = false }
-            let payload: Data
-            do {
-                if kind == .voice {
-                    payload = try await Task.detached { try VoiceCodec.encode(data) }.value
-                } else {
-                    payload = data
-                }
-            } catch {
-                feedback = "Не удалось подготовить голосовое сообщение."
-                return
-            }
-            do {
-                _ = try await client.upload(key: chat.key, name: name, data: payload, kind: kind, duration: duration)
-                if kind == .photo {
-                    photoDraft = nil
-                } else {
-                    voice.discard()
-                }
-                feedback = "Вложение передано сервису."
-                await reload()
-            } catch {
-                feedback = "Отправку вложения не удалось подтвердить."
-            }
-        }
-    }
-
-    private func messageCard(_ message: Message) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(message.author.isEmpty ? "Сообщение" : message.author)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(accent)
-                Spacer(minLength: 4)
-                Text(Date(timeIntervalSince1970: Double(message.time) / 1000), format: .dateTime.day().month().hour().minute())
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            if !message.body.isEmpty {
-                Text(message.body).textSelection(.enabled)
-            }
-            ForEach(message.files, id: \.index) { file in
-                switch file.kind {
-                case .photo:
-                    Button { open(file, from: message) } label: {
-                        Label("Открыть фото", systemImage: "photo")
-                    }
-                case .audio, .voice:
-                    Button { open(file, from: message) } label: {
-                        Label(file.kind == .voice ? "Воспроизвести голосовое" : "Воспроизвести аудио",
-                              systemImage: "play.circle")
-                    }
-                default:
-                    Label(file.name.isEmpty ? "Вложение" : file.name, systemImage: "paperclip")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(canvas, in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func reload() async {
-        defer { loading = false }
-        do {
-            let result = try await client.messages(key: chat.key, take: 50)
-            guard !Task.isCancelled else { return }
-            messages = ordered(result)
-            endOfHistory = result.count < 50
-        } catch {
-            if !Task.isCancelled { feedback = "Не удалось обновить сообщения." }
-        }
-    }
-
-    private func loadEarlier() async {
-        guard let before = messages.first?.cursor, !loadingEarlier else { return }
-        loadingEarlier = true
-        defer { loadingEarlier = false }
-        do {
-            let earlier = try await client.messages(key: chat.key, before: before, take: 50)
-            let known = Set(messages.map(\.id))
-            messages = ordered(earlier.filter { !known.contains($0.id) } + messages)
-            endOfHistory = earlier.count < 50
-        } catch {
-            feedback = "Не удалось загрузить более ранние сообщения."
-        }
-    }
-
-    private func ordered(_ entries: [Message]) -> [Message] {
-        entries.sorted {
-            ($0.cursor.t, $0.cursor.row) < ($1.cursor.t, $1.cursor.row)
-        }
-    }
-
-    private func send() {
-        let submitted = draft
-        guard !sending, !submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        sending = true
-        feedback = nil
-        Task {
-            defer { sending = false }
-            do {
-                _ = try await client.send(key: chat.key, text: submitted)
-                if draft == submitted { draft = "" }
-                feedback = "Сообщение передано сервису."
-                await reload()
-            } catch {
-                feedback = "Отправку не удалось подтвердить."
-            }
-        }
-    }
-
-    private func markRead() {
-        guard let last = messages.last?.id, !reading else { return }
-        reading = true
-        Task {
-            defer { reading = false }
-            do {
-                let result = try await client.markRead(key: chat.key, lastId: last, remote: true)
-                feedback = result.ok ? "Чат отмечен прочитанным." : "Не удалось отметить чат прочитанным."
-            } catch {
-                feedback = "Не удалось отметить чат прочитанным."
-            }
-        }
-    }
-
-    private func open(_ file: Attachment, from message: Message) {
-        guard !voice.recording, !voice.requesting else { return }
-        voice.stopPreview()
-        stopMedia()
-        mediaTask = Task {
-            feedback = "Загружаем вложение…"
-            do {
-                let payload = try await client.download(key: chat.key, id: message.id, index: file.index)
-                try Task.checkCancellation()
-                guard payload.base64.utf8.count <= 34_000_000, let data = payload.data else {
-                    feedback = "Не удалось открыть вложение."
-                    return
-                }
-                if file.kind == .photo, let image = UIImage(data: data) {
-                    photo = image
-                    showsPhoto = true
-                    feedback = nil
-                } else if file.kind == .audio || file.kind == .voice {
-                    let playable: Data
-                    if data.starts(with: "OggS".utf8) {
-                        playable = try await Task.detached { try VoiceCodec.decode(data) }.value
-                        try Task.checkCancellation()
-                    } else {
-                        playable = data
-                    }
-                    let audio = try AVAudioPlayer(data: playable)
-                    if audio.play() {
-                        player = audio
-                        feedback = nil
-                    } else {
-                        feedback = "Не удалось воспроизвести аудио."
-                    }
-                } else {
-                    feedback = "Не удалось открыть фото."
-                }
-            } catch {
-                if !Task.isCancelled { feedback = "Не удалось открыть вложение." }
-            }
-        }
-    }
-
-    private func stopAudio() {
-        player?.stop()
-        player = nil
-    }
-
-    private func stopMedia() {
-        mediaTask?.cancel()
-        stopAudio()
     }
 }

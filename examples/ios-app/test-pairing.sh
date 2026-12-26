@@ -34,5 +34,10 @@ app='<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="A000
 test='<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B00000000000000000000001" BuildableName="PairingTests.xctest" BlueprintName="PairingTests" ReferencedContainer="container:PingVelaLab.xcodeproj"/>'
 (folder/'PingVelaLab.xcscheme').write_text(f'<Scheme version="1.7"><BuildAction buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES">{app}</BuildActionEntry><BuildActionEntry buildForTesting="YES">{test}</BuildActionEntry></BuildActionEntries></BuildAction><TestAction buildConfiguration="Debug"><Testables><TestableReference skipped="NO">{test}</TestableReference></Testables></TestAction><LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0">{app}</BuildableProductRunnable></LaunchAction></Scheme>')
 PY
-xcodebuild -project PingVelaLab.xcodeproj -scheme PingVelaLab -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$d/check" -parallel-testing-enabled NO -disableAutomaticPackageResolution -only-testing:PairingTests ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" test > "$d/test.log" 2>&1 || { grep -E 'error:|failed' "$d/test.log" |cut -c1-220|tail -8; exit 1; }
-tail -10 "$d/test.log"
+test_filter=(-only-testing:PairingTests/Pairing/testCodes)
+if [[ "${PV_OFFLINE:-0}" == 1 ]]; then
+    test_filter=(-only-testing:PairingTests/Pairing/testOfflineProfiles -only-testing:PairingTests/InboxFlows)
+    echo "SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG" >> Lab.xcconfig
+fi
+xcodebuild -project PingVelaLab.xcodeproj -scheme PingVelaLab -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$d/check" -parallel-testing-enabled NO -disableAutomaticPackageResolution "${test_filter[@]}" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" test > "$d/test.log" 2>&1 || { grep -E 'error:|failed' "$d/test.log" |cut -c1-220|tail -8; exit 1; }
+grep -E 'Test Case .*passed|Executed [0-9]+ tests?|TEST SUCCEEDED' "$d/test.log" |tail -10
