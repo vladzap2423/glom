@@ -35,7 +35,10 @@ test='<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="B00
 (folder/'PingVelaLab.xcscheme').write_text(f'<Scheme version="1.7"><BuildAction buildImplicitDependencies="YES"><BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="YES">{app}</BuildActionEntry><BuildActionEntry buildForTesting="YES">{test}</BuildActionEntry></BuildActionEntries></BuildAction><TestAction buildConfiguration="Debug"><Testables><TestableReference skipped="NO">{test}</TestableReference></Testables></TestAction><LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0">{app}</BuildableProductRunnable></LaunchAction></Scheme>')
 PY
 test_filter=(-only-testing:PairingTests/Pairing/testCodes)
-if [[ "${PV_OFFLINE:-0}" == 1 ]]; then
+if [[ "${PV_HANDOFF:-0}" == 1 ]]; then
+    test_filter=(-only-testing:PairingTests/LoginHandoff)
+    echo "SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG" >> Lab.xcconfig
+elif [[ "${PV_OFFLINE:-0}" == 1 ]]; then
     test_filter=(-only-testing:PairingTests/Pairing/testOfflineProfiles -only-testing:PairingTests/InboxFlows)
     echo "SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG" >> Lab.xcconfig
 fi

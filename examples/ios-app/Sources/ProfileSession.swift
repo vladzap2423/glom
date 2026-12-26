@@ -78,7 +78,20 @@ final class ProfileSession: ObservableObject, Identifiable {
     @Published private(set) var busy = false
     @Published private(set) var waiting = false
     @Published private(set) var error: String?
+    // Only the profile ID can survive a cold start. Never persist login
+    // input, a pairing code, a verification URL or a pending request.
+    private var requestNumber: String?
+    private(set) var retryAt: Date?
+    private(set) var interactiveLogin = false
+    @Published var interruptedLogin = false
+    var numberSuffix: String? { requestNumber.map { String($0.suffix(4)) } }
+    var inProgress: Bool {
+        interactiveLogin && (busy || waiting || ["max-verify", "max-code", "max-password", "wa-link", "qr"].contains(auth?.step))
+    }
     private var transport: GoBridgeTransport?
+    #if DEBUG && targetEnvironment(simulator)
+    private lazy var fixture: PingVela? = LoginFixture.client(for: profile)
+    #endif
     private var running: Task<Void, Never>?
     private var closing = false
     private var handoff: UIBackgroundTaskIdentifier = .invalid
@@ -87,7 +100,7 @@ final class ProfileSession: ObservableObject, Identifiable {
     // the official app. iOS determines how much time it can grant.
     func leavingApp() {
         guard !closing, handoff == .invalid,
-              busy || waiting || auth?.step == "max-code" || auth?.step == "max-password"
+              inProgress
         else { return }
         handoff = UIApplication.shared.beginBackgroundTask(withName: "PingVela pairing") { [weak self] in
             self?.finishHandoff()
@@ -104,25 +117,50 @@ final class ProfileSession: ObservableObject, Identifiable {
     init(profile: Profile) { self.profile = profile; id = profile.id }
 
     var client: PingVela? {
-        transport.map { PingVela(transport: $0).scoped(to: profile.id) }
+        #if DEBUG && targetEnvironment(simulator)
+        if let fixture { return fixture }
+        #endif
+        return transport.map { PingVela(transport: $0).scoped(to: profile.id) }
     }
 
     func start() {
         // SwiftUI can run the view task again when the app returns to the
         // foreground. Starting the phone form would cancel a live challenge.
-        guard running == nil, auth == nil, !closing else { return }
+        guard running == nil, auth == nil, error == nil, !closing else { return }
         submit(.begin, fields: ["method": profile.service == .whatsapp ? "restore" : "phone"])
     }
 
     func requestPhone(_ phone: String) {
+        guard !busy, !closing else { return }
+        interactiveLogin = true
+        interruptedLogin = false
+        requestNumber = profile.service == .max ? phone : nil
         submit(.begin, fields: ["method": "phone", "phone": phone], failure: "Не удалось запросить код. Попробуйте вход по QR-коду. (PHONE_REQUEST)")
     }
 
+    func requestAnotherCode() {
+        guard !closing, !busy, profile.service == .max, auth?.step == "max-code",
+              let phone = requestNumber, let retryAt, Date() >= retryAt else { return }
+        self.retryAt = nil
+        submit(.begin, fields: ["method": "phone", "phone": phone],
+               failure: "Не удалось начать новую проверку. Повторите вход.", restart: true)
+    }
+
     func startQR() {
+        guard !busy, !closing else { return }
+        interactiveLogin = true
+        interruptedLogin = false
+        requestNumber = nil
+        retryAt = nil
         submit(.begin, fields: ["method": "qr"])
     }
 
     func cancelChallenge() {
+        guard !busy, !closing else { return }
+        interactiveLogin = false
+        interruptedLogin = false
+        requestNumber = nil
+        retryAt = nil
         submit(.begin, fields: ["method": "cancel"])
     }
 
@@ -140,7 +178,7 @@ final class ProfileSession: ObservableObject, Identifiable {
                failure: "Не удалось подтвердить пароль MAX. Проверьте пароль и повторите попытку.")
     }
 
-    private func submit(_ operation: AuthOperation, fields: [String: String], failure: String? = nil) {
+    private func submit(_ operation: AuthOperation, fields: [String: String], failure: String? = nil, restart: Bool = false) {
         guard !closing, !busy else { return }
         let previous = running
         previous?.cancel()
@@ -163,7 +201,7 @@ final class ProfileSession: ObservableObject, Identifiable {
 
             do {
                 try Task.checkCancellation()
-                if transport == nil {
+                if client == nil {
                     let profile = self.profile
                     transport = try await Task.detached { try ProfileStorage.open(profile) }.value
                 }
@@ -171,9 +209,24 @@ final class ProfileSession: ObservableObject, Identifiable {
                 guard let client else { return }
                 observeIfNeeded()
 
+                // Repeating begin(phone) alone returns the old challenge. Only
+                // an explicit, confirmed retry can abandon it and start a new check.
+                if restart {
+                    let cancelled = try await client.auth(account: id, op: .begin, fields: ["method": "cancel"])
+                    try Task.checkCancellation()
+                    guard cancelled.step == "phone", cancelled.error == nil else {
+                        auth = cancelled
+                        if cancelled.step != "ready" { self.error = "Не удалось начать проверку заново." }
+                        return
+                    }
+                }
                 var state = try await client.auth(account: profile.id, op: operation, fields: fields)
                 try Task.checkCancellation()
                 for tick in 0..<240 {
+                    if state.step == "ready" || state.step == "phone" || state.step == "max-password" {
+                        requestNumber = nil
+                        retryAt = nil
+                    }
                     if state.error != nil {
                         auth = challenge
                         if let reason = state.error,
@@ -187,7 +240,14 @@ final class ProfileSession: ObservableObject, Identifiable {
                         return
                     }
 
-                    auth = state
+                    if state.step == "max-code", retryAt == nil, requestNumber != nil {
+                        // Local pacing only. MAX still controls its own rate limits.
+                        retryAt = Date().addingTimeInterval(60)
+                        #if DEBUG && targetEnvironment(simulator)
+                        if fixture != nil { retryAt = Date() }
+                        #endif
+                    }
+                    if auth != state { auth = state }
                     if ["ready", "phone", "max-verify", "max-code", "max-password"].contains(state.step ?? "") {
                         return
                     }
@@ -200,16 +260,29 @@ final class ProfileSession: ObservableObject, Identifiable {
                         else if !active || tick % 12 != 11 { continue }
                         else { state = try await client.auth(account: profile.id, op: .begin, fields: fields) }
                     } else {
-                        state = try await client.auth(account: profile.id, op: .poll)
+                        do {
+                            state = try await client.auth(account: profile.id, op: .poll)
+                            self.error = nil
+                        } catch {
+                            try Task.checkCancellation()
+                            // A temporary transport failure during handoff does not
+                            // cancel a code. Retry only the read-only status poll.
+                            guard state.step == "wa-link" || state.qr != nil else { throw error }
+                            if self.error == nil { self.error = "Восстанавливаем связь. Пожалуйста, подождите…" }
+                            continue
+                        }
                     }
                     try Task.checkCancellation()
                 }
                 auth = nil
+                requestNumber = nil
+                retryAt = nil
                 self.error = "Время ожидания истекло. Начните вход заново."
             } catch {
                 guard !Task.isCancelled else { return }
                 auth = challenge
-                if transport == nil {
+                if challenge == nil { requestNumber = nil; retryAt = nil }
+                if client == nil {
                     self.error = "Не удалось открыть локальный профиль. Разблокируйте iPhone и откройте профиль снова. (PROFILE_OPEN)"
                 } else {
                     self.error = failure ?? "Не удалось продолжить вход. Откройте профиль снова. (AUTH_SESSION)"
@@ -221,6 +294,8 @@ final class ProfileSession: ObservableObject, Identifiable {
     func close() async {
         guard !closing else { return }
         closing = true
+        requestNumber = nil
+        retryAt = nil
         setActive(false)
         revision += 1
         finishHandoff()

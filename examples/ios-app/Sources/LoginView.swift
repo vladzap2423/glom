@@ -11,6 +11,7 @@ struct ProfileView: View {
     @State private var password = ""
     @State private var showPassword = false
     @State private var closing = false
+    @State private var confirmRestart = false
     @FocusState private var editingPassword: Bool
 
     private var service: Service { session.profile.service }
@@ -23,6 +24,11 @@ struct ProfileView: View {
                         ServiceMark(service: service, size: 64)
                             .accessibilityHidden(true)
                     }
+                    #if DEBUG && targetEnvironment(simulator)
+                    if ProcessInfo.processInfo.arguments.contains("--login-fixtures") {
+                        Text("Проверка без сети").font(.caption).accessibilityIdentifier("auth.fixture")
+                    }
+                    #endif
                     authorization
                     if session.busy || session.waiting {
                         ProgressView(session.waiting ? "Ожидаем подтверждения…" : "Подключаемся…")
@@ -52,7 +58,7 @@ struct ProfileView: View {
             }
         }
         .onAppear {
-            if session.auth?.step == "ready" {
+            if session.auth?.step == "ready" && !session.interactiveLogin {
                 dismissSheet()
             } else {
                 session.start()
@@ -61,19 +67,21 @@ struct ProfileView: View {
         }
         .onChange(of: session.auth?.step) { step in
             if step != "phone" { clearFields() }
-            if step == "ready" { dismissSheet() }
+            if step == "ready" && !session.interactiveLogin { dismissSheet() }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 session.finishHandoff()
             } else {
+                // The privacy overlay covers the app switcher. Do not erase
+                // the OTP or phone when the user goes to read a message.
+                showPassword = false
                 session.leavingApp()
-                clearFields()
             }
         }
+        .interactiveDismissDisabled(session.inProgress || session.interactiveLogin && session.authorized)
         .onDisappear {
-            clearFields()
-            session.finishHandoff()
+            if scenePhase == .active { clearFields(); session.finishHandoff() }
         }
         .privacySensitive()
         .overlay {
@@ -86,7 +94,11 @@ struct ProfileView: View {
     }
 
     @ViewBuilder private var authorization: some View {
-        if session.auth?.step == "max-verify" {
+        if session.auth?.step == "ready" {
+            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(accent)
+            heading("\(service.rawValue) подключён", "Аккаунт добавлен. История чатов синхронизируется.")
+            primary("Перейти к чатам", enabled: true, id: "auth.done", action: dismissSheet)
+        } else if session.auth?.step == "max-verify" {
             if let link = session.auth?.verificationUrl, !link.isEmpty {
                 Text("Проверка MAX").font(.title2.bold())
                 MAXVerification(link: link, completed: { session.verified($0, challenge: link) },
@@ -102,17 +114,47 @@ struct ProfileView: View {
             }
             changeMethod
         } else if session.auth?.step == "max-code" {
-            heading("Код подтверждения", "Введите код из чата «Коды подтверждения» в MAX или из SMS.")
+            heading("Код подтверждения", session.numberSuffix.map { "Вход для номера •••• \($0)" } ?? "Вход в MAX")
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Уже вошли в MAX на другом устройстве? Проверьте чат «Коды подтверждения».")
+                Link(destination: URL(string: "https://max.ru/verificationcodes_bot")!) {
+                    Label("Открыть чат в MAX", systemImage: "arrow.up.right.square")
+                        .font(.body.weight(.semibold)).frame(minHeight: 40)
+                }.accessibilityIdentifier("auth.max.openCodes")
+                Text("Если входа на других устройствах нет, проверьте SMS. При звонке от MAX введите последние 6 цифр номера.")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline).multilineTextAlignment(.leading)
+            .padding(16).background(canvas, in: RoundedRectangle(cornerRadius: 16))
+
             SecureField("Код подтверждения", text: $code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
                 .accessibilityIdentifier("auth.max.code")
                 .loginField()
                 .disabled(session.busy)
-            primary("Подтвердить код", enabled: !code.isEmpty, id: "auth.max.code.submit") {
-                let submitted = code
+            primary("Подтвердить код", enabled: validCode != nil, id: "auth.max.code.submit") {
+                guard let submitted = validCode else { return }
                 code = ""
                 session.answer(code: submitted)
+            }
+            if let retryAt = session.retryAt, session.numberSuffix != nil {
+                TimelineView(.periodic(from: .now, by: 1)) { tick in
+                    let seconds = max(0, Int(ceil(retryAt.timeIntervalSince(tick.date))))
+                    Button(seconds == 0 ? "Запросить новый код" : "Повторный запрос через \(seconds) с") {
+                        confirmRestart = true
+                    }
+                    .monospacedDigit().frame(minHeight: 44)
+                    .disabled(seconds > 0 || session.busy)
+                    .accessibilityIdentifier("auth.max.resend")
+                }
+                .confirmationDialog("Начать новую проверку MAX? Текущий код больше не подойдёт для этой попытки.", isPresented: $confirmRestart, titleVisibility: .visible) {
+                    Button("Запросить код заново") {
+                        clearFields()
+                        session.requestAnotherCode()
+                    }.accessibilityIdentifier("auth.max.retry.confirm")
+                    Button("Отмена", role: .cancel) { }
+                }
             }
             changeMethod
         } else if session.auth?.step == "max-password" {
@@ -123,17 +165,7 @@ struct ProfileView: View {
             changeMethod
         } else if session.auth?.step == "wa-link", let pairingCode = session.auth?.pairingCode {
             heading("Код для WhatsApp", "В WhatsApp откройте «Связанные устройства» → «Привязка устройства». Выберите привязку по номеру телефона.")
-            Text(pairingCode)
-                .font(.system(.largeTitle, design: .monospaced).bold())
-                .lineLimit(1)
-                .minimumScaleFactor(0.55)
-                .foregroundStyle(accent)
-                .padding(.vertical, 18)
-                .frame(maxWidth: .infinity)
-                .background(canvas, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityIdentifier("auth.whatsapp.pairingCode")
-            Text("Введите этот код в WhatsApp и сразу вернитесь в PingVela для завершения привязки.")
-                .font(.subheadline).foregroundStyle(.secondary)
+            PairingCodeView(code: pairingCode)
             changeMethod
         } else if let qr = session.auth?.qr, let image = qrImage(qr) {
             Text("Вход по QR-коду").font(.title2.bold())
@@ -198,6 +230,11 @@ struct ProfileView: View {
     private var phoneForm: some View {
         VStack(spacing: 14) {
             heading("Вход в \(service.rawValue)", "Введите номер телефона с кодом страны.")
+            if session.interruptedLogin {
+                Text("Приложение перезапустилось. Чтобы продолжить, начните вход ещё раз. Старый код не сохранён.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("auth.interrupted")
+            }
             TextField("+7 900 000-00-00", text: $phone)
                 .keyboardType(.phonePad)
                 .textContentType(.telephoneNumber)
@@ -260,6 +297,12 @@ struct ProfileView: View {
         closing = true
         clearFields()
         close(session)
+    }
+
+    private var validCode: String? {
+        let digits = code.filter { !$0.isWhitespace && $0 != "-" }
+        guard (1...16).contains(digits.count), digits.allSatisfy({ "0123456789".contains($0) }) else { return nil }
+        return digits
     }
 
     private var normalizedPhone: String? {

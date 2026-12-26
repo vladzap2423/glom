@@ -63,10 +63,44 @@ final class Inbox: ObservableObject {
         }
     }
 
+    // iOS may dispose of a sheet while handing off to another app. Keep the
+    // request on its existing session, including when the sheet must reopen.
+    private static let handoffKey = "login.handoff.profile"
+    private var pending: ProfileSession?
+
+    func prepareHandoff() {
+        guard let login, login.inProgress else { return }
+        pending = login
+        UserDefaults.standard.set(login.id.uuidString, forKey: Self.handoffKey)
+        login.leavingApp()
+    }
+
+    func endLogin() {
+        login?.finishHandoff()
+        pending = nil
+        UserDefaults.standard.removeObject(forKey: Self.handoffKey)
+        login = nil
+    }
+
+    private func resumeHandoff() {
+        let store = UserDefaults.standard
+        defer {
+            pending?.finishHandoff()
+            pending = nil
+            store.removeObject(forKey: Self.handoffKey)
+        }
+        guard let id = store.string(forKey: Self.handoffKey),
+              let s = sessions.first(where: { $0.id.uuidString == id }),
+              login == nil || login?.id == s.id else { return }
+        if pending == nil && !s.authorized { s.interruptedLogin = true }
+        if login == nil { login = s }
+    }
+
     func foreground(_ value: Bool) {
         active = value
         if value { load() }
         for s in sessions { s.setActive(value) }
+        if value && loaded { resumeHandoff() }
     }
 
     func add(_ service: Service) {

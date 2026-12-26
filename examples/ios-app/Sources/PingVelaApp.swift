@@ -147,6 +147,7 @@ private struct HomeView: View {
         .onAppear { inbox.foreground(phase == .active) }
         .onChange(of: phase) { phase in
             if phase == .active { minute = Date(); inbox.foreground(true) }
+            else { inbox.prepareHandoff() }
             if phase == .background { inbox.foreground(false) }
         }
         .onChange(of: inbox.sessions.map(\.id)) { ids in
@@ -157,7 +158,7 @@ private struct HomeView: View {
         .onReceive(timer) { minute = $0 }
         .sheet(item: $inbox.login) { s in
             ProfileView(session: s) { session in
-                inbox.login = nil
+                inbox.endLogin()
                 if session.authorized {
                     tab = 0
                     Task { await session.refresh() }
