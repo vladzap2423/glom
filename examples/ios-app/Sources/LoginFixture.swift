@@ -8,7 +8,9 @@ actor LoginFixture {
     private let profile: Profile
     private var active = false
     private var polls = 0
-    private var attempts = 0
+    private var verified = false
+    private var resent = false
+    private var needsPassword = false
 
     private init(profile: Profile) { self.profile = profile }
 
@@ -34,7 +36,9 @@ actor LoginFixture {
             else if fields?["phone"] != nil {
                 guard !active else { throw PingVelaError("DUPLICATE_REQUEST") }
                 active = true
-                attempts += 1
+                verified = false
+                resent = false
+                needsPassword = false
             }
         } else if request?["op"] as? String == "poll" {
             polls += 1
@@ -45,10 +49,33 @@ actor LoginFixture {
         }
         guard active else { return Data(#"{"step":"phone","canQr":true}"#.utf8) }
         if profile.service == .max {
-            if attempts > 1 {
-                return Data(#"{"step":"phone","error":"MAX_LIMIT","note":"Лимит повторной проверки"}"#.utf8)
+            if fields?["captchaToken"] == "local-fixture" {
+                guard !verified else { throw PingVelaError("DUPLICATE_VERIFICATION") }
+                if ProcessInfo.processInfo.arguments.contains("--verification-rejected") {
+                    active = false
+                    return Data(#"{"step":"phone","error":"MAX_VERIFY"}"#.utf8)
+                }
+                verified = true
+                // The provider accepted the request but the bridge response was lost.
+                // One status check must recover it without issuing a second request.
+                throw PingVelaError("RESPONSE_LOST")
             }
-            return Data(#"{"step":"max-code"}"#.utf8)
+            guard verified else {
+                return Data(#"{"step":"max-verify","verificationUrl":"fixture://max-login"}"#.utf8)
+            }
+            if fields?["resend"] == "true" {
+                guard !resent, fields?.count == 1 else { throw PingVelaError("DUPLICATE_REQUEST") }
+                resent = true
+            }
+            if resent && fields?["code"] == "023456" { needsPassword = true }
+            if needsPassword {
+                if fields?["password"] == "offline" { return Data(#"{"step":"ready"}"#.utf8) }
+                return Data(#"{"step":"max-password"}"#.utf8)
+            }
+            if resent {
+                return Data(#"{"step":"max-code","requestCountLeft":0,"codeLength":6,"resent":true}"#.utf8)
+            }
+            return Data(#"{"step":"max-code","requestCountLeft":1,"retryAfterMs":1000,"codeLength":6}"#.utf8)
         }
         return Data(#"{"step":"wa-link","wait":true,"pairingCode":"DEMO-7X9A"}"#.utf8)
     }

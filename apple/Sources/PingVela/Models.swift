@@ -99,6 +99,11 @@ public struct AuthState: Codable, Equatable, Sendable {
     public let wait: Bool?
     public let qr: String?
     public let pairingCode: String?
+    /// MAX code challenge information. None of these fields implies delivery.
+    public let codeLength: Int?
+    public let retryAfterMs: Int64?
+    public let requestCountLeft: Int?
+    public let resent: Bool?
     public let verificationUrl: String?
     public let step: String?
     public let fields: [Field]?

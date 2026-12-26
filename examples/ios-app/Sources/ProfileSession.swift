@@ -80,11 +80,10 @@ final class ProfileSession: ObservableObject, Identifiable {
     @Published private(set) var error: String?
     // Only the profile ID can survive a cold start. Never persist login
     // input, a pairing code, a verification URL or a pending request.
-    private var requestNumber: String?
+    private(set) var numberSuffix: String?
     private(set) var retryAt: Date?
     private(set) var interactiveLogin = false
     @Published var interruptedLogin = false
-    var numberSuffix: String? { requestNumber.map { String($0.suffix(4)) } }
     var inProgress: Bool {
         interactiveLogin && (busy || waiting || ["max-verify", "max-code", "max-password", "wa-link", "qr"].contains(auth?.step))
     }
@@ -134,23 +133,22 @@ final class ProfileSession: ObservableObject, Identifiable {
         guard !busy, !closing else { return }
         interactiveLogin = true
         interruptedLogin = false
-        requestNumber = profile.service == .max ? phone : nil
+        numberSuffix = profile.service == .max ? String(phone.suffix(4)) : nil
         submit(.begin, fields: ["method": "phone", "phone": phone], failure: "Не удалось запросить код. Попробуйте вход по QR-коду. (PHONE_REQUEST)")
     }
 
     func requestAnotherCode() {
         guard !closing, !busy, profile.service == .max, auth?.step == "max-code",
-              let phone = requestNumber, let retryAt, Date() >= retryAt else { return }
-        self.retryAt = nil
-        submit(.begin, fields: ["method": "phone", "phone": phone],
-               failure: "Не удалось начать новую проверку. Повторите вход.", restart: true)
+              auth?.requestCountLeft != 0, let retryAt, Date() >= retryAt else { return }
+        submit(.answer, fields: ["resend": "true"],
+               failure: "Ответ на повторный запрос не получен. Проверьте сообщения MAX.")
     }
 
     func startQR() {
         guard !busy, !closing else { return }
         interactiveLogin = true
         interruptedLogin = false
-        requestNumber = nil
+        numberSuffix = nil
         retryAt = nil
         submit(.begin, fields: ["method": "qr"])
     }
@@ -159,7 +157,7 @@ final class ProfileSession: ObservableObject, Identifiable {
         guard !busy, !closing else { return }
         interactiveLogin = false
         interruptedLogin = false
-        requestNumber = nil
+        numberSuffix = nil
         retryAt = nil
         submit(.begin, fields: ["method": "cancel"])
     }
@@ -178,7 +176,7 @@ final class ProfileSession: ObservableObject, Identifiable {
                failure: "Не удалось подтвердить пароль MAX. Проверьте пароль и повторите попытку.")
     }
 
-    private func submit(_ operation: AuthOperation, fields: [String: String], failure: String? = nil, restart: Bool = false) {
+    private func submit(_ operation: AuthOperation, fields: [String: String], failure: String? = nil) {
         guard !closing, !busy else { return }
         let previous = running
         previous?.cancel()
@@ -209,43 +207,43 @@ final class ProfileSession: ObservableObject, Identifiable {
                 guard let client else { return }
                 observeIfNeeded()
 
-                // Repeating begin(phone) alone returns the old challenge. Only
-                // an explicit, confirmed retry can abandon it and start a new check.
-                if restart {
-                    let cancelled = try await client.auth(account: id, op: .begin, fields: ["method": "cancel"])
+                var state: AuthState
+                do {
+                    state = try await client.auth(account: id, op: operation, fields: fields)
+                } catch {
                     try Task.checkCancellation()
-                    guard cancelled.step == "phone", cancelled.error == nil else {
-                        auth = cancelled
-                        if cancelled.step != "ready" { self.error = "Не удалось начать проверку заново." }
-                        return
-                    }
+                    // One status read can resolve a lost bridge response. Never replay
+                    // a verification proof or an uncertain request for another code.
+                    guard fields["captchaToken"] != nil || fields["resend"] != nil,
+                          let actual = try? await client.auth(account: id, op: .poll),
+                          actual.step != "max-verify", actual.step != nil else { throw error }
+                    state = actual
+                    if fields["resend"] != nil { self.error = failure }
                 }
-                var state = try await client.auth(account: profile.id, op: operation, fields: fields)
                 try Task.checkCancellation()
                 for tick in 0..<240 {
                     if state.step == "ready" || state.step == "phone" || state.step == "max-password" {
-                        requestNumber = nil
+                        numberSuffix = nil
                         retryAt = nil
-                    }
-                    if state.error != nil {
-                        auth = challenge
-                        if let reason = state.error,
-                           reason.hasPrefix("MAX_") || reason.hasPrefix("WA_") || reason == "PAIRING_EXPIRED",
-                           let note = state.note {
-                            auth = state
-                            self.error = "\(note) (\(reason))"
+                    } else if state.step == "max-code" {
+                        if state.requestCountLeft == 0 {
+                            retryAt = nil
+                        } else if let ms = state.retryAfterMs {
+                            retryAt = Date().addingTimeInterval(Double(min(max(ms, 0), 86_400_000)) / 1000)
                         } else {
+                            retryAt = nil
+                        }
+                    }
+                    if let reason = state.error {
+                        if reason.hasPrefix("MAX_") || reason.hasPrefix("WA_") || reason == "PAIRING_EXPIRED" {
+                            auth = state
+                            let detail = state.note ?? failure ?? "Сервис не подтвердил запрос. Повторите вход."
+                            self.error = "\(detail) (\(reason))"
+                        } else {
+                            auth = challenge?.step == "max-verify" ? nil : challenge
                             self.error = failure ?? "Не удалось подключиться. Попробуйте ещё раз."
                         }
                         return
-                    }
-
-                    if state.step == "max-code", retryAt == nil, requestNumber != nil {
-                        // Local pacing only. MAX still controls its own rate limits.
-                        retryAt = Date().addingTimeInterval(60)
-                        #if DEBUG && targetEnvironment(simulator)
-                        if fixture != nil { retryAt = Date() }
-                        #endif
                     }
                     if auth != state { auth = state }
                     if ["ready", "phone", "max-verify", "max-code", "max-password"].contains(state.step ?? "") {
@@ -275,13 +273,16 @@ final class ProfileSession: ObservableObject, Identifiable {
                     try Task.checkCancellation()
                 }
                 auth = nil
-                requestNumber = nil
+                numberSuffix = nil
                 retryAt = nil
                 self.error = "Время ожидания истекло. Начните вход заново."
             } catch {
                 guard !Task.isCancelled else { return }
-                auth = challenge
-                if challenge == nil { requestNumber = nil; retryAt = nil }
+                // A completed verification web view is single use. Never
+                // restore that stopped page as the next interactive challenge.
+                auth = challenge?.step == "max-verify" ? nil : challenge
+                if auth == nil { numberSuffix = nil; retryAt = nil }
+                if fields["resend"] != nil { retryAt = Date().addingTimeInterval(60) }
                 if client == nil {
                     self.error = "Не удалось открыть локальный профиль. Разблокируйте iPhone и откройте профиль снова. (PROFILE_OPEN)"
                 } else {
@@ -294,7 +295,7 @@ final class ProfileSession: ObservableObject, Identifiable {
     func close() async {
         guard !closing else { return }
         closing = true
-        requestNumber = nil
+        numberSuffix = nil
         retryAt = nil
         setActive(false)
         revision += 1

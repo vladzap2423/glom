@@ -11,7 +11,8 @@ struct ProfileView: View {
     @State private var password = ""
     @State private var showPassword = false
     @State private var closing = false
-    @State private var confirmRestart = false
+    @State private var confirmResend = false
+    @FocusState private var editingCode: Bool
     @FocusState private var editingPassword: Bool
 
     private var service: Service { session.profile.service }
@@ -101,13 +102,16 @@ struct ProfileView: View {
         } else if session.auth?.step == "max-verify" {
             if let link = session.auth?.verificationUrl, !link.isEmpty {
                 Text("Проверка MAX").font(.title2.bold())
-                MAXVerification(link: link, completed: { session.verified($0, challenge: link) },
-                                cancelled: {
-                                    if session.auth?.verificationUrl == link { session.cancelChallenge() }
-                                })
-                    .id(link)
-                    .frame(height: 410)
-                    .disabled(session.busy)
+                #if DEBUG && targetEnvironment(simulator)
+                if link == "fixture://max-login", ProcessInfo.processInfo.arguments.contains("--login-fixtures") {
+                    Button("Подтвердить в тесте") { session.verified("local-fixture", challenge: link) }
+                        .accessibilityIdentifier("auth.fixture.verify")
+                } else {
+                    verification(link)
+                }
+                #else
+                verification(link)
+                #endif
             } else {
                 Notice(title: "Проверка MAX недоступна", icon: "exclamationmark.triangle",
                        detail: "MAX не прислал ссылку. Введите номер заново или войдите по QR-коду.")
@@ -127,28 +131,41 @@ struct ProfileView: View {
             .font(.subheadline).multilineTextAlignment(.leading)
             .padding(16).background(canvas, in: RoundedRectangle(cornerRadius: 16))
 
-            SecureField("Код подтверждения", text: $code)
+            if session.auth?.resent == true, session.error == nil {
+                Label("MAX принял повторный запрос", systemImage: "checkmark.circle")
+                    .font(.subheadline).foregroundStyle(accent).accessibilityIdentifier("auth.max.resent")
+            }
+            let length = session.auth?.codeLength ?? 6
+            SecureField("Код подтверждения (\(length) цифр)", text: $code)
                 .keyboardType(.numberPad)
+                .focused($editingCode)
                 .textContentType(.oneTimeCode)
                 .accessibilityIdentifier("auth.max.code")
                 .loginField()
                 .disabled(session.busy)
             primary("Подтвердить код", enabled: validCode != nil, id: "auth.max.code.submit") {
                 guard let submitted = validCode else { return }
+                editingCode = false
                 code = ""
                 session.answer(code: submitted)
             }
-            if let retryAt = session.retryAt, session.numberSuffix != nil {
+            if let remaining = session.auth?.requestCountLeft {
+                Text(remaining > 0 ? "Доступно повторных запросов: \(remaining)" :
+                     "Повторные запросы закончились. Если код придёт, его можно ввести здесь.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("auth.max.remaining")
+            }
+            if let retryAt = session.retryAt {
                 TimelineView(.periodic(from: .now, by: 1)) { tick in
                     let seconds = max(0, Int(ceil(retryAt.timeIntervalSince(tick.date))))
                     Button(seconds == 0 ? "Запросить новый код" : "Повторный запрос через \(seconds) с") {
-                        confirmRestart = true
+                        confirmResend = true
                     }
                     .monospacedDigit().frame(minHeight: 44)
                     .disabled(seconds > 0 || session.busy)
                     .accessibilityIdentifier("auth.max.resend")
                 }
-                .confirmationDialog("Начать новую проверку MAX? Текущий код больше не подойдёт для этой попытки.", isPresented: $confirmRestart, titleVisibility: .visible) {
+                .confirmationDialog("Запросить другой код у MAX? Если придут два кода, используйте последний.", isPresented: $confirmResend, titleVisibility: .visible) {
                     Button("Запросить код заново") {
                         clearFields()
                         session.requestAnotherCode()
@@ -188,6 +205,16 @@ struct ProfileView: View {
         } else if session.waiting {
             changeMethod
         }
+    }
+
+    private func verification(_ link: String) -> some View {
+        MAXVerification(link: link, completed: { session.verified($0, challenge: link) },
+                        cancelled: {
+                            if session.auth?.verificationUrl == link { session.cancelChallenge() }
+                        })
+            .id(link)
+            .frame(height: 410)
+            .disabled(session.busy)
     }
 
     private var passwordField: some View {
@@ -301,7 +328,7 @@ struct ProfileView: View {
 
     private var validCode: String? {
         let digits = code.filter { !$0.isWhitespace && $0 != "-" }
-        guard (1...16).contains(digits.count), digits.allSatisfy({ "0123456789".contains($0) }) else { return nil }
+        guard digits.count == (session.auth?.codeLength ?? 6), digits.allSatisfy({ "0123456789".contains($0) }) else { return nil }
         return digits
     }
 
@@ -320,6 +347,7 @@ struct ProfileView: View {
         password = ""
         showPassword = false
         editingPassword = false
+        editingCode = false
     }
 
     private func qrImage(_ qr: String) -> UIImage? {

@@ -130,6 +130,29 @@ final class PingVelaTests: XCTestCase {
         let state = try await PingVela(transport: transport)
             .auth(account: UUID(), op: .answer, fields: ["code": "123"])
         XCTAssertEqual(state.wait, true)
+        XCTAssertNil(state.codeLength)
+        XCTAssertNil(state.retryAfterMs)
+        XCTAssertNil(state.requestCountLeft)
+        XCTAssertNil(state.resent)
+    }
+
+    func testMaxResendUsesCurrentChallenge() async throws {
+        let transport = LocalTransport { path, body in
+            guard path.hasSuffix("/auth"),
+                  let obj = try JSONSerialization.jsonObject(with: body) as? [String: Any],
+                  obj["op"] as? String == "answer",
+                  obj["fields"] as? [String: String] == ["resend": "true"] else {
+                throw PingVelaError("BAD_TEST_INPUT")
+            }
+            return Data(#"{"step":"max-code","codeLength":6,"requestCountLeft":1,"retryAfterMs":90000,"resent":true}"#.utf8)
+        }
+        let state = try await PingVela(transport: transport)
+            .auth(account: UUID(), op: .answer, fields: ["resend": "true"])
+        XCTAssertEqual(state.step, "max-code")
+        XCTAssertEqual(state.codeLength, 6)
+        XCTAssertEqual(state.requestCountLeft, 1)
+        XCTAssertEqual(state.retryAfterMs, 90_000)
+        XCTAssertEqual(state.resent, true)
     }
 }
 

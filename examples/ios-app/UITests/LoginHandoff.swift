@@ -3,10 +3,11 @@ import XCTest
 final class LoginHandoff: XCTestCase {
     private let app = XCUIApplication()
 
-    private func begin(_ service: String, finish: Bool = false) {
+    private func begin(_ service: String, finish: Bool = false, reject: Bool = false) {
         continueAfterFailure = false
-        app.launchArguments = ["--login-fixtures", "-AppleLanguages", "(ru)"]
+        app.launchArguments = ["--login-fixtures", "-AppleLanguages", "(en,ru)"]
         if finish { app.launchArguments.append("--finish-pairing") }
+        if reject { app.launchArguments.append("--verification-rejected") }
         app.launch()
         let add = app.buttons["profiles.add"]
         XCTAssertTrue(add.waitForExistence(timeout: 10))
@@ -19,6 +20,11 @@ final class LoginHandoff: XCTestCase {
         number.tap()
         number.typeText("+12025550123")
         app.buttons["auth.phone.submit"].tap()
+        if service == "MAX" {
+            let verification = app.buttons["auth.fixture.verify"]
+            XCTAssertTrue(verification.waitForExistence(timeout: 5))
+            verification.tap()
+        }
     }
 
     func testWhatsAppCopyAndResume() {
@@ -40,13 +46,15 @@ final class LoginHandoff: XCTestCase {
         app.buttons["auth.close"].tap()
     }
 
-    func testMaxInputAndNewAttempt() {
+    func testMaxVerificationResumeResendAndPassword() {
         begin("MAX")
         let field = app.secureTextFields["auth.max.code"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("123456")
+        field.typeText("12345")
         let submit = app.buttons["auth.max.code.submit"]
+        XCTAssertFalse(submit.isEnabled)
+        field.typeText("6")
         XCTAssertTrue(submit.isEnabled)
         XCUIDevice.shared.press(.home)
         sleep(2)
@@ -59,8 +67,30 @@ final class LoginHandoff: XCTestCase {
         let button = app.buttons["auth.max.retry.confirm"].firstMatch
         if button.waitForExistence(timeout: 2) { button.tap() }
         else { app.buttons["Запросить код заново"].firstMatch.tap() }
-        XCTAssertTrue(app.staticTexts["auth.error"].waitForExistence(timeout: 4))
-        XCTAssertTrue(app.staticTexts["auth.error"].label.contains("MAX_LIMIT"))
+        XCTAssertTrue(app.staticTexts["auth.max.resent"].waitForExistence(timeout: 5))
+        XCTAssertFalse(retry.exists)
+        XCTAssertFalse(submit.isEnabled)
+        field.tap()
+        field.typeText("023456")
+        submit.tap()
+        let password = app.secureTextFields["auth.max.password"]
+        XCTAssertTrue(password.waitForExistence(timeout: 5))
+        password.tap()
+        password.typeText("offline")
+        let passwordSubmit = app.buttons["auth.max.password.submit"]
+        XCTAssertTrue(passwordSubmit.isEnabled)
+        if !passwordSubmit.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(passwordSubmit.isHittable)
+        passwordSubmit.tap()
+        XCTAssertTrue(app.buttons["auth.done"].waitForExistence(timeout: 5))
+        app.buttons["auth.done"].tap()
+    }
+
+    func testMaxRejectWithoutNoteExitsVerification() {
+        begin("MAX", reject: true)
+        XCTAssertTrue(app.textFields["auth.phone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["auth.error"].label.contains("MAX_VERIFY"))
+        XCTAssertFalse(app.buttons["auth.fixture.verify"].exists)
         app.buttons["auth.close"].tap()
     }
 

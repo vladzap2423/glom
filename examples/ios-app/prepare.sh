@@ -2,10 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 # Do not silently replace a previously prepared SDK or a developer's local changes.
-direct="../../releases/PingVela-Direct-74880f0/PingVela-iOS-Direct.zip"
+direct="../../releases/pingvela-ios-direct-build10.zip"
 validate_sdk() {
     test -f "$1/Package.swift" &&
         test -d "$1/PingVelaMobile.xcframework" &&
+        grep -q "public let retryAfterMs:" "$1/Sources/PingVela/Models.swift" &&
         grep -q 'public func changeBatch(' "$1/Sources/PingVela/PingVela.swift" &&
         grep -q 'public func chatsByKeys(' "$1/Sources/PingVela/PingVela.swift"
 }
@@ -19,7 +20,7 @@ if [ ! -e SDK ]; then
         exit 1
     fi
     if [ "$zip" = "$direct" ]; then
-        printf '%s  %s\n' '0712a4a8c18e36de5c9b330b6f8533fb31d77993a346bf0a817987b3fff474ef' "$zip" | shasum -a 256 -c -
+        printf '%s  %s\n' '212b157b252b7638f49bca876507dcf5b9854bb0b21215997d5ad3724e535753' "$zip" | shasum -a 256 -c -
     fi
     temp=$(mktemp -d .sdk.XXXXXX)
     trap 'rm -rf "$temp"' EXIT
