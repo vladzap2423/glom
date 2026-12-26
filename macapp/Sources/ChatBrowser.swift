@@ -165,7 +165,7 @@ struct ChatBrowser: View {
         }.padding(.horizontal, 7).padding(.vertical, 4)
       }.scrollIndicators(icons ? .hidden : .automatic)
     }.buttonStyle(.plain)
-      .background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor))
+      .background(theme == 3 ? Color.black : Harbor.sidebar)
       .sheet(item: $newContact) { session in
         NewContact(s: session) {
           if hub.unified, let key = session.selected { hub.openUnified(.init(profile: session.profile.id, key: key)) }
@@ -227,6 +227,9 @@ struct ChatBrowser: View {
             HStack(spacing: 5) {
               Text(chat.visibleTitle).font(.system(size: 14, weight: .semibold)).lineLimit(1)
               Spacer(minLength: 0)
+              if hub.beacon.state(row, now: .now).reminder {
+                Image(systemName: "clock.badge").font(.caption).foregroundStyle(Harbor.warning).help("В Маяке")
+              }
               ChatIndicators(alerts: hub.alerts, id: row.id)
               if let ms = chat.lastTime {
                 Text(date(ms), format: Calendar.current.isDateInToday(date(ms))
@@ -244,7 +247,7 @@ struct ChatBrowser: View {
       }
       .padding(.horizontal, icons ? 0 : 10).frame(maxWidth: .infinity)
       .padding(.vertical, compact ? 6 : 11)
-      .background(selected ? Color.sea.opacity(theme == 3 ? 0.32 : 0.16) : .clear, in: .rect(cornerRadius: 13))
+      .background(selected ? (theme == 3 ? Color.sea.opacity(0.32) : Harbor.selected) : .clear, in: .rect(cornerRadius: 13))
       .contentShape(Rectangle())
     }
     .help(label).accessibilityLabel(label)
@@ -256,6 +259,7 @@ struct ChatBrowser: View {
       } else if row.profile.service != .tg {
         Button("Изменить имя на этом Mac…") { editName(chat) }
       }
+      if !hidden { BeaconMenu(row: row, expanded: true) }
       ChatActions(alerts: hub.alerts, id: row.id)
     }
   }

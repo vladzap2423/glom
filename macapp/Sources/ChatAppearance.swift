@@ -119,7 +119,7 @@ enum BubbleTint: String, CaseIterable {
   func color(mine: Bool, dark: Bool, amoled: Bool) -> Color {
     if self == .standard {
       if amoled { return mine ? Color(rgb: 0x103631) : Color(rgb: 0x181818) }
-      return mine ? Color.sea.opacity(0.20) : Color(nsColor: .textBackgroundColor)
+      return mine ? Color(rgb: dark ? 0x134a46 : 0xcdf1e7) : Harbor.surface
     }
     let pair: (UInt32, UInt32)
     switch self {
@@ -144,6 +144,7 @@ extension Color {
 struct AppearanceSettings: View {
   @AppStorage("theme") private var theme = 0
   @AppStorage("chatWidth") private var width = ChatWidth.min
+  @AppStorage("showSoundings") private var soundings = true
   @AppStorage("compactChats") private var compact = false
   @AppStorage("messageScale") private var scale = 100
   @AppStorage("incomingColor") private var incoming = BubbleTint.standard
@@ -164,6 +165,7 @@ struct AppearanceSettings: View {
         Picker("Список чатов", selection: $width) {
           ForEach(ChatWidth.allCases, id: \.self) { Text($0.title).tag($0) }
         }.pickerStyle(.segmented)
+        Toggle("Контуры морских глубин на фоне", isOn: $soundings)
         Toggle("Компактные строки", isOn: $compact)
         Picker("Размер текста", selection: $scale) {
           ForEach([90, 100, 110, 120], id: \.self) { Text("\($0) %").tag($0) }

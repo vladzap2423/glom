@@ -26,10 +26,12 @@ struct AccountRail: View {
         VStack(spacing: 9) {
           Button { hub.showUnified() } label: {
             Image(systemName: "tray.full.fill").frame(width: 42, height: 42)
-              .background(.white.opacity(hub.unified ? 0.19 : 0.07), in: .rect(cornerRadius: 13))
-              .overlay { if hub.unified { RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.65)) } }
+              .foregroundStyle(hub.unified ? Harbor.mint : Color.white).background(Harbor.mint.opacity(hub.unified ? 0.16 : 0.06), in: .rect(cornerRadius: 13))
+              .overlay { if hub.unified { RoundedRectangle(cornerRadius: 13).stroke(Harbor.mint.opacity(0.48)) } }
           }.help("Все чаты").accessibilityLabel("Все чаты")
             .accessibilityAddTraits(hub.unified ? .isSelected : [])
+          BeaconShortcut()
+          Divider().frame(width: 29).overlay(.white.opacity(0.13)).padding(.vertical, 1)
           ForEach(hub.saved) { profile in
             AccountStack(profile: profile)
           }
@@ -44,7 +46,7 @@ struct AccountRail: View {
         .help("Настройки").accessibilityLabel("Настройки")
     }.font(.title3).buttonStyle(.plain).foregroundStyle(.white)
       .padding(.top, 40).padding(.bottom, 20).frame(width: 76)
-      .background(theme == 3 ? Color.black : Color(red: 0.026, green: 0.21, blue: 0.23))
+      .background(theme == 3 ? Color.black : Color(rgb: 0x0d2931))
   }
 }
 

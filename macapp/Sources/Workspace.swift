@@ -145,11 +145,14 @@ struct Workspace: View {
           .clipped()
         ListDivider(mode: $width, preview: $preview)
           .frame(width: 10).frame(maxHeight: .infinity)
-          .background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor))
+          .background(theme == 3 ? Color.black : Harbor.sidebar)
         detail
       }
-      .background(theme == 3 ? Color.black : Color.paper)
+      .background { Soundings() }
       .animation(reduced ? nil : .easeInOut(duration: 0.26), value: mode)
+    }
+    .sheet(isPresented: $hub.showingBeacon) {
+      BeaconPanel().environmentObject(hub)
     }
     .sheet(item: $hub.editingFolder) { folder in
       if let session = hub.session(for: folder.profile) {
@@ -198,6 +201,11 @@ struct Workspace: View {
         Text("Выберите чат").font(.title2.bold())
         Text(hub.unified ? "Выберите переписку из любого аккаунта" : "Здесь появятся сообщения из \(s.profile.service.rawValue)")
           .foregroundStyle(.secondary)
+        Button { hub.showingBeacon = true } label: {
+          Label("Открыть Маяк   ⌘K", systemImage: "light.beacon.max.fill").font(.body.weight(.medium))
+            .foregroundStyle(Harbor.accent).padding(.horizontal, 15).padding(.vertical, 9)
+            .background(Harbor.accent.opacity(0.12), in: Capsule())
+        }.buttonStyle(.plain).padding(.top, 6)
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
@@ -273,7 +281,7 @@ struct ThreadView: View {
 
   private var alertID: UnifiedChatID { UnifiedChatID(profile: s.profile.id, key: chat.key) }
   private var watchingTail: Bool {
-    phase == .active && window == .key && !searching && atEnd && !hub.settings && forwarding == nil && hub.editingFolder == nil
+    phase == .active && window == .key && !searching && atEnd && !hub.settings && !hub.showingBeacon && forwarding == nil && hub.editingFolder == nil
   }
 
   private var readTarget: ReadReceipt? {
@@ -287,10 +295,17 @@ struct ThreadView: View {
       HStack(spacing: 10) {
         Portrait(chat: chat, api: api, profile: s.profile, showMark: hub.unified, opensAvatar: true).scaleEffect(0.82).frame(width: 35, height: 35)
         Button { hub.select(s.profile) } label: {
-          Text(chat.visibleTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(chat.visibleTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+            if hub.unified {
+              Text(s.profile.attribution(phone: s.accountPhone, multiple: true))
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+            }
+          }
         }.help("Открыть профиль · " + s.profile.tooltip(phone: s.accountPhone))
           .accessibilityLabel(chat.visibleTitle + " · " + s.profile.attribution(phone: s.accountPhone, multiple: true))
         Spacer()
+        BeaconMenu(row: UnifiedChat(profile: s.profile, chat: chat))
         ChatMuteButton(alerts: hub.alerts, id: alertID)
         if s.profile.service != .tg {
           Button(action: editName) {
@@ -308,7 +323,7 @@ struct ThreadView: View {
         }.keyboardShortcut("f").help("Поиск по переписке")
           .accessibilityLabel("Поиск по переписке")
       }.font(.system(size: 15)).buttonStyle(.plain).padding(.horizontal, 16)
-        .padding(.top, 11).padding(.bottom, 9).background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor))
+        .padding(.top, 11).padding(.bottom, 9).background(theme == 3 ? Color.black : Harbor.sidebar)
       Divider()
       if searching { SearchBox(text: $search, title: "Искать в этом чате").padding(12) }
       if let readProblem, !s.offline {
@@ -422,7 +437,7 @@ struct ThreadView: View {
         searching = false
         jump += 1
         Task { await s.reload() }
-      }.background(theme == 3 ? Color.black : Color(nsColor: .windowBackgroundColor)).disabled(s.offline)
+      }.background(theme == 3 ? Color.black : Harbor.sidebar).disabled(s.offline)
     }.frame(maxWidth: .infinity, maxHeight: .infinity)
       .sheet(isPresented: Binding(get: { forwarding != nil }, set: { if !$0 { forwarding = nil } })) {
         if let message = forwarding {
@@ -442,7 +457,7 @@ struct ThreadView: View {
         while sendingRead {
           do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
         }
-        guard !Task.isCancelled, s.selected == target.key, !s.offline,
+        guard !Task.isCancelled, !hub.showingBeacon, s.selected == target.key, !s.offline,
           s.chats.contains(where: {
             $0.key == target.key && $0.lastId == target.id && ($0.unread ?? 0) > 0
           }) else { return }

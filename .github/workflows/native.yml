@@ -48,11 +48,29 @@ jobs:
           path: core-rust/target/android-release
           if-no-files-found: error
 
+  # Keep the emulator off the NDK/Rust or Go build worker. Test the exact artifact.
+  android-device:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: actions/download-artifact@v4
+        with:
+          name: pingvela-storage-android
+          path: core-rust/target/android-release
       - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           arch: x86_64
+          disk-size: 3072M
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: sh android/secure/smoke-device.sh
 
   windows:

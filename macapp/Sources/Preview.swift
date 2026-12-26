@@ -19,6 +19,7 @@
         let run = ProcessInfo.processInfo.environment["PV_PREVIEW_RESTART"].flatMap(UUID.init(uuidString:))
         let suite = "io.pingvela.preview." + (run ?? UUID()).uuidString
         guard let preferencesStore = UserDefaults(suiteName: suite) else { exit(4) }
+        hub.beacon = BeaconStore(defaults: preferencesStore)
         hub.folders = FolderStore(defaults: preferencesStore)
         hub.chatPreferences = ChatPreferences(defaults: preferencesStore)
         try save("Login")
@@ -38,8 +39,8 @@
           "Ксения Лебедева", "Проекты", "Роман Миронов", "Алексей", "Дом", "Вера", "Поездка",
         ]
         let hints = [
-          "Голосовое сообщение", "Маршрут на выходные", "Спасибо!", "Отличная идея",
-          "Встречаемся в четверг", "Фотография", "Встреча в пятницу", "До завтра!", "Поездка в выходные", "Кто заедет в магазин?", "На связи", "План готов",
+          "Голосовое сообщение", "Какой маршрут выберем на выходные?", "Спасибо!", "Заберёшь билеты сегодня?",
+          "Встречаемся в четверг", "Фотография", "Встреча в пятницу в 11:00", "До завтра!", "Поездка в выходные", "Кто заедет в магазин?", "На связи", "План готов",
         ]
         let rows: [[String: Any]] = names.indices.map { i in
           [
@@ -79,7 +80,21 @@
               try body.write(to: URL(fileURLWithPath: dir + "/DemoRead.json"))
               return Data(#"{"ok":true}"#.utf8)
             }
-            if path.hasSuffix("messages") { return payload }
+            if path.hasSuffix("messages") {
+              if let input = try JSONSerialization.jsonObject(with: body) as? [String:Any],
+                 input["key"] as? String == "c1", input["localOnly"] as? Bool == true {
+                let conversation = [
+                  ("Мария", "Смотрела прогноз. В субботу на берегу солнечно, а в горах дождь."),
+                  ("Вы", "Можем пройти по тропе вдоль бухты и встретить закат у маяка."),
+                  ("Денис", "Какой маршрут выберем на выходные?"),
+                ]
+                return try JSONSerialization.data(withJSONObject: conversation.enumerated().map { i, line -> [String:Any] in
+                  ["key": "c1", "id": String(i + 2), "author": line.0, "body": line.1, "files": [], "reactions": [],
+                   "time": Int(Date().timeIntervalSince1970 * 1000) - 1_360_000 - (2 - i) * 90_000, "cursor": ["t": i, "row": i]]
+                })
+              }
+              return payload
+            }
             if path.hasSuffix("download") {
               let data = try Data(contentsOf: URL(fileURLWithPath: "Resources/Coast.png"))
               return try JSONSerialization.data(withJSONObject: ["base64":data.base64EncodedString()])
@@ -103,7 +118,7 @@
         hub.folders.save(folder)
         hub.folders.save(ChatFolder(profile: p.id, name: "Друзья", symbol: "person.2", tint: .violet,
           members: [UnifiedChatID(profile: p.id, key: "c1").notificationID]))
-        preferencesStore.set(3, forKey: "theme")
+        preferencesStore.set(2, forKey: "theme")
         let restarting = run != nil && preferencesStore.string(forKey: "chatWidth") != nil
         if !restarting { preferencesStore.set("min", forKey: "chatWidth") }
         window.setContentSize(NSSize(width: 1200, height: 800))
@@ -134,6 +149,19 @@
         }
         if FileManager.default.fileExists(atPath: dir + "/DemoRead.json") { exit(7) }
         window.appearance = NSAppearance(named: .darkAqua)
+        hub.beacon.remind(UnifiedChat(profile: team.profile, chat: team.chats[1]), at: .now.addingTimeInterval(3600))
+        window.contentView = NSHostingView(rootView: BeaconPanel().environmentObject(hub)
+          .defaultAppStorage(preferencesStore).environment(\.colorScheme, .dark))
+        window.setContentSize(NSSize(width: 840, height: 540))
+        try await Task.sleep(for: .milliseconds(500))
+        try save("Beacon")
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: BeaconPanel().environmentObject(hub)
+          .defaultAppStorage(preferencesStore).environment(\.colorScheme, .light))
+        try await Task.sleep(for: .milliseconds(300))
+        try save("Beacon-day")
+        window.appearance = NSAppearance(named: .darkAqua)
+        if FileManager.default.fileExists(atPath: dir + "/DemoRead.json") { exit(7) }
         let editor = NSHostingView(rootView: FolderEditor(folder: folder, session: demo)
           .environmentObject(hub).frame(maxHeight: .infinity).background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark))
         window.contentView = editor

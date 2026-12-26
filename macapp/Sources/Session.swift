@@ -65,6 +65,8 @@ enum Local {
   @Published var problem: String?
   @Published var chatPreferences = ChatPreferences()
 
+  @Published var beacon = BeaconStore()
+  @Published var showingBeacon = false
   @Published var folders = FolderStore()
   @Published var folderID: UUID?
   @Published var editingFolder: ChatFolder?
@@ -85,6 +87,7 @@ enum Local {
   func removeChatLocally(_ id: UnifiedChatID, now: Date = Date()) {
     guard let session = session(for: id.profile),
       let chat = session.chats.first(where: { $0.key == id.key }) else { return }
+    beacon.clear(id)
     folders.forget(id)
     chatPreferences.removeLocally(id, head: chat.lastTime, now: now)
     if unifiedSelection == id { unifiedSelection = nil }
@@ -128,6 +131,7 @@ enum Local {
         session.reauthorize = { [weak self] id in
           self?.agent.revoke(profile: id)
           self?.alerts.remove(id, forget: true)
+          self?.beacon.forget(id)
           self?.chatPreferences.forget(id)
           self?.folders.forget(id)
         }
@@ -285,6 +289,7 @@ enum Local {
     guard !saved.contains(where: { $0.id == p.id }) else { return }
     agent.revoke(profile: p.id)
     alerts.remove(p.id, forget: true)
+    beacon.forget(p.id)
     chatPreferences.forget(p.id)
     folders.forget(p.id)
     let s = sessions.removeValue(forKey: p.id) ?? Session(p, fresh: false)
@@ -452,6 +457,7 @@ enum Local {
   private var challenged = false
   private var closed = false
   private var reloadID = 0
+  private var activeReload: Int?
   init(_ p: Profile, fresh: Bool) {
     profile = p
     voiceInbox = VoiceInbox(p.id)
@@ -663,9 +669,14 @@ enum Local {
     }
   }
   func reload(checkStatus: Bool = true) async {
-    guard let api, !closed else { return }
+    _ = await loadSnapshot(checkStatus: checkStatus)
+  }
+  private func loadSnapshot(checkStatus: Bool) async -> Bool {
+    guard let api, !closed else { return false }
     reloadID += 1
     let ticket = reloadID
+    activeReload = ticket
+    defer { if activeReload == ticket { activeReload = nil } }
     do {
       var list = [Chat]()
       let count = limit
@@ -676,14 +687,14 @@ enum Local {
       var hasMore = false
       repeat {
         let part = try await api.chats(.init(take: 100, offset: list.count))
-        guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return }
+        guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return false }
         let previous = seenPage.count
         list += part
         seenPage.formUnion(part.map(\.key))
         hasMore = part.count == 100
         if !hasMore || seenPage.count == previous { break }
       } while list.count < count || (retain.map { !seenPage.contains($0) } ?? false)
-      guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return }
+      guard !closed, !Task.isCancelled, limit == count, reloadID == ticket else { return false }
       var keys = Set<String>()
       let pageChats = visibleChats(list.filter { keys.insert($0.key).inserted })
       if list.count > count { limit = ((list.count + 99) / 100) * 100 }
@@ -692,23 +703,24 @@ enum Local {
         ? chats.filter { ($0.unread ?? 0) > 0 && !keys.contains($0.key) } : []
       chats = pageChats + previousUnread
       revision += 1
-      guard !needsLink else { return }
+      guard !needsLink else { return true }
       guard checkStatus else {
         snapshot?(chats, !more, false, api)
-        return
+        return true
       }
       let serviceStatus = try? await api.status().first
-      guard !closed, reloadID == ticket, !Task.isCancelled else { return }
+      guard !closed, reloadID == ticket, !Task.isCancelled else { return false }
       connection(serviceStatus?.label ?? "Unknown", connected: serviceStatus?.connected, disconnect: serviceStatus?.disconnect, heartbeat: serviceStatus?.heartbeat)
       if !offline && ready { voiceInbox.changed(chats, api: api, telegram: profile.service == .tg, removedThrough: removedThrough) }
-      guard !fresh, !needsLink, let snapshot else { return }
+      guard !fresh, !needsLink, let snapshot else { return true }
       snapshot(chats, !more, ready && !offline, api)
       // Only fetch unread rows outside the visible page. Never download chat history for a badge.
       if more && profile.service != .tg {
         var unread = [Chat]()
         var seen = Set<String>()
-        while let page = try? await api.chats(.init(unread: true, take: 100, offset: unread.count)) {
-          guard !closed, reloadID == ticket, !Task.isCancelled else { return }
+        while true {
+          let page = try await api.chats(.init(unread: true, take: 100, offset: unread.count))
+          guard !closed, reloadID == ticket, !Task.isCancelled else { return false }
           let previous = unread.count
           unread += page.filter { seen.insert($0.key).inserted }
           if page.count < 100 {
@@ -723,15 +735,43 @@ enum Local {
             snapshot(visible, true, ready && !offline, api)
             break
           }
-          if unread.count == previous { break }
+          if unread.count == previous { return false }
         }
       }
+      return true
     } catch {
-      guard !closed, !Task.isCancelled, ticket == reloadID else { return }
+      guard !closed, !Task.isCancelled, ticket == reloadID else { return false }
       confirmedOnline = false
       status = "Не удалось обновить чаты"
+      return false
     }
   }
+  // Patch only known rows. New chats, page boundaries and gaps require a new snapshot.
+  // Never reuse a response if an explicit refresh or local removal overtook the read.
+  func applyUpdates(_ batch: ChangeBatch, api: PingVela) async -> Bool {
+    guard !closed, !fresh, ready, !offline, !needsLink, profile.service != .tg,
+          activeReload == nil, !Task.isCancelled,
+          let keys = batch.affectedChatKeys, !keys.isEmpty else { return false }
+    let requested = Set(keys)
+    let known = Set(chats.lazy.map(\.key))
+    guard requested.isSubset(of: known) else { return false }
+    let ticket = reloadID
+    guard let rows = try? await api.chatsByKeys(keys), !closed, !Task.isCancelled,
+          ticket == reloadID, visibleChats(rows).count == keys.count,
+          Set(chats.lazy.map(\.key)) == known else { return false }
+    // chatsByKeys rejects duplicates and foreign keys before we touch the model.
+    let patch = Dictionary(uniqueKeysWithValues: rows.map { ($0.key, $0) })
+    let merged = chats.map { patch[$0.key] ?? $0 }
+    if chats != merged {
+      chats = merged
+      voiceInbox.changed(chats, api: api, telegram: false, removedThrough: removedThrough)
+      snapshot?(chats, !more, true, api)
+    }
+    // Edits can change message bodies without changing the last-message preview.
+    if let selected, requested.contains(selected) { revision += 1 }
+    return true
+  }
+
   func sync(_ api: PingVela) {
     watch?.cancel()
     watch = Task { [weak self] in
@@ -743,15 +783,27 @@ enum Local {
       while !Task.isCancelled {
         guard let self, !self.closed else { return }
         do {
-          let event = try await api.changes(since: cursor, waitMs: cursor == nil ? 0 : 2200)
-          cursor = event.cursor
-          if event.changed || (self.offline && self.profile.service == .max) || Date().timeIntervalSince(last) > 15 {
-            await self.reload()
-            if !self.offline, !Task.isCancelled, let direct = self.transport {
-              await self.transfers.open(direct)
+          let event = try await api.changeBatch(since: cursor, waitMs: cursor == nil ? 0 : 2200)
+          guard !self.closed, !Task.isCancelled else { return }
+          let reconcile = cursor == nil || (self.offline && self.profile.service == .max)
+            || Date().timeIntervalSince(last) > 15
+          if reconcile || event.changed || event.reset == true {
+            var patched = false
+            if !reconcile { patched = await self.applyUpdates(event, api: api) }
+            guard !self.closed, !Task.isCancelled else { return }
+            if !patched {
+              guard await self.loadSnapshot(checkStatus: true) else {
+                // A failed refresh must not acknowledge the cursor. Retry with backoff.
+                try await Task.sleep(for: .seconds(2))
+                continue
+              }
+              if !self.offline, !Task.isCancelled, let direct = self.transport {
+                await self.transfers.open(direct)
+              }
+              last = Date()
             }
-            last = Date()
           }
+          cursor = event.cursor
           if self.profile.service == .wa && self.lastConnection == "WA_CONNECT" && Date() >= retry {
             await self.refresh()
             delay = min(120, delay * 2)
