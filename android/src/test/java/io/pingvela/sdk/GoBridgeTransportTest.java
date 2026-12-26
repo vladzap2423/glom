@@ -44,6 +44,10 @@ public final class GoBridgeTransportTest {
             if (!"BRIDGE_CLOSED".equals(e.code)) throw e;
         }
         testTelegram(slot);
+        try (GoBridgeTransport restored = GoBridgeTransport.openRestoredTelegram(new File("/tmp/restored"), slot, key)) {
+            Models.Account account = new PingVela(restored).listAccounts().get(0);
+            if (!"Telegram".equals(account.source) || !slot.toString().equals(account.id)) throw new AssertionError();
+        }
     }
 
     private static void testTelegram(UUID slot) throws IOException {

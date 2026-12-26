@@ -55,6 +55,13 @@ public final class GoBridgeTransport implements Transport, Closeable {
                         .invoke(null, dir, id, copy, library, apiId, apiHash));
     }
 
+    /** Opens a Telegram profile restored from backup. Restored profiles have no TDLib credentials. */
+    public static GoBridgeTransport openRestoredTelegram(File directory, UUID slot, byte[] key) throws IOException {
+        return openProfile("Telegram", directory, slot, key, (bridge, dir, id, copy) ->
+                bridge.getMethod("open", String.class, String.class, String.class, byte[].class)
+                        .invoke(null, "Telegram", dir, id, copy));
+    }
+
     private static String checkedLibrary(String path) {
         if (path != null && path.indexOf(0) < 0) {
             File file = new File(path);
@@ -89,9 +96,9 @@ public final class GoBridgeTransport implements Transport, Closeable {
                     catch (java.lang.reflect.InvocationTargetException error) {
                         Throwable cause = error.getCause();
                         String code = cause == null ? null : cause.getMessage();
-                        if (code != null && Arrays.asList("uploadStart", "uploadChunk", "uploadFinish",
+                        if (code != null && Arrays.asList("transferList", "transferResume", "uploadStart", "uploadChunk", "uploadFinish",
                                 "downloadStart", "downloadChunk", "transferStatus", "transferCancel", "transferClose")
-                                .contains(operation) && Arrays.asList("TRANSFER_BUSY", "TRANSFER_STATE",
+                                .contains(operation) && Arrays.asList("TRANSFER_RESUME_REQUIRED", "ATTACHMENT_CHANGED", "TRANSFER_STORAGE", "NOT_AUTHORIZED", "TRANSFER_BUSY", "TRANSFER_STATE",
                                 "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE", "TRANSFER_OFFSET", "TOO_LARGE",
                                 "INVALID_INPUT", "RESTORED_READ_ONLY", "UNSUPPORTED").contains(code))
                             throw new PingVelaException(code, 0);

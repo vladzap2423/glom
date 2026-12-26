@@ -57,9 +57,9 @@ public final class GoBridgeTransport: PingVelaTransport, @unchecked Sendable {
     }
 
     public static func bridgeFailure(operation: String, code: String) -> PingVelaError {
-        if ["uploadStart", "uploadChunk", "uploadFinish", "downloadStart", "downloadChunk",
+        if ["transferList", "transferResume", "uploadStart", "uploadChunk", "uploadFinish", "downloadStart", "downloadChunk",
             "transferStatus", "transferCancel", "transferClose"].contains(operation),
-           ["TRANSFER_BUSY", "TRANSFER_STATE", "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE",
+           ["TRANSFER_RESUME_REQUIRED", "ATTACHMENT_CHANGED", "TRANSFER_STORAGE", "NOT_AUTHORIZED", "TRANSFER_BUSY", "TRANSFER_STATE", "TRANSFER_NOT_FOUND", "TRANSFER_INCOMPLETE",
             "TRANSFER_OFFSET", "TOO_LARGE", "INVALID_INPUT", "RESTORED_READ_ONLY", "UNSUPPORTED"].contains(code) {
             return PingVelaError(code)
         }

@@ -64,7 +64,7 @@ await using var telegram = await DirectClient.OpenTelegramAsync(
 Use a matching helper with chunk support. The caller keeps both streams open.
 Upload reads exactly the declared byte count from the current position, including
 on non-seekable streams. Download writes from the destination's current position.
-Discard partial output on failure. Use a temporary file before replacing an
+Keep partial output for a resumable job until the user discards it. Use a temporary file before replacing an
 existing file. The local ceiling is 256 MiB, with service-specific limits.
 
 ```csharp
@@ -80,6 +80,12 @@ I/O and polling between pipe exchanges. Once sending begins, cancellation can
 still return a confirmed result or throw `PingVelaException` with code
 `SEND_UNCONFIRMED`. Check the chat before resending. The SDK never retries
 the send. Dispose the client after awaiting active transfers.
+
+## Restart recovery and encrypted backups
+
+Reopen the original account and call `ListTransfersAsync()`. For a staging job, call `ResumeUploadAsync` with the original seekable input. For a paused or ready download, pass the partially written file opened for reading and writing to `ResumeDownloadAsync`. The client checks the SHA-256 digest of the local prefix. Use `CancelAndCloseTransferAsync` to discard a job. Resolve `uncertain` from the chat history before attempting another send.
+
+Close the source before `DirectClient.ExportBackupAsync`. Use an independent random 32-byte recovery key. Restore into an unused directory with `DirectClient.RestoreBackupAsync`. Open the Telegram snapshot with `DirectClient.OpenRestoredTelegramAsync`. It works offline and cannot transmit messages. See [BACKUP.md](BACKUP.md).
 
 ## Build
 

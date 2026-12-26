@@ -50,6 +50,12 @@ mobile/build-macos.sh
 
 ## Telegram и большие файлы через Direct
 
-Вызовите `GoBridgeTransport.openTelegram(directory:slot:key:library:apiID:apiHash:)` для отдельного UUID и 32-байтного ключа из Keychain. Параметр `library` указывает на подписанный исполняемый файл TDLib в составе приложения. В комплекте для Mac библиотека из каталога Telegram предназначена для Apple Silicon и macOS 27+. На других конфигурациях приложите подходящую сборку TDLib. Не открывайте тот же профиль через другой транспорт одновременно. База TDLib защищена ключом, но скачанные файлы TDLib могут оставаться в открытом виде.
+Вызовите `GoBridgeTransport.openTelegram(directory:slot:key:library:apiID:apiHash:)` для отдельного UUID и 32-байтного ключа из Keychain. Параметр `library` указывает на подписанный исполняемый файл TDLib в составе приложения. В комплекте для Mac библиотека из каталога Telegram предназначена для Apple Silicon и macOS 27+. На других конфигурациях приложите подходящую сборку TDLib. Не открывайте тот же профиль через другой транспорт одновременно. Постоянный кеш Direct зашифрован. Рабочие файлы TDLib во время скачивания или генерации могут находиться на диске в открытом виде.
 
-Метод `transport.uploadStream(key:name:source:size:)` читает из открытого FileHandle. Для получения файла используйте `transport.downloadStream(key:id:destination:)`. Передайте обработчик `progress` для прогресса по фазам. Владельцем файловых дескрипторов остаётся приложение. После отмены или ошибки удалите частично записанный результат. При SEND_UNCONFIRMED сверьтесь с историей перед новой попыткой. См. CORE.md в архиве SDK.
+Метод `transport.uploadStream(key:name:source:size:)` читает из открытого FileHandle. Для получения файла используйте `transport.downloadStream(key:id:destination:)`. Передайте обработчик `progress` для прогресса по фазам. Владельцем файловых дескрипторов остаётся приложение. При явной отмене удалите частичный результат. После перезапуска сохраните его для проверки и продолжения. При SEND_UNCONFIRMED сверьтесь с историей перед новой попыткой. См. CORE.md в архиве SDK.
+
+## Возобновление и архив Telegram Direct
+
+После открытия рабочего профиля вызовите `try await transport.listTransfers()`. Для `staging` передайте исходный файл в `resumeUpload(transferId:source:)`. Для `paused` или `ready` откройте частичный файл на чтение и запись и вызовите `resumeDownload(transferId:destination:)`. Не меняйте файл во время операции. Команда `discardTransfer(transferId:)` удаляет задание. При `uncertain` сначала сверьтесь с историей.
+
+В `MobileBackup` используйте `provider: .telegram`. Восстановленный профиль открывается через `GoBridgeTransport.openRestoredTelegram(directory:slot:key:)`. Сведения о ключах и составе архива в [BACKUP.md](BACKUP.md). Эти методы относятся к PingVelaDirect. Для отдельного продукта PingVelaTelegram формат профиля другой.

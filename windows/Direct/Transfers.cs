@@ -106,7 +106,7 @@ public sealed partial class DirectClient
             }
             return offset;
         }
-        finally { await ReleaseTransferAsync(transferId).ConfigureAwait(false); }
+        finally { if (status.State != "paused") await ReleaseTransferAsync(transferId).ConfigureAwait(false); }
     }
 
     private async Task<Transfer> PollAsync(string transferId, CancellationToken token)

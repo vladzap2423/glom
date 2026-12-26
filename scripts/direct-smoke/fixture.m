@@ -109,7 +109,7 @@ void td_json_client_send(void *c, const char *s) {
           @"content" : @{
             @"@type" : @"messageDocument",
             @"document" :
-                @{@"file_name" : @"isolated.bin", @"document" : @{@"id" : @4, @"size" : d[@"length"] ?: @0}}
+                @{@"file_name" : @"isolated.bin", @"document" : @{@"id" : @4, @"size" : d[@"length"] ?: @0, @"remote": @{@"unique_id":@"fixture-document"}}}
           }
         };
         reply = [op isEqual:@"getMessage"] ? m : @{@"messages" : @[ m ]};

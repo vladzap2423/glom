@@ -23,6 +23,20 @@ private final class BoundMobileClient: MobileBridgeClient, @unchecked Sendable {
 }
 
 public extension GoBridgeTransport {
+    /// Opens a Telegram profile restored from backup without starting TDLib authorization.
+    static func openRestoredTelegram(directory: URL, slot: UUID, key: Data) throws -> GoBridgeTransport {
+        guard directory.isFileURL, directory.path.hasPrefix("/"), key.count == 32,
+              slot.uuidString != "00000000-0000-0000-0000-000000000000" else {
+            throw PingVelaError("INVALID_CONFIG")
+        }
+        var error: NSError?
+        guard let client = PVBridgeOpen("Telegram", directory.path, slot.uuidString.lowercased(), key, &error), error == nil else {
+            let code = error?.localizedDescription ?? ""
+            throw PingVelaError(["INVALID_CONFIG", "STORAGE_ERROR", "RESTORED_READ_ONLY"].contains(code) ? code : "BRIDGE_ERROR")
+        }
+        return try GoBridgeTransport(provider: .telegram, slot: slot, client: BoundMobileClient(client))
+    }
+
     /// Use a signed TDLib from the host application bundle. Run outside the main actor.
     static func openTelegram(directory: URL, slot: UUID, key: Data, library: URL,
                              apiID: Int32, apiHash: String) throws -> GoBridgeTransport {
