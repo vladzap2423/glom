@@ -11,7 +11,8 @@ public final class GoBridgeTransportTest {
     public static void run() throws IOException {
         UUID slot = UUID.randomUUID();
         byte[] key = new byte[32];
-        GoBridgeTransport transport = GoBridgeTransport.open("MAX", new File("/tmp/test"), slot, key);
+        File temp = new File(System.getProperty("java.io.tmpdir")).getAbsoluteFile();
+        GoBridgeTransport transport = GoBridgeTransport.open("MAX", new File(temp, "test"), slot, key);
         PingVela api = new PingVela(transport);
         if (!api.listAccounts().get(0).id.equals(slot.toString())) throw new AssertionError();
         if (!api.account(slot).sendWithReceipt("k", "hello", null).receipt.equals("submitted"))
@@ -44,7 +45,7 @@ public final class GoBridgeTransportTest {
             if (!"BRIDGE_CLOSED".equals(e.code)) throw e;
         }
         testTelegram(slot);
-        try (GoBridgeTransport restored = GoBridgeTransport.openRestoredTelegram(new File("/tmp/restored"), slot, key)) {
+        try (GoBridgeTransport restored = GoBridgeTransport.openRestoredTelegram(new File(temp, "restored"), slot, key)) {
             Models.Account account = new PingVela(restored).listAccounts().get(0);
             if (!"Telegram".equals(account.source) || !slot.toString().equals(account.id)) throw new AssertionError();
         }
