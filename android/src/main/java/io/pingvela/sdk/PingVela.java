@@ -8,6 +8,10 @@ import io.pingvela.sdk.Models.Match;
 import io.pingvela.sdk.Models.Message;
 import io.pingvela.sdk.Models.Status;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -71,6 +75,29 @@ public final class PingVela {
             throws IOException {
         return call(prefix + "chats", input("source", source, "unread", unread, "query", query,
                 "take", take, "offset", offset), data -> Models.list(data, Chat::new));
+    }
+
+    private static boolean validChangeKey(String key) {
+        return key != null && !key.trim().isEmpty() && key.getBytes(StandardCharsets.UTF_8).length <= 2048;
+    }
+
+    /** Reads up to 64 distinct chat keys from this profile's local snapshot. */
+    public List<Chat> chatsByKeys(List<String> keys) throws IOException {
+        if (keys == null || keys.isEmpty() || keys.size() > 64)
+            throw new PingVelaException("INVALID_INPUT", 0);
+        List<String> requested = new ArrayList<>(keys);
+        HashSet<String> unique = new HashSet<>();
+        for (String key : requested) {
+            if (!validChangeKey(key) || !unique.add(key))
+                throw new PingVelaException("INVALID_INPUT", 0);
+        }
+        return call(prefix + "chats", input("keys", requested, "take", requested.size()), data -> {
+            List<Chat> chats = Models.list(data, Chat::new);
+            for (Chat chat : chats) {
+                if (!unique.remove(chat.key)) throw new IllegalArgumentException("Unexpected chat key");
+            }
+            return chats;
+        });
     }
 
     public List<Message> messages(String key) throws IOException {
@@ -196,10 +223,84 @@ public final class PingVela {
         }
     }
 
-    public Change changes(String since, Integer waitMs) throws IOException {
+    public static final class ChangeEvent {
+        public final String kind;
+        /** Absent on profile-wide connection and names changes. */
+        public final String key;
+
+        private ChangeEvent(Object value) {
+            Map<?, ?> data = Models.object(value);
+            kind = Models.required(data.get("kind"), String.class);
+            key = data.get("key") == null ? null : Models.required(data.get("key"), String.class);
+            switch (kind) {
+                case "chat": case "messages": case "outbox": case "read": case "draft":
+                    if (!validChangeKey(key)) throw new IllegalArgumentException();
+                    break;
+                case "connection": case "names":
+                    if (key != null) throw new IllegalArgumentException();
+                    break;
+                default: throw new IllegalArgumentException();
+            }
+        }
+    }
+
+    public static final class ChangeBatch {
+        public final String cursor;
+        public final boolean changed;
+        /** Reload the whole local snapshot before advancing the cursor when true. */
+        public final boolean reset;
+        public final List<ChangeEvent> events;
+
+        private ChangeBatch(Object value) {
+            Change change = new Change(value);
+            cursor = change.cursor;
+            changed = change.changed;
+            events = details(Models.object(value), changed);
+            reset = Boolean.TRUE.equals(Models.object(value).get("reset")) || (changed && events.isEmpty());
+        }
+
+        /** Null requires a full refresh, an empty list means no changes. */
+        public List<String> affectedChatKeys() {
+            if (reset) return null;
+            List<String> keys = new ArrayList<>();
+            for (ChangeEvent event : events) {
+                if (event.key == null || "outbox".equals(event.kind)) return null;
+                if (!keys.contains(event.key)) {
+                    if (keys.size() == 64) return null;
+                    keys.add(event.key);
+                }
+            }
+            return Collections.unmodifiableList(keys);
+        }
+
+        private static List<ChangeEvent> details(Map<?, ?> data, boolean changed) {
+            // Older bridges omit reset/events. Never apply an incomplete delta.
+            if (!changed || !Boolean.FALSE.equals(data.get("reset")) ||
+                    !(data.get("events") instanceof List) || ((List<?>) data.get("events")).size() > 256)
+                return Collections.emptyList();
+            try {
+                return Models.list(data.get("events"), ChangeEvent::new);
+            } catch (IllegalArgumentException invalidEvent) {
+                return Collections.emptyList();
+            }
+        }
+    }
+
+    private static Map<String, Object> changeInput(String since, Integer waitMs) throws IOException {
         if (waitMs != null && (waitMs < 0 || waitMs > 20_000))
             throw new PingVelaException("INVALID_INPUT", 0);
-        return call(prefix + "changes", input("since", since, "waitMs", waitMs), Change::new);
+        return input("since", since, "waitMs", waitMs);
+    }
+
+    public Change changes(String since, Integer waitMs) throws IOException {
+        return call(prefix + "changes", changeInput(since, waitMs), Change::new);
+    }
+
+    /** Requests local invalidations without changing the legacy changes() wire format. */
+    public ChangeBatch changeBatch(String since, Integer waitMs) throws IOException {
+        Map<String, Object> request = changeInput(since, waitMs);
+        request.put("details", true);
+        return call(prefix + "changes", request, ChangeBatch::new);
     }
 
     public byte[] avatarBytes(String key) throws IOException {

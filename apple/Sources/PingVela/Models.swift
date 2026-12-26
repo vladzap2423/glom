@@ -145,6 +145,35 @@ public struct Changes: Codable, Equatable, Sendable {
     public let changed: Bool
 }
 
+/// Direct change notifications invalidate cached rows. A missing reset flag means
+/// that the peer predates detailed notifications and needs a complete refresh.
+public struct ChangeBatch: Codable, Equatable, Sendable {
+    public struct Event: Codable, Equatable, Sendable {
+        public let kind: String
+        public let key: String?
+    }
+    public let cursor: String
+    public let changed: Bool
+    public let reset: Bool?
+    public let events: [Event]?
+
+    /// nil means reload the list. An empty array means nothing changed.
+    public var affectedChatKeys: [String]? {
+        if reset == true { return nil }
+        guard changed else { return [] }
+        guard reset == false, let events, !events.isEmpty, events.count <= 256 else { return nil }
+        var keys = [String]()
+        var seen = Set<String>()
+        for event in events {
+            guard ["chat", "messages", "read", "draft"].contains(event.kind),
+                  let key = event.key, !key.isEmpty, key.utf8.count <= 2048 else { return nil }
+            if seen.insert(key).inserted { keys.append(key) }
+            if keys.count > 64 { return nil }
+        }
+        return keys
+    }
+}
+
 public struct QueuedMessage: Codable, Equatable, Sendable {
     public enum State: String, Codable, Sendable { case queued, sending, sent, uncertain, cancelled }
     public let requestId: String

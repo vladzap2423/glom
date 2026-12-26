@@ -86,6 +86,14 @@ public final class MobileCheck extends Instrumentation {
                 PingVela api = new PingVela(transport).account(slot);
                 if (!api.chats().isEmpty() || !provider.equals(api.status().get(0).source))
                     throw new AssertionError("Wrong profile");
+                PingVela.ChangeBatch initial = api.changeBatch("", 0);
+                PingVela.ChangeBatch idle = api.changeBatch(initial.cursor, 0);
+                if (!initial.changed || !initial.reset || !initial.events.isEmpty() ||
+                        idle.changed || idle.reset || !idle.events.isEmpty())
+                    throw new AssertionError("Wrong local change cursor");
+                String absent = Json.encode(Arrays.asList(provider, slot.toString(), "fixture"));
+                if (!api.chatsByKeys(Collections.singletonList(absent)).isEmpty())
+                    throw new AssertionError("Unexpected local chat");
                 Models.AuthState form = api.auth(slot, PingVela.AuthOp.BEGIN, Collections.singletonMap("method","phone"));
                 if (!"phone".equals(form.step) || form.qr != null || form.pairingCode != null)
                     throw new AssertionError("Expected offline phone entry");

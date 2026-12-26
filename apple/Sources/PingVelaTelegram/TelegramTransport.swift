@@ -487,6 +487,7 @@ public actor TelegramTransport: PingVelaTransport {
             return try encode([["source": "Telegram", "label": label, "time": NSNull(),
                                 "connected": state == "connectionStateReady" || state == "connectionStateUpdating"] as [String: Any]])
         case "chats":
+            if input["keys"] != .null { throw PingVelaError("UNSUPPORTED_OPTION") }
             let offset = max(0, Int(input["offset"].int))
             let take = input["take"].int == 0 ? 100 : max(1, min(250, Int(input["take"].int)))
             guard offset <= Int(Int32.max) - take else { throw PingVelaError("INVALID_INPUT") }

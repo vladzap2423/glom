@@ -55,6 +55,13 @@ struct MobileSmoke {
             active.append(transport)
             let api = PingVela(transport:transport).scoped(to:slot)
             let chats = try await api.chats()
+            let initial = try await api.changeBatch(waitMs: 0)
+            precondition(initial.reset == true && initial.affectedChatKeys == nil)
+            let next = try await api.changeBatch(since: initial.cursor, waitMs: 0)
+            precondition(next.reset == false && next.affectedChatKeys == [])
+            let key = #"["\#(provider.rawValue)","\#(slot.uuidString.lowercased())","fixture"]"#
+            let targeted = try await api.chatsByKeys([key])
+            precondition(targeted.isEmpty)
             let status = try await api.status()
             precondition(chats.isEmpty && status.first?.source == provider.rawValue)
             let form = try await api.auth(account: slot, op: .begin, fields: ["method":"phone"])

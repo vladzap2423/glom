@@ -20,6 +20,8 @@ private struct UploadInput: Encodable {
     let kind: UploadKind?; let duration: Int?
 }
 private struct ChangesInput: Encodable { let since: String?; let waitMs: Int? }
+private struct BatchInput: Encodable { let since: String?; let waitMs: Int?; let details: Bool }
+private struct ChatKeysInput: Encodable { let keys: [String]; let take: Int }
 private struct ReactInput: Encodable { let key: String; let id: String; let emoji: String }
 private struct ReadInput: Encodable {
     let key: String
@@ -211,6 +213,22 @@ public struct PingVela: Sendable {
         return try await call(operation("upload"), UploadInput(key: key, name: name,
             base64: data.base64EncodedString(), caption: caption, reply: reply, kind: kind, duration: duration))
     }
+    /// Optional Direct capability. Keep the previous cursor until the rows are applied.
+    public func changeBatch(since: String? = nil, waitMs: Int? = nil) async throws -> ChangeBatch {
+        if let waitMs, !(0...20000).contains(waitMs) { throw PingVelaError("INVALID_INPUT") }
+        return try await call(operation("changes"), BatchInput(since: since, waitMs: waitMs, details: true))
+    }
+
+    /// Scoped Direct read. A peer that ignores the filter may never supply unrelated chats.
+    public func chatsByKeys(_ keys: [String]) async throws -> [Chat] {
+        guard (1...64).contains(keys.count), keys.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 2048 }),
+              Set(keys).count == keys.count else { throw PingVelaError("INVALID_INPUT") }
+        let rows: [Chat] = try await call(operation("chats"), ChatKeysInput(keys: keys, take: keys.count))
+        var allowed = Set(keys)
+        guard rows.allSatisfy({ allowed.remove($0.key) != nil }) else { throw PingVelaError("BAD_RESPONSE") }
+        return rows
+    }
+
     public func changes(since: String? = nil, waitMs: Int? = nil) async throws -> Changes {
         guard waitMs == nil || (0...20000).contains(waitMs!) else { throw PingVelaError("INVALID_INPUT") }
         return try await call(operation("changes"), ChangesInput(since: since, waitMs: waitMs))

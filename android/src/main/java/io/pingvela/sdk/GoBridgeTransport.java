@@ -68,11 +68,22 @@ public final class GoBridgeTransport implements Transport, Closeable {
             try {
                 if (file.isAbsolute() && "libtdjson.so".equals(file.getName()) &&
                         path.equals(file.getCanonicalPath()) &&
+                        noLinkedParent(file.toPath()) &&
                         java.nio.file.Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
                         file.canRead()) return path;
             } catch (IOException | SecurityException ignored) { /* Never include paths in errors. */ }
         }
         throw new IllegalArgumentException("Invalid TDLib library");
+    }
+
+    // On Windows getCanonicalPath() can preserve a directory symlink.
+    // Inspect each ancestor separately before passing the library to the bridge.
+    private static boolean noLinkedParent(java.nio.file.Path file) {
+        for (java.nio.file.Path parent = file.getParent(); parent != null; parent = parent.getParent()) {
+            if (!java.nio.file.Files.isDirectory(parent, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                    java.nio.file.Files.isSymbolicLink(parent)) return false;
+        }
+        return true;
     }
 
     private interface Opener {

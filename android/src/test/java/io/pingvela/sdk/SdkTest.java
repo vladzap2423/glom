@@ -4,7 +4,10 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -14,6 +17,8 @@ public final class SdkTest {
         testProvider();
         testHttp();
         testExtended();
+        testChangeBatch();
+        testChatsByKeys();
         GoBridgeTransportTest.run();
         DirectTransfersTest.run();
     }
@@ -37,6 +42,102 @@ public final class SdkTest {
         check(client.listAccounts().get(0).id.equals(id.toString()));
         client.account(id).markRead("chat", null, false);
         check(client.auth(id, PingVela.AuthOp.BEGIN, Collections.emptyMap()).fields.get(0).id.equals("phone"));
+    }
+
+    private static void testChangeBatch() throws IOException {
+        UUID slot = UUID.randomUUID();
+        PingVela api = new PingVela((path, request) -> {
+            check(path.equals("accounts/" + slot + "/changes"));
+            check(Integer.valueOf(0).equals(request.get("waitMs")));
+            if (!request.containsKey("details")) {
+                check("legacy".equals(request.get("since")));
+                return PingVela.input("cursor", "b", "changed", true);
+            }
+            check(Boolean.TRUE.equals(request.get("details")));
+            Map<String, Object> response = PingVela.input("cursor", "b", "changed", true, "reset", false);
+            switch ((String) request.get("since")) {
+                case "a": response.put("events", Arrays.asList(
+                        PingVela.input("kind", "messages", "key", "k"), PingVela.input("kind", "connection"))); break;
+                case "repeated": case "tooManyKeys": case "tooManyEvents":
+                    String mode = (String) request.get("since");
+                    int count = "tooManyEvents".equals(mode) ? 257 : 256;
+                    List<Map<String, Object>> events = new ArrayList<>();
+                    int unique = "tooManyKeys".equals(mode) ? 65 : 64;
+                    String[] kinds = {"chat", "messages", "read", "draft"};
+                    for (int i = 0; i < count; i++) {
+                        events.add(PingVela.input("kind", kinds[i / 64 % kinds.length], "key", "key-" + (i % unique)));
+                    }
+                    response.put("events", events);
+                    break;
+                case "keys":
+                    response.put("events", Arrays.asList(PingVela.input("kind", "messages", "key", "k"),
+                            PingVela.input("kind", "read", "key", "k"), PingVela.input("kind", "chat", "key", "m")));
+                    break;
+                case "b": response.put("changed", false); break;
+                case "legacy": response.remove("reset"); break;
+                case "missing": break;
+                case "reset": response.put("reset", true);
+                    response.put("events", Collections.singletonList(PingVela.input("kind", "read", "key", "k"))); break;
+                case "incomplete": response.put("events", Arrays.asList(
+                        PingVela.input("kind", "chat", "key", "k"), PingVela.input("kind", "messages"))); break;
+                default: throw new AssertionError();
+            }
+            return response;
+        }).account(slot);
+        check(api.changes("legacy", 0).changed);
+        PingVela.ChangeBatch batch = api.changeBatch("a", 0);
+        check(batch.cursor.equals("b") && batch.changed && !batch.reset && batch.events.size() == 2);
+        check("messages".equals(batch.events.get(0).kind) && "k".equals(batch.events.get(0).key));
+        check("connection".equals(batch.events.get(1).kind) && batch.events.get(1).key == null);
+        check(batch.affectedChatKeys() == null);
+        check(Arrays.asList("k", "m").equals(api.changeBatch("keys", 0).affectedChatKeys()));
+        PingVela.ChangeBatch repeated = api.changeBatch("repeated", 0);
+        check(repeated.events.size() == 256 && repeated.affectedChatKeys().size() == 64);
+        check(api.changeBatch("tooManyKeys", 0).affectedChatKeys() == null);
+        check(api.changeBatch("tooManyEvents", 0).affectedChatKeys() == null);
+        PingVela.ChangeBatch idle = api.changeBatch("b", 0);
+        check(idle.affectedChatKeys().isEmpty());
+        check(!idle.changed && !idle.reset && idle.events.isEmpty());
+        for (String since : Arrays.asList("legacy", "missing", "reset", "incomplete")) {
+            PingVela.ChangeBatch full = api.changeBatch(since, 0);
+            check(full.changed && full.reset && full.events.isEmpty() && full.affectedChatKeys() == null);
+        }
+        for (int invalid : new int[]{-1, 20001}) {
+            try {
+                api.changeBatch("a", invalid);
+                throw new AssertionError();
+            } catch (PingVelaException e) { check("INVALID_INPUT".equals(e.code)); }
+        }
+    }
+
+    private static void testChatsByKeys() throws IOException {
+        UUID slot = UUID.randomUUID();
+        List<String> keys = new ArrayList<>();
+        for (int n = 0; n < 64; n++) keys.add("room-" + n);
+        PingVela api = new PingVela((path, input) -> {
+            check(path.equals("accounts/" + slot + "/chats"));
+            check(keys.equals(input.get("keys")) && Integer.valueOf(64).equals(input.get("take")));
+            return Collections.singletonList(PingVela.input("key", "room-63", "source", "MAX",
+                    "account", slot.toString(), "id", "63", "title", "Test", "hasGap", false));
+        }).account(slot);
+        check("room-63".equals(api.chatsByKeys(keys).get(0).key));
+        keys.add("room-64");
+        PingVela invalid = new PingVela((path, input) -> { throw new AssertionError(path); });
+        List<List<String>> bad = Arrays.asList(null, Collections.emptyList(), Collections.singletonList(null),
+                Collections.singletonList(""), Collections.singletonList("  "), Arrays.asList("k", "k"),
+                Collections.singletonList(String.join("", Collections.nCopies(1025, "Я"))), keys);
+        for (List<String> value : bad) {
+            try {
+                invalid.chatsByKeys(value);
+                throw new AssertionError();
+            } catch (PingVelaException e) { check("INVALID_INPUT".equals(e.code)); }
+        }
+        PingVela old = new PingVela((path, input) -> Collections.singletonList(PingVela.input(
+                "key", "unrelated", "source", "MAX", "account", "a", "id", "2", "title", "Test", "hasGap", false)));
+        try {
+            old.chatsByKeys(Collections.singletonList("requested"));
+            throw new AssertionError();
+        } catch (PingVelaException e) { check("INVALID_RESPONSE".equals(e.code)); }
     }
 
     private static void testExtended() throws IOException {
