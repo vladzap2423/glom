@@ -120,7 +120,10 @@ class Service {
   async auth(slot, input) {
     const a = this.get(slot)
     check(['begin', 'answer', 'poll'].includes(input.op))
+    if (input.op === 'begin' && ['phone', 'qr'].includes(input.fields?.method)) a.linking = true
     const state = await this.sdk(a, 'auth', input)
+    if (input.fields?.method === 'cancel' || ['ready', 'phone', 'disconnected'].includes(state.step))
+      a.linking = false
     check(!a.controller.signal.aborted, 'CLOSED')
     if (state.step === 'ready') {
       a.p.ready = true
@@ -157,12 +160,21 @@ class Service {
       const patch = await this.sdk(a, 'chats', { keys: [...keys], take: keys.size })
       if (a.controller.signal.aborted) return
       // Older bridges may ignore filters. Never merge unexpected or missing rows.
-      if (Array.isArray(patch) && patch.length === keys.size &&
-          new Set(patch.map(c => c.key)).size === keys.size && patch.every(c => keys.has(c.key))) {
-        const rows = a.rows.filter(c => !keys.has(c.key)).concat(patch)
-        rows.sort((x, y) => (y.lastTime || 0) - (x.lastTime || 0) ||
-          (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
-        return this.applyRows(a, rows, new Set(rows.map(c => c.key)))
+      if (
+        Array.isArray(patch) &&
+        patch.length === keys.size &&
+        new Set(patch.map((c) => c.key)).size === keys.size &&
+        patch.every(
+          (c) =>
+            keys.has(c.key) &&
+            a.rows.some((old) => old.key === c.key && (old.lastTime || 0) <= (c.lastTime || 0))
+        )
+      ) {
+        const rows = a.rows.filter((c) => !keys.has(c.key)).concat(patch)
+        rows.sort(
+          (x, y) => (y.lastTime || 0) - (x.lastTime || 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
+        )
+        return this.applyRows(a, rows, new Set(rows.map((c) => c.key)))
       }
     }
     const rows = [],
@@ -189,19 +201,25 @@ class Service {
     const fresh = a.loaded
     a.loaded = true
     this.publish()
-    if (fresh)
-      for (const chat of visible(a.p, rows)) {
-        const old = previous.get(chat.key)
-        if (
-          !chat.lastId ||
-          old?.lastId === chat.lastId ||
-          (!chat.unread && !this.vault.data.settings.automatic) ||
-          chat.lastTime < Math.max(old?.lastTime || 0, (a.started || Date.now()) - 10000)
-        )
-          continue
-        const pending = a.pendingIncoming.get(chat.key)
-        a.pendingIncoming.set(chat.key, { chat, old: pending ? pending.old : old, attempts: 0 })
-      }
+    for (const chat of visible(a.p, rows)) {
+      const marked = chat.pref.beacon && chat.pref.beacon.head !== chat.lastId
+      if (!fresh && !marked) continue
+      const old = previous.get(chat.key)
+      if (
+        !chat.lastId ||
+        old?.lastId === chat.lastId ||
+        (!chat.unread && !chat.pref.beacon && !this.vault.data.settings.automatic) ||
+        (!marked && chat.lastTime < Math.max(old?.lastTime || 0, (a.started || Date.now()) - 10000))
+      )
+        continue
+      const pending = a.pendingIncoming.get(chat.key)
+      a.pendingIncoming.set(chat.key, {
+        chat,
+        old: pending ? pending.old : old,
+        attempts: 0,
+        silent: !fresh || chat.lastTime < a.started - 10000,
+      })
+    }
     this.drainIncoming(a)
   }
   // The chat list can change before the corresponding message reaches the
@@ -219,7 +237,7 @@ class Service {
       active++
       job.running = true
       job.attempts++
-      this.incoming(a, job.chat, job.old)
+      this.incoming(a, job.chat, job.old, job.silent)
         .catch(() => false)
         .then((complete) => {
           if (a.pendingIncoming.get(key) !== job) return
@@ -228,7 +246,7 @@ class Service {
         })
     }
   }
-  async incoming(a, chat, old) {
+  async incoming(a, chat, old, silent = false) {
     const key = chat.key
     const generation = this.previewGeneration
     const msgs = await this.call(a.p.slot, 'messages', {
@@ -247,6 +265,13 @@ class Service {
       a.revision++
       this.publish()
     }
+    const pref = a.p.chats[key]
+    if (pref?.beacon && pref.beacon.head !== chat.lastId && latest.author !== 'Вы' && !latest.outgoing) {
+      pref.beacon = { head: chat.lastId, until: 0 }
+      this.vault.save()
+      this.publish()
+    }
+    if (silent) return true
     if (current.unread && latest.author !== 'Вы' && !latest.outgoing && !a.p.chats[key]?.muted)
       this.notify(a.p, current, latest)
     if (generation === this.previewGeneration && this.vault.data.settings.automatic)
@@ -269,22 +294,30 @@ class Service {
       if (!a.started) a.started = Date.now()
       const fresh = !a.cursor
       const change = await this.sdk(a, 'changes', {
-        since: a.cursor || '', waitMs: !fresh && this.running ? 1200 : 0, details: true,
+        since: a.cursor || '',
+        waitMs: !fresh && this.running ? 1200 : 0,
+        details: true,
       })
       if (a.controller.signal.aborted) return
       if (change.changed || fresh) {
         let keys
         const events = change.events
-        if (!fresh && change.reset === false && a.p.source !== 'Telegram' &&
-            Array.isArray(events) && events.length && events.length <= 64 &&
-            events.every(e => ['messages', 'chat', 'read', 'draft'].includes(e.kind))) {
+        if (
+          !fresh &&
+          change.reset === false &&
+          a.p.source !== 'Telegram' &&
+          Array.isArray(events) &&
+          events.length &&
+          events.length <= 64 &&
+          events.every((e) => ['messages', 'chat', 'read', 'draft'].includes(e.kind))
+        ) {
           for (const e of events) forProfile(a.p, e.key)
-          keys = new Set(events.map(e => e.key))
+          keys = new Set(events.map((e) => e.key))
         }
         await this.refresh(a, keys)
         a.cursor = change.cursor
       } else this.drainIncoming(a)
-      if (!a.lastCheck || Date.now() - a.lastCheck > 10000) {
+      if (!a.linking && (!a.lastCheck || Date.now() - a.lastCheck > 10000)) {
         const was = a.online,
           err = a.error,
           phone = a.p.phone
@@ -323,8 +356,7 @@ class Service {
       }
     } finally {
       a.checking = false
-      if (this.running && !a.controller.signal.aborted)
-        a.nextPoll = setTimeout(() => this.tick(a), delay)
+      if (this.running && !a.controller.signal.aborted) a.nextPoll = setTimeout(() => this.tick(a), delay)
     }
   }
   start() {
@@ -514,7 +546,24 @@ class Service {
       c = a.rows.find((c) => c.key === key)
     check(c, 'INVALID_CHAT')
     const pref = (p.chats[key] ??= {})
-    if (action === 'remove') {
+    if (action === 'beacon') {
+      check(['hour', 'tomorrow', 'done', 'focus'].includes(value))
+      const tomorrow = new Date()
+      tomorrow.setDate(tomorrow.getDate() + 1)
+      tomorrow.setHours(9, 0, 0, 0)
+      pref.beacon = {
+        head: c.lastId || c.lastTime,
+        until:
+          value === 'hour'
+            ? Date.now() + 3600000
+            : value === 'tomorrow'
+              ? tomorrow.getTime()
+              : value === 'done'
+                ? null
+                : 0,
+      }
+    } else if (action === 'remove') {
+      delete pref.beacon
       pref.until = Math.max(Date.now(), c.lastTime || 0)
       delete pref.pinned
       delete pref.archived

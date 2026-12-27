@@ -1813,3 +1813,13 @@ dialog.fullscreenMedia {background:#000}
 }
 .outlineSetting .outlinePalette button { color: #15151c; }
 .outlineSetting .outlinePalette button[aria-pressed='true'] { outline-color: var(--outline-color); }
+
+.codeInfo {display:grid;gap:7px}
+.beaconGrid {display:grid;grid-template-columns: 35% minmax(0,1fr);height:min(55vh,460px);gap:12px}
+.beaconGrid>div,.beaconGrid section,.beaconPreview {overflow:auto;min-height:0}
+.beaconGrid section {display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere}
+.beaconGrid small {display:block;color:var(--muted);font-size:11px}
+.beaconPreview {flex:1}
+.beaconPreview p {background:var(--incoming);padding:9px 12px;border-radius:12px;margin:0 0 5px}
+.beaconGrid footer {display:flex;flex-wrap:wrap;gap:6px}
+.beaconGrid footer button {padding:6px 10px;min-height:32px;font-size:12px}

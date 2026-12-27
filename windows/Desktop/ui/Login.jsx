@@ -37,6 +37,17 @@ export function Login({ existing, profiles, back, success, settings }) {
     pair = auth.pairingCode,
     phoneStep = step === 'phone' && !pair,
     telegram = source === 'Telegram' && !existing
+  const maxCode = step === 'max-code'
+  const length = auth.codeLength || 6
+  const valid = maxCode ? /^[0-9]+$/.test(value) && value.length === length : !!value
+  const [now, tick] = useState(Date.now)
+  const seconds = Math.max(0, Math.ceil(((auth.deadline || 0) - now) / 1000))
+  const canRetry = maxCode && auth.requestCountLeft !== 0 && auth.deadline != null
+  useEffect(() => {
+    if (!canRetry || !seconds) return
+    const t = setInterval(() => tick(Date.now()), 250)
+    return () => clearInterval(t)
+  }, [canRetry, seconds > 0])
   const need = telegram && (!/^\d{1,10}$/.test(apiId) || !/^[a-fA-F0-9]{32}$/.test(apiHash))
   useEffect(
     () => () => {
@@ -109,20 +120,46 @@ export function Login({ existing, profiles, back, success, settings }) {
         if (telegram) credentials.current = { apiId, apiHash }
       }
       const slotId = slot.current
-      const next =
-        op === 'verify'
-          ? await invoke('verify', { slot: slotId, url: auth.verificationUrl })
-          : await invoke('auth', { slot: slotId, input: { op, fields } })
+      let next
+      try {
+        next =
+          op === 'verify'
+            ? await invoke('verify', { slot: slotId, url: auth.verificationUrl })
+            : await invoke('auth', { slot: slotId, input: { op, fields } })
+      } catch (e) {
+        if (
+          source !== 'MAX' ||
+          (op !== 'verify' && !fields.resend) ||
+          !live.current ||
+          slot.current !== slotId
+        )
+          throw e
+        next = await invoke('auth', { slot: slotId, input: { op: 'poll', fields: {} } })
+        if (!next.step || next.step === 'max-verify') throw e
+        if (fields.resend && !next.resent)
+          setError('Не удалось подтвердить повторный запрос. Проверьте код на телефоне.')
+      }
       if (!live.current || slot.current !== slotId) return
+      if (next.step === 'max-code' && next.retryAfterMs != null) {
+        const time = Date.now()
+        tick(time)
+        next = { ...next, deadline: time + Math.max(0, Math.min(next.retryAfterMs, 86400000)) }
+      }
       if (next.step === 'ready') {
         success(slotId)
         return
       }
-      setWait(!!(next.wait || next.qr || next.pairingCode) && !next.error)
+      if (op === 'poll' && !next.error) setError('')
+      setWait(next.step !== 'max-code' && !!(next.wait || next.qr || next.pairingCode) && !next.error)
       if (next.error) setError(next.note ? next.note + ' (' + next.error + ')' : errorText(next.error))
-      if (step !== next.step || op === 'answer') setValue('')
+      if (step !== next.step || (op === 'answer' && !fields.resend)) setValue('')
       setAuth(next)
     } catch (e) {
+      if (op === 'poll' && (pair || auth.qr)) {
+        setError('Восстанавливаем связь…')
+        setAuth({ ...auth })
+        return
+      }
       setError(errorText(e))
       setWait(false)
     } finally {
@@ -197,7 +234,9 @@ export function Login({ existing, profiles, back, success, settings }) {
               if (!busy)
                 phoneStep
                   ? run('begin', { method: 'phone', phone })
-                  : (field || pass) && run('answer', { [field?.id || 'password']: value })
+                  : valid &&
+                    (field || pass || maxCode) &&
+                    run('answer', { [field?.id || (maxCode ? 'code' : 'password')]: value })
             }}
           >
             <h1>{title}</h1>
@@ -298,6 +337,13 @@ export function Login({ existing, profiles, back, success, settings }) {
                       и вход по номеру телефона.
                     </p>
                     <div className="pair">{pair}</div>
+                    <button
+                      className="ghost"
+                      type="button"
+                      onClick={() => invoke('copyPair', pair).catch((e) => setError(errorText(e)))}
+                    >
+                      Скопировать код
+                    </button>
                     <p>Введите этот код в WhatsApp и дождитесь подключения.</p>
                   </>
                 ) : auth.qr ? (
@@ -324,7 +370,7 @@ export function Login({ existing, profiles, back, success, settings }) {
                       )}
                     </button>
                   </>
-                ) : field || pass ? (
+                ) : field || pass || maxCode ? (
                   <>
                     <p>
                       {pass
@@ -342,7 +388,10 @@ export function Login({ existing, profiles, back, success, settings }) {
                         type={pass && !reveal ? 'password' : 'text'}
                         placeholder={field?.label || 'Пароль'}
                         value={value}
-                        onChange={(e) => setValue(e.target.value)}
+                        inputMode={maxCode ? 'numeric' : undefined}
+                        onChange={(e) =>
+                          setValue(maxCode ? e.target.value.replace(/[^0-9]/g, '') : e.target.value)
+                        }
                       />
                       {pass && (
                         <Button
@@ -353,9 +402,31 @@ export function Login({ existing, profiles, back, success, settings }) {
                         </Button>
                       )}
                     </div>
-                    <button className="primary" disabled={!value || busy}>
+                    <button className="primary" disabled={!valid || busy}>
                       {busy ? <Spin /> : 'Подтвердить'}
                     </button>
+                    {maxCode && (
+                      <div className="codeInfo">
+                        <small>
+                          Цифр в коде — {length}
+                          {auth.requestCountLeft != null &&
+                            ' · Осталось запросов — ' + auth.requestCountLeft}
+                        </small>
+                        {auth.resent && <p>MAX принял запрос. Доставка кода не гарантирована.</p>}
+                        {canRetry && (
+                          <button
+                            className="ghost"
+                            type="button"
+                            disabled={busy || seconds > 0}
+                            onClick={() => {
+                              if (Date.now() >= auth.deadline) run('answer', { resend: 'true' })
+                            }}
+                          >
+                            {seconds ? 'Запросить через ' + seconds + ' с' : 'Запросить код повторно'}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="center">

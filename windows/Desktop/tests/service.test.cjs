@@ -253,8 +253,13 @@ test('Direct updates exactly the changed rows, with fallback after an expired cu
   const { svc, calls } = await fixture(t, [account], (_, op, input) => {
     if (op === 'status') return [{ connected: true }]
     if (op === 'accountPhone') return {}
-    if (op === 'changes') return { changed: true, cursor: String(++version), reset: version !== 2,
-      events: ['read', 'chat'].map(kind => ({ kind, key: rooms[1].key })) }
+    if (op === 'changes')
+      return {
+        changed: true,
+        cursor: String(++version),
+        reset: version !== 2,
+        events: ['read', 'chat'].map((kind) => ({ kind, key: rooms[1].key })),
+      }
     if (op === 'chats') return input.keys ? [{ ...rooms[1], unread: 5 }] : rooms
     throw Error('UNEXPECTED_CALL')
   })
@@ -262,11 +267,13 @@ test('Direct updates exactly the changed rows, with fallback after an expired cu
   await svc.tick(a)
   await svc.tick(a)
   assert.equal(a.rows.length, 2)
-  assert.equal(a.rows.find(c => c.key === rooms[1].key).unread, 5)
+  assert.equal(a.rows.find((c) => c.key === rooms[1].key).unread, 5)
   await svc.tick(a)
-  assert.deepEqual(calls.filter(c => c.op === 'chats').map(c => c.input.keys),
-    [undefined, [rooms[1].key], undefined])
-  assert.ok(!calls.some(c => c.op === 'markRead'))
+  assert.deepEqual(
+    calls.filter((c) => c.op === 'chats').map((c) => c.input.keys),
+    [undefined, [rooms[1].key], undefined]
+  )
+  assert.ok(!calls.some((c) => c.op === 'markRead'))
 })
 
 test('Each account waits for events independently, closes without scheduling another wait', async (t) => {
@@ -293,6 +300,46 @@ test('Each account waits for events independently, closes without scheduling ano
   await svc.close()
   const n = calls.length
   gate.resolve({ changed: true, cursor: 'late' })
-  await new Promise(resolve => setTimeout(resolve, 50))
+  await new Promise((resolve) => setTimeout(resolve, 50))
   assert.equal(calls.length, n)
+})
+
+test('Beacon isolates profiles, reopens on incoming only and never marks preview read', async (t) => {
+  const one = profile(),
+    two = profile()
+  const { svc, calls } = await fixture(t, [one, two], (p, op, x) => {
+    assert.equal(op, 'messages')
+    return [{ key: x.key, time: Date.now(), id: 'new', outgoing: p.slot === two.slot }]
+  })
+  const a = svc.get(one.slot),
+    b = svc.get(two.slot)
+  const c = room(one, 1),
+    d = room(two, 1)
+  a.rows = [c]
+  b.rows = [d]
+  svc.preference(one.slot, c.key, 'beacon', 'done')
+  svc.preference(two.slot, d.key, 'beacon', 'hour')
+  assert.equal(one.chats[c.key].beacon.until, null)
+  const changed = { ...c, lastId: 'new' }
+  a.rows = [changed]
+  await svc.incoming(a, changed, c)
+  assert.equal(one.chats[c.key].beacon.until, 0)
+  const sent = { ...d, lastId: 'new' }
+  b.rows = [sent]
+  await svc.incoming(b, sent, d)
+  assert.ok(two.chats[d.key].beacon.until > Date.now())
+  assert.ok(calls.every((r) => r.op === 'messages' && r.input.localOnly))
+})
+test('Direct refreshes the full list for unknown or stale partial rows', async (t) => {
+  const p = profile(),
+    first = room(p, 1),
+    second = room(p, 2)
+  const { svc, calls } = await fixture(t, [p], (_, op, x) =>
+    x.keys ? [x.keys[0] === first.key ? { ...first, lastTime: 1 } : second] : [first, second]
+  )
+  const a = svc.get(p.slot)
+  a.loaded = true
+  a.rows = [first]
+  for (const c of [second, first]) await svc.refresh(a, new Set([c.key]))
+  assert.equal(calls.filter((r) => !r.input.keys).length, 2)
 })

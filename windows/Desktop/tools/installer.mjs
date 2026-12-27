@@ -95,6 +95,7 @@ export async function installer({ dir, version, output, icon, omittedLocales = [
       })
     }
     const windows = process.platform === 'win32'
+    if (windows) defines.PV_WINDOWS_HOST = '1'
     const args = Object.entries(defines).map(
       ([name, value]) => (windows ? '/D' : '-D') + name + '=' + value
     )

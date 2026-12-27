@@ -1,4 +1,6 @@
 import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Folders'
+import { Beacon } from './Beacon'
+import { RadioTower } from 'lucide-react'
 import { FullViewer } from './Viewer'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
@@ -310,6 +312,7 @@ function App() {
     [filter, mode] = useState('all'),
     [login, auth] = useState(null),
     [config, configure] = useState(false),
+    [beacon, showBeacon] = useState(false),
     [contact, add] = useState(false),
     [menu, pop] = useState(null),
     [prompt, confirm] = useState(null),
@@ -356,6 +359,7 @@ function App() {
     auth(null)
     configure(false)
     add(false)
+    showBeacon(false)
     pop(null)
     mode('all')
     search('')
@@ -370,7 +374,7 @@ function App() {
     search('')
   }
   useEffect(() => {
-    if (loginOpen || config || contact || prompt || edit || menu) return
+    if (beacon || loginOpen || config || contact || prompt || edit || menu) return
     const switchAccount = (e) => {
       if (
         e.defaultPrevented ||
@@ -392,7 +396,7 @@ function App() {
     }
     window.addEventListener('keydown', switchAccount)
     return () => window.removeEventListener('keydown', switchAccount)
-  }, [profileList, tab, loginOpen, config, contact, prompt, edit, menu])
+  }, [beacon, profileList, tab, loginOpen, config, contact, prompt, edit, menu])
   useIncoming(settings)
   useEffect(() => {
     invoke('get').then((data) => {
@@ -555,6 +559,9 @@ function App() {
           <aside className="rail">
             <Button title="Все чаты" className={all ? 'current' : ''} onClick={() => navigate('')}>
               <Inbox />
+            </Button>
+            <Button title="Маяк" onClick={() => showBeacon(true)}>
+              <RadioTower />
             </Button>
             <div className="profiles">
               {ready.map((p, index) => (
@@ -770,6 +777,7 @@ function App() {
                 !folderEdit &&
                 !folderMenu &&
                 !config &&
+                !beacon &&
                 !contact &&
                 !prompt &&
                 !edit &&
@@ -832,6 +840,7 @@ function App() {
           login={addAccount}
         />
       )}
+      {beacon && <Beacon rows={rows} close={() => showBeacon(false)} choose={choose} />}
       {contact && ready.length > 0 && (
         <Contact profiles={ready} slot={account?.slot} choose={choose} close={() => add(false)} />
       )}

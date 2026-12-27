@@ -672,6 +672,16 @@ async function boot({
         }
         return agentState()
       }
+      case 'copyPair': {
+        check(focused() && typeof p === 'string' && /^[a-z0-9 -]{6,24}$/i.test(p))
+        const code = p.replace(/[ -]/g, '')
+        check(code.length === 8)
+        clipboard.writeText(code)
+        setTimeout(() => {
+          if (clipboard.readText() === code) clipboard.clear()
+        }, 60000).unref()
+        return
+      }
       case 'copy':
         check(focused() && typeof p === 'string' && p.length <= 100000)
         clipboard.writeText(p)

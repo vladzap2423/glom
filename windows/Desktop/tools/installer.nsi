@@ -70,8 +70,21 @@ Var RemoveFrom
   ${EndIf}
 !macroend
 
+Var Smoke
 Function .onInit
   !insertmacro Init
+!ifndef DELTA_FROM
+  ; Silent QA installs use a fixed, separate directory and never register or launch.
+  IfSilent 0 normal
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/PVSMOKE" $1
+  IfErrors normal
+  StrCpy $Smoke 1
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\PingVela-Installer-Smoke"
+  normal:
+  ClearErrors
+!endif
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "PingVela требует 64-разрядную версию Windows." /SD IDOK
     Abort
@@ -112,16 +125,31 @@ Section "PingVela"
   Goto failed
   delta_ok:
 !else
+!ifdef PV_WINDOWS_HOST
+  File /r "${APPDIR}\*"
+!else
   File /r "${APPDIR}/*"
 !endif
+!endif
+  StrCmp $Smoke 1 smoke_manifest
   WriteUninstaller "$Stage\Uninstall.exe"
+  Goto staged
+  smoke_manifest:
+  FileOpen $0 "$Stage\smoke-install.txt" w
+  FileWrite $0 "${VERSION}"
+  FileClose $0
+  staged:
   IfErrors failed
   SetOutPath "$LOCALAPPDATA\Programs"
   IfFileExists "$INSTDIR\*.*" 0 activate
+  StrCmp $Smoke 1 0 registered
+  IfFileExists "$INSTDIR\smoke-install.txt" validated foreign
+  registered:
   IfFileExists "$INSTDIR\Uninstall.exe" 0 foreign
   IfFileExists "$INSTDIR\PingVela.exe" 0 foreign
   ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
   StrCmp $0 "$INSTDIR" 0 foreign
+  validated:
   Call EnsureClosed
   IfErrors failed
   GetTempFileName $Backup "$LOCALAPPDATA\Programs"
@@ -133,10 +161,13 @@ Section "PingVela"
   Rename "$Stage" "$INSTDIR"
   IfErrors rollback
   StrCmp $Backup "" shortcuts
+  StrCmp $Smoke 1 0 +2
+  Delete "$Backup\smoke-install.txt"
   !insertmacro RemovePackage "$Backup"
   IfFileExists "$Backup\*.*" 0 shortcuts
   MessageBox MB_OK "Файлы из предыдущей установки сохранены в папке $Backup." /SD IDOK
   shortcuts:
+  StrCmp $Smoke 1 smoke_done
   SetOutPath "$INSTDIR"
   CreateShortcut "$SMPROGRAMS\PingVela.lnk" "$INSTDIR\PingVela.exe"
   CreateShortcut "$DESKTOP\PingVela.lnk" "$INSTDIR\PingVela.exe"
@@ -169,6 +200,7 @@ Section "PingVela"
   IfErrors done_update
   Exec '"$INSTDIR\PingVela.exe"'
   done_update:
+  smoke_done:
 SectionEnd
 
 Section "Uninstall"

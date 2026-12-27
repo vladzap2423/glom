@@ -35,7 +35,7 @@ async function launch(name, fn, dir) {
     try {
       await fn(w, shot, electron)
     } catch (e) {
-      await shot('failed')
+      if (name !== 'login') await shot('failed').catch(()=>{})
       throw e
     }
   } finally {
@@ -55,7 +55,15 @@ try {
       await w.getByText('WhatsApp', { exact: true }).click()
       await w.locator('input[type=tel]').fill('+12025550100')
       await w.getByText('Продолжить').click()
-      await w.getByText('ABCD-EFGH').waitFor()
+      await w.locator('.pair').waitFor()
+      await w.getByText('Скопировать код').click()
+      assert.equal(await app.evaluate(() => global.correctPair && global.expirePair(false)), true)
+      await w.getByText('Скопировать код').click()
+      assert.equal(await app.evaluate(() => global.expirePair(true)), true)
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+      await w.waitForTimeout(2100)
+      assert.equal(await app.evaluate(() => global.trayPoll), true)
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show())
       await w.getByText('Другой способ входа').click()
       await w.getByText('Войти по QR-коду').click()
       await w.locator('img.qr').waitFor()
@@ -77,9 +85,19 @@ try {
       await w.getByRole('alert').filter({ hasText: 'fixture-changed-hash' }).waitFor()
       console.log('PASS Telegram retries with corrected API ID and hash')
       await w.getByText('MAX', { exact: true }).click()
+      await w.getByText('Войти по QR-коду').click()
+      await w.locator('img.qr').waitFor()
+      await w.getByText('Другой способ входа').click()
       await w.locator('input[type=tel]').fill('+12025550100')
       await w.getByText('Продолжить').click()
-      await w.getByPlaceholder('Код подтверждения').fill('1234')
+      const code = w.getByPlaceholder('Код подтверждения')
+      await code.fill('001')
+      assert.ok(await w.getByText('Подтвердить').isDisabled())
+      assert.ok(await w.getByText(/Запросить через/).isDisabled())
+      await w.getByText('Запросить код повторно').click()
+      await w.getByText(/Осталось запросов — 0/).waitFor()
+      assert.deepEqual(await app.evaluate(() => [global.resends, global.recoveries]), [1, 1])
+      await code.fill('0012')
       await w.getByText('Подтвердить').click()
       await w.getByPlaceholder('Пароль MAX').fill('fixture-rejected')
       await w.getByTitle('Показать пароль').click()
@@ -105,6 +123,17 @@ try {
     'chats',
     async (w, shot, app) => {
       await w.locator('.chatRow').nth(8).waitFor()
+      await w.getByTitle('Маяк').click()
+      await w.locator('.beaconPreview p').nth(5).waitFor()
+      await shot('beacon10')
+      assert.equal(await w.locator('.beaconPreview p').count(), 6)
+      await w.getByText('На час', { exact: true }).click()
+      await w.getByText('Позже · 1').click()
+      await w.getByText('Готово', { exact: true }).click()
+      await w.getByText('Готово · 1').click()
+      await w.getByText('В фокус', { exact: true }).click()
+      await w.getByTitle('Закрыть диалог').click()
+      assert.ok(await app.evaluate(() => !global.calls.some((x) => x[1] === 'markRead')))
       assert.equal(await w.locator('.profile .railCount').innerText(), '3')
       assert.equal(await w.locator('.rail [title="Архив"]').count(), 0)
       await app.evaluate(({ BrowserWindow }) =>
@@ -533,6 +562,28 @@ try {
       await w.locator('dialog').getByText('Удалить из списка', { exact: true }).click()
       await w.waitForFunction(() => document.querySelectorAll('.chatRow').length === 8)
       console.log('PASS settings restored, single visible receipt and local removal')
+      await w.evaluate(async () => {
+        await window.pingvela.invoke('setting', { key: 'autoRead', value: false })
+        await window.pingvela.invoke('setting', { key: 'notify', value: true })
+      })
+      await app.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows()[0].close()
+        global.incomingTest = true
+      })
+      for (let i = 0; i < 60 && !(await app.evaluate(() => !!global.mockNotice)); i++)
+        await w.waitForTimeout(100)
+      assert.ok(
+        await app.evaluate(({ BrowserWindow }) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          if (win.isVisible() || !global.mockNotice) return false
+          global.mockNotice.emit('click')
+          return win.isVisible()
+        })
+      )
+      await w.locator('.chatHead').filter({ hasText: 'Планирование' }).waitFor()
+      await w.locator('.messages').getByText('Тест уведомления').waitFor()
+      assert.equal(await receipts(), 1)
+      console.log('PASS mocked notification reopens correct profile from tray')
     },
     b
   )

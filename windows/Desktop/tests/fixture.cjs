@@ -7,6 +7,30 @@ const root = process.env.PV_UI_TEMP
 if (!root || !path.basename(root).startsWith('pingvela-test-'))
   throw Error('Missing isolated test directory')
 app.setPath('userData', root)
+if (process.env.PV_FIXTURE === 'login') {
+  const { clipboard } = require('electron')
+  // Keep the OS clipboard untouched and advance only the pairing expiry timer.
+  let contents = ''
+  const schedule = global.setTimeout
+  clipboard.writeText = (value) => {
+    contents = value
+    global.correctPair = value === 'ABCDEFGH'
+    global.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 60000) return schedule(fn, ms, ...args)
+      global.setTimeout = schedule
+      global.expirePair = (replace) => {
+        if (replace) contents = 'other'
+        fn()
+        return contents === (replace ? 'other' : '')
+      }
+      return { unref() {} }
+    }
+  }
+  clipboard.readText = () => contents
+  clipboard.clear = () => {
+    contents = ''
+  }
+}
 const storage = {
   isEncryptionAvailable: () => true,
   encryptString: (t) => Buffer.from(t),
@@ -39,6 +63,13 @@ const snippets = [
 ]
 const now = Date.now() - 40000
 global.calls = []
+if (process.env.PV_FIXTURE === 'chats') {
+  const { Notification } = require('electron')
+  Notification.isSupported = () => true
+  Notification.prototype.show = function () {
+    global.mockNotice = this
+  }
+}
 async function open(p) {
   const key = (n) => JSON.stringify([p.source, p.slot, String(n)])
   const first = p.name === 'Работа' ? 0 : p.name === 'Личный' ? 1 : 2
@@ -96,9 +127,26 @@ async function open(p) {
       global.calls.push([p.name, op, x?.key])
       switch (op) {
         case 'changes':
-          return { changed: !x.since, cursor: '1' }
+          if (global.incomingTest && first === 1) {
+            global.incomingTest = false
+            const c = rooms[0],
+              time = Date.now()
+            Object.assign(c, { lastId: '109', lastTime: time, unread: 1, preview: 'Тест уведомления' })
+            history
+              .get(c.key)
+              .unshift({
+                key: c.key,
+                id: '109',
+                author: c.title,
+                body: c.preview,
+                time,
+                cursor: { t: time, row: 109 },
+              })
+            return { changed: true, cursor: '2' }
+          }
+          return { changed: !x.since, cursor: x.since || '1' }
         case 'chats':
-          return rooms
+          return structuredClone(rooms)
         case 'messages': {
           const rows = history.get(x.key)
           if (x.before) await new Promise((r) => setTimeout(r, 80))
@@ -112,7 +160,11 @@ async function open(p) {
           return { phone: '+1 202 555 010' + first }
         case 'auth':
           if (p.source === 'WhatsApp' && !p.ready) {
-            if (x.op === 'poll') return { step: 'wa-link', pairingCode: 'ABCD-EFGH' }
+            if (x.op === 'poll') {
+              if (!require('electron').BrowserWindow.getAllWindows()[0].isVisible())
+                global.trayPoll = true
+              return { step: 'wa-link', pairingCode: 'ABCD-EFGH' }
+            }
             if (x.fields?.method === 'phone' && x.fields.phone === '+12025550100')
               return { step: 'connecting', wait: true }
           }
@@ -120,6 +172,31 @@ async function open(p) {
             const stage =
               p.apiId === 1 ? 'initial' : p.apiHash === 'a'.repeat(32) ? 'changed-id' : 'changed-hash'
             return { step: 'phone', error: 'TELEGRAM_CONFIG', note: 'fixture-' + stage }
+          }
+          if (p.source === 'MAX' && !p.ready) {
+            if (x.fields?.method === 'phone')
+              return {
+                step: 'max-code',
+                codeLength: 4,
+                retryAfterMs: 1600,
+                requestCountLeft: 1,
+                fields: [{ id: 'code', label: 'Код подтверждения' }],
+              }
+            if (x.fields?.resend === 'true') {
+              global.resends = (global.resends || 0) + 1
+              throw Error('TIMEOUT')
+            }
+            if (global.resends && x.op === 'poll') {
+              global.recoveries = (global.recoveries || 0) + 1
+              return {
+                step: 'max-code',
+                codeLength: 4,
+                requestCountLeft: 0,
+                resent: true,
+                fields: [{ id: 'code', label: 'Код подтверждения' }],
+              }
+            }
+            if (x.fields?.code && x.fields.code !== '0012') throw Error('INVALID_LENGTH')
           }
           if (x.op === 'answer' && x.fields.code)
             return { step: 'max-password', fields: [{ id: 'password', label: 'Пароль MAX' }] }

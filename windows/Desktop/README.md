@@ -39,7 +39,26 @@ npm.cmd run start:installed
 | Содержимое `releases/WinVoice` | `voice/` | Скрипт `voice/build.sh` рассчитан на Mac с CMake и инструментами Xcode. |
 | `windows/Desktop/agents/stdio.cjs` | `agents/stdio.cjs` | Для MCP также требуется Node из WinTelegram. |
 
-Упаковка через `npm run package` и `node tools/package.mjs --stage-only` использует системную утилиту macOS `ditto`. Для проверки подготовленного пакета выполните `npm run test:packed` после этапа `--stage-only` на Mac.
+## Windows x64, сборка 0.9.39
+
+Для сборки Direct из текущего проекта добавьте Go и Zig в PATH. В PowerShell из корня выполните
+
+```powershell
+$env:CGO_ENABLED='1'
+$env:CC='zig cc -target x86_64-windows-gnu'
+$env:CXX='zig c++ -target x86_64-windows-gnu'
+Push-Location mobile
+go build -mod=readonly -trimpath -o ../releases/WinDirect/pingvela-direct.exe ./cmd/direct
+Pop-Location
+```
+
+Подготовьте WinVoice, WinVoiceRu и WinTelegram. Убедитесь, что worker.cjs и transport.cjs относятся к текущему коммиту. Задайте NSISDIR и NSIS_PLUGINSDIR для Windows NSIS и x86-unicode/nsProcess.dll. При автономной сборке PV_ELECTRON_ZIP указывает на официальный ZIP Windows x64. Сборщик сверяет его с checksums.json установленной версии Electron и распаковывает через tar.exe.
+
+Из windows/Desktop выполните npm.cmd ci, npm.cmd test, npm.cmd run test:ui, npm.cmd run package и npm.cmd run test:packed. Сценарий упаковки использует PowerShell 7 и существующий ключ DPAPI через tools/sign-windows.ps1. Для проверки без подписи доступны npm.cmd run build и node tools/package.mjs --stage-only.
+
+После подписания выполните `node tools/installer-test.mjs`. Нужны локальная база out/windows-clean-0938 и закрытые процессы PingVela. Тест использует /S /PVSMOKE и отдельную папку Programs/PingVela-Installer-Smoke без регистрации в Windows, ярлыков и запуска основного профиля. Проверяются SHA-256 всех файлов, установка с нуля, обновление 0.9.38, запуск ASAR через Electron и сохранение тестового профиля с настройками. При наличии папки до запуска тест останавливается.
+
+«Маяк» показывает непрочитанные и отложенные диалоги вне архива. «До завтра» означает 09:00 по местному времени. Предпросмотр запрашивает до шести локальных сообщений. Кнопка «Открыть чат» возвращает обычную логику чтения.
 
 ## Состав
 

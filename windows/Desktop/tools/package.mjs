@@ -112,19 +112,31 @@ async function stage() {
   const checksums = JSON.parse(
     await readFile(path.join(root, 'node_modules/electron/checksums.json'), 'utf8')
   )
-  const zip = await downloadArtifact({
-    version: devDependencies.electron,
-    artifactName: 'electron',
-    platform: 'win32',
-    arch: 'x64',
-    checksums,
-  })
+  const zip =
+    process.env.PV_ELECTRON_ZIP ||
+    (await downloadArtifact({
+      version: devDependencies.electron,
+      artifactName: 'electron',
+      platform: 'win32',
+      arch: 'x64',
+      checksums,
+    }))
   const temp = await mkdtemp(path.join(out, '.stage-'))
   try {
     const folder = path.join(temp, 'windows')
     const resources = path.join(folder, 'resources')
     await mkdir(folder)
-    await promisify(execFile)('/usr/bin/ditto', ['-x', '-k', zip, folder])
+    if (process.env.PV_ELECTRON_ZIP) {
+      const { createHash } = await import('node:crypto')
+      if (
+        createHash('sha256')
+          .update(await readFile(zip))
+          .digest('hex') !== checksums['electron-v' + devDependencies.electron + '-win32-x64.zip']
+      )
+        throw Error('Electron checksum mismatch')
+    }
+    if (process.platform === 'win32') await promisify(execFile)('tar.exe', ['-xf', zip, '-C', folder])
+    else await promisify(execFile)('/usr/bin/ditto', ['-x', '-k', zip, folder])
     await rm(path.join(resources, 'default_app.asar'), { force: true })
     // Keep the app language and Chromium's English fallback. Track exact legacy
     // package names so an upgrade leaves no orphaned locale packs.
@@ -198,5 +210,11 @@ if (archiveOnly) {
 } else await stage()
 if (!stageOnly) {
   await installer({ dir, version, output, icon, omittedLocales })
-  await sign({ file: output, version })
+  if (process.platform === 'win32') {
+    await promisify(execFile)(
+      'pwsh.exe',
+      ['-NoProfile', '-File', path.join(root, 'tools/sign-windows.ps1'), '-File', output],
+      { windowsHide: true }
+    )
+  } else await sign({ file: output, version })
 }
