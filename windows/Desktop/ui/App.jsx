@@ -1,3 +1,4 @@
+import { PhoneInput, validPhone } from './PhoneInput'
 import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Folders'
 import { Beacon } from './Beacon'
 import { RadioTower } from 'lucide-react'
@@ -61,8 +62,10 @@ function Contact({ profiles, slot, close, choose }) {
     [error, err] = useState(''),
     [busy, wait] = useState(false)
   const p = profiles.find((a) => a.slot === id)
+  const canLookup = validPhone(phone) || (p?.source === 'Telegram' && /^@\S+$/.test(phone))
   async function submit(e) {
     e.preventDefault()
+    if (!canLookup) return
     err('')
     wait(true)
     try {
@@ -111,12 +114,12 @@ function Contact({ profiles, slot, close, choose }) {
         </label>
         <label>
           {p?.source === 'Telegram' ? 'Телефон или @имя' : 'Номер телефона'}
-          <input
+          <PhoneInput
             autoFocus
+            username={p?.source === 'Telegram'}
             value={phone}
-            placeholder="+7 900 000-00-00"
-            onChange={(e) => {
-              set(e.target.value)
+            onValue={(next) => {
+              set(next)
               result(null)
               title('')
               err('')
@@ -131,7 +134,7 @@ function Contact({ profiles, slot, close, choose }) {
           </label>
         )}
         {error && <span className="error">{error}</span>}
-        <button className="primary" disabled={!phone || busy || !p?.connected}>
+        <button className="primary" disabled={!canLookup || busy || !p?.connected}>
           {busy ? (
             <Spin />
           ) : !p?.connected ? (

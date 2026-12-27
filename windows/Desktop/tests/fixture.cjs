@@ -165,7 +165,7 @@ async function open(p) {
                 global.trayPoll = true
               return { step: 'wa-link', pairingCode: 'ABCD-EFGH' }
             }
-            if (x.fields?.method === 'phone' && x.fields.phone === '+12025550100')
+            if (x.fields?.method === 'phone' && x.fields.phone === '+79910000100')
               return { step: 'connecting', wait: true }
           }
           if (p.source === 'Telegram' && x.op === 'begin' && [1, 2].includes(p.apiId)) {

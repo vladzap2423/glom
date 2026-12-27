@@ -1,3 +1,4 @@
+import { PhoneInput, validPhone } from './PhoneInput'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -233,7 +234,7 @@ export function Login({ existing, profiles, back, success, settings }) {
               e.preventDefault()
               if (!busy)
                 phoneStep
-                  ? run('begin', { method: 'phone', phone })
+                  ? validPhone(phone) && !need && run('begin', { method: 'phone', phone })
                   : valid &&
                     (field || pass || maxCode) &&
                     run('answer', { [field?.id || (maxCode ? 'code' : 'password')]: value })
@@ -295,20 +296,10 @@ export function Login({ existing, profiles, back, success, settings }) {
                   Номер телефона
                   <div className="input">
                     <Phone />
-                    <input
-                      autoFocus
-                      type="tel"
-                      placeholder="+7 900 000-00-00"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      maxLength={25}
-                    />
+                    <PhoneInput autoFocus value={phone} onValue={setPhone} />
                   </div>
                 </label>
-                <button
-                  className="primary"
-                  disabled={busy || need || phone.replace(/\D/g, '').length < 7}
-                >
+                <button className="primary" disabled={busy || need || !validPhone(phone)}>
                   {busy ? (
                     <Spin />
                   ) : (

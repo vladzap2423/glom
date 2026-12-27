@@ -53,7 +53,17 @@ try {
       await w.emulateMedia({ colorScheme: 'dark' })
       await shot('login')
       await w.getByText('WhatsApp', { exact: true }).click()
-      await w.locator('input[type=tel]').fill('+12025550100')
+      const phone = w.locator('input[type=tel]')
+      for (const value of ['9910000100', '89910000100', '79910000100', '+7 (991) 000-01-00']) {
+        await phone.fill(value)
+        assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      }
+      await phone.fill('')
+      await phone.pressSequentially('8991000010')
+      assert.ok(await w.getByText('Продолжить').isDisabled())
+      await phone.press('0')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      console.log('PASS phone mask for typed and pasted numbers')
       await w.getByText('Продолжить').click()
       await w.locator('.pair').waitFor()
       await w.getByText('Скопировать код').click()
@@ -123,6 +133,13 @@ try {
     'chats',
     async (w, shot, app) => {
       await w.locator('.chatRow').nth(8).waitFor()
+      await w.locator('.sideHead [title="Новый чат"]').click()
+      const contactPhone = w.getByPlaceholder('+7 900 000-00-00')
+      await contactPhone.fill('79910000100')
+      assert.equal(await contactPhone.inputValue(), '+7 991 000-01-00')
+      await contactPhone.fill('+1 (202) 555-0100')
+      assert.equal(await contactPhone.inputValue(), '+12025550100')
+      await w.getByTitle('Закрыть диалог').click()
       await w.getByTitle('Маяк').click()
       await w.locator('.beaconPreview p').nth(5).waitFor()
       await shot('beacon10')
