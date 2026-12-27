@@ -330,7 +330,10 @@ function App() {
   const account = ready.find((p) => p.slot === tab)
   const rows = ready.flatMap((p) => p.chats.map((c) => ({ ...c, p })))
   const taskCount = rows.filter((c) => taskTab(c) === 0).length
-  const chat = rows.find((c) => c.key === selected)
+  const chat = rows.find((c) => c.key === selected || (selected && c.alternateKey === selected))
+  useEffect(() => {
+    if (chat && selected !== chat.key) pick(chat.key)
+  }, [selected, chat?.key])
   const all = !account
   const width = previewWidth || settings?.chatWidth || 'min'
   const icons = width === 'icons'

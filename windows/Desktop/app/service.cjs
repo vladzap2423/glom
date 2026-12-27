@@ -2,6 +2,7 @@
 const fs = require('node:fs'),
   path = require('node:path')
 const { check, safeCode, openDirect, visible, forProfile } = require('./core.cjs')
+const { conversations, pairedCall } = require('./whatsapp.cjs')
 const { openTelegram } = require('../telegram/index.cjs')
 const { transcribe } = require('../voice/index.cjs')
 const allowed = new Set([
@@ -61,7 +62,14 @@ class Service {
         phone,
         ready,
         connected: a.online,
-        folders: a.p.folders || [],
+        folders: (a.p.folders || []).map((f) =>
+          !a.aliases?.size
+            ? f
+            : {
+                ...f,
+                keys: [...new Set(f.keys.map((k) => a.aliases.get(k) || k))],
+              }
+        ),
         revision: a.revision,
         error: a.error,
         chats: visible(a.p, a.rows),
@@ -102,6 +110,16 @@ class Service {
     try {
       api = await client
       check(!a.controller.signal.aborted, 'CLOSED')
+      if (a.p.source === 'WhatsApp') {
+        if (op === 'chats') return await api.call(op, { ...input, pairAddresses: true })
+        const pair = a.pairs?.get(input.key)
+        if (pair) return await pairedCall(api, pair, op, input)
+        if (op === 'addContact') {
+          const result = await api.call(op, input)
+          if (a.aliases?.has(result?.key)) result.key = a.aliases.get(result.key)
+          return result
+        }
+      }
       return await api.call(op, input)
     } catch (e) {
       if (
@@ -157,6 +175,7 @@ class Service {
   }
   async load(a, keys) {
     if (keys?.size && a.loaded) {
+      const original = a.rawRows || a.rows
       const patch = await this.sdk(a, 'chats', { keys: [...keys], take: keys.size })
       if (a.controller.signal.aborted) return
       // Older bridges may ignore filters. Never merge unexpected or missing rows.
@@ -167,10 +186,13 @@ class Service {
         patch.every(
           (c) =>
             keys.has(c.key) &&
-            a.rows.some((old) => old.key === c.key && (old.lastTime || 0) <= (c.lastTime || 0))
+            original.some(
+              (old) =>
+                old.key === c.key && old.peerKey === c.peerKey && (old.lastTime || 0) <= (c.lastTime || 0)
+            )
         )
       ) {
-        const rows = a.rows.filter((c) => !keys.has(c.key)).concat(patch)
+        const rows = original.filter((c) => !keys.has(c.key)).concat(patch)
         rows.sort(
           (x, y) => (y.lastTime || 0) - (x.lastTime || 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
         )
@@ -194,6 +216,10 @@ class Service {
   }
   applyRows(a, rows, ids) {
     if (a.controller.signal.aborted) return
+    if (a.p.source === 'WhatsApp') {
+      rows = conversations(a, rows)
+      ids = new Set(rows.map((c) => c.key))
+    }
     const previous = new Map(a.rows.map((c) => [c.key, c]))
     a.rows = rows
     for (const key of a.pendingIncoming.keys()) if (!ids.has(key)) a.pendingIncoming.delete(key)

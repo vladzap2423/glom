@@ -1,9 +1,11 @@
+import component from '../app/component.cjs'
 import { _electron } from 'playwright-core'
 import { mkdtemp, rm, mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+const { core } = component
 const root = fileURLToPath(new URL('../', import.meta.url))
 const output = process.env.PV_TEST_OUT || path.join(root, 'out/screenshots')
 await mkdir(output, { recursive: true })
@@ -639,7 +641,7 @@ try {
       assert.equal(await w.locator('.workspace').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
-      await w.getByText(/PingVela Core 1.0.0/).waitFor()
+      await w.getByText('PingVela Core ' + core.version, { exact: false }).waitFor()
       const frequency = w.locator('select:has(option[value="1440"])')
       assert.equal(await frequency.inputValue(), '5')
       for (const value of [30, 60, 240, 5, 1440]) {
@@ -705,7 +707,7 @@ try {
       )
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
-      await w.getByText(/PingVela Core 1.0.0/).waitFor()
+      await w.getByText('PingVela Core ' + core.version, { exact: false }).waitFor()
       const frequency = w.locator('select:has(option[value="1440"])')
       assert.equal(await frequency.inputValue(), '1440')
       for (const value of [5]) {

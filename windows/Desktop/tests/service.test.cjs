@@ -376,3 +376,62 @@ test('Tasks persist deadlines, fire once, and respect completion and deletion', 
   svc.dueTasks(due)
   assert.equal(alerts.length, 1)
 })
+
+test('WhatsApp joins only reciprocal addresses and refreshes the same chat from either side', async (t) => {
+  const p = profile('WhatsApp')
+  const lid = room(p, '123@lid', { title: 'Same', lastId: 'a', lastTime: 1000, unread: 2 })
+  const pn = room(p, '456@s.whatsapp.net', { title: 'Same', lastId: 'b', lastTime: 2000, unread: 1 })
+  const other = room(p, '789@lid', { title: 'Same' })
+  for (const c of [lid, pn, other]) c.id = JSON.parse(c.key)[2]
+  lid.peerKey = pn.key
+  pn.peerKey = lid.key
+  other.peerKey = pn.key
+  p.folders = [{ keys: [pn.key] }]
+  const { svc, calls } = await fixture(t, [p], (_, op, input) => {
+    if (op === 'chats')
+      return [lid, pn, other]
+        .filter((c) => !input.keys || input.keys.includes(c.key))
+        .map((c) => ({ ...c }))
+    if (op === 'messages') return [{ key: lid.key, id: pn.lastId, author: 'test', time: pn.lastTime }]
+    if (op === 'markRead') return { ok: true }
+    throw Error(op)
+  })
+  const a = svc.get(p.slot)
+  await svc.refresh(a)
+  const snapshot = svc.snapshot()[0]
+  assert.equal(snapshot.chats.length, 2)
+  const merged = snapshot.chats.find((c) => c.key === lid.key)
+  assert.equal(merged.unread, 3)
+  assert.equal(merged.lastId, 'b')
+  assert.deepEqual(snapshot.folders[0].keys, [lid.key])
+  pn.lastId = 'c'
+  pn.lastTime = Date.now()
+  await svc.refresh(a, new Set([pn.key]))
+  assert.equal(a.rows.length, 2)
+  assert.equal(a.rows[0].key, lid.key)
+  assert.equal(a.rows[0].lastId, 'c')
+  assert.equal(a.rows[0].unread, 3)
+  await svc.call(p.slot, 'messages', { key: lid.key, localOnly: true })
+  assert.ok(calls.some((r) => r.op === 'messages' && r.input.peerKey === pn.key))
+  assert.ok(!calls.some((r) => r.op === 'markRead'))
+  await assert.rejects(svc.call(p.slot, 'markRead', { key: lid.key, lastId: 'b' }), /CHANGED_CHAT/)
+  await svc.call(p.slot, 'markRead', { key: lid.key, lastId: 'c' })
+  assert.deepEqual(
+    calls.filter((r) => r.op === 'markRead').map((r) => r.input.lastId),
+    ['a', 'c']
+  )
+  lid.lastId = 'd'
+  lid.lastTime = pn.lastTime + 1
+  await svc.refresh(a, new Set([lid.key]))
+  assert.equal(a.rows[0].lastId, 'd')
+  assert.equal(a.rows[0].key, lid.key)
+  assert.equal(a.rows[0].alternateKey, pn.key)
+  pn.lastId = 'd'
+  pn.lastTime = lid.lastTime
+  await svc.refresh(a, new Set([pn.key]))
+  assert.equal(a.rows[0].unread, 2)
+  delete pn.peerKey
+  await svc.refresh(a, new Set([pn.key]))
+  assert.equal(a.rows.length, 3)
+  assert.equal(a.pairs.size, 0)
+})
