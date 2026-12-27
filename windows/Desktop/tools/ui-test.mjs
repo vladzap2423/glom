@@ -35,7 +35,7 @@ async function launch(name, fn, dir) {
     try {
       await fn(w, shot, electron)
     } catch (e) {
-      if (name !== 'login') await shot('failed').catch(()=>{})
+      if (name !== 'login') await shot('failed').catch(() => {})
       throw e
     }
   } finally {
@@ -501,6 +501,16 @@ try {
       await shot('small')
       assert.equal(await w.locator('.workspace').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
       await w.getByTitle('Настройки', { exact: true }).click()
+      await w.getByText('Система', { exact: true }).click()
+      await w.getByText(/PingVela Core 1.0.0/).waitFor()
+      const modeChoice = w.locator('select:has(option[value=notify])')
+      for (const value of ['notify', 'manual', 'auto']) {
+        await modeChoice.selectOption(value)
+        await w.waitForFunction(
+          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMode === v,
+          value
+        )
+      }
       await w.getByText('Чаты и голосовые', { exact: true }).click()
       // Preferences are controlled by an asynchronous main-process update.
       const autoRead = w.getByRole('switch').first()
@@ -545,6 +555,16 @@ try {
         1
       )
       await w.getByTitle('Настройки', { exact: true }).click()
+      await w.getByText('Система', { exact: true }).click()
+      await w.getByText(/PingVela Core 1.0.0/).waitFor()
+      const modeChoice = w.locator('select:has(option[value=notify])')
+      for (const value of ['notify', 'manual', 'auto']) {
+        await modeChoice.selectOption(value)
+        await w.waitForFunction(
+          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMode === v,
+          value
+        )
+      }
       await w.getByText('Чаты и голосовые', { exact: true }).click()
       const autoRead = w.getByRole('switch').first()
       assert.equal(await autoRead.isChecked(), false)

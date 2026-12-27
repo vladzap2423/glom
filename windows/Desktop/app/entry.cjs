@@ -20,4 +20,5 @@ if (installed) {
     app.exit(1)
   }
 }
-if (!installed || resources) require('./main.cjs').launch(resources)
+if (app.isPackaged && process.argv.includes('--pv-health')) require('./health.cjs')()
+else if (!installed || resources) require('./main.cjs').launch(resources)

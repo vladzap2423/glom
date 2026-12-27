@@ -28,4 +28,6 @@ try {
     if($LASTEXITCODE){throw "Delta build failed: $from"}
     & ./tools/sign-windows.ps1 -File $file -FromVersion $from
   }
+  node tools/finish-release.mjs $targetDir
+  if($LASTEXITCODE){throw 'Release verification failed'}
 } finally {Pop-Location}

@@ -835,7 +835,15 @@ function App() {
       )}
       {config && (
         <Settings
-          {...{ settings, profiles: profileList, agent, setAgent, version: state.version }}
+          {...{
+            settings,
+            profiles: profileList,
+            agent,
+            setAgent,
+            release,
+            core: state.core,
+            version: state.version,
+          }}
           close={() => configure(false)}
           login={addAccount}
         />

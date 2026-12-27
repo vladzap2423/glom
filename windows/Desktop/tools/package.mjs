@@ -159,6 +159,8 @@ async function stage() {
       path.join(releases, 'WinDirect/pingvela-direct.exe'),
       path.join(resources, 'pingvela-direct.exe')
     )
+    const component=await import('../app/component.cjs')
+    component.default.verifyCore(resources)
     const notices = [
       await readFile(path.resolve(root, '../../mobile/NOTICES.txt'), 'utf8'),
       'Messenger glyphs: https://trace-logos.ru/collections/messengers-social/',

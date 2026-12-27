@@ -154,4 +154,32 @@ async function clean(root) {
     await fs.rmdir(dir).catch(() => {})
   }
 }
-module.exports = { candidate, checkRelease, download, downloadBest, clean }
+// A marker is written only after download and verification. Never trust a saved path.
+async function remember(root, item, file) {
+  const dir = path.basename(path.dirname(file))
+  const data = JSON.stringify({ name: path.basename(file), dir })
+  await fs.writeFile(path.join(root, 'ready.tmp'), data, { flag: 'wx' })
+  await fs.rename(path.join(root, 'ready.tmp'), path.join(root, 'ready.json'))
+}
+async function resume(root, current) {
+  try {
+    const { name, dir } = JSON.parse(await fs.readFile(path.join(root, 'ready.json'), 'utf8'))
+    if (
+      !/^pv-[a-zA-Z0-9]{6}$/.test(dir) ||
+      !/^PingVela-[0-9.]+-(?:Setup|to-[0-9.]+-Delta)-x64\.exe$/.test(name)
+    )
+      return
+    const folder = path.join(root, dir)
+    if (!(await fs.lstat(folder)).isDirectory()) return
+    const file = path.join(folder, name)
+    const from = name.includes('-Delta-') ? current : undefined
+    const { version } = await verify(file, current, true, from)
+    return { file, item: { name, version, from, bytes: (await fs.stat(file)).size } }
+  } catch {
+    return null
+  }
+}
+async function forget(root) {
+  for (const f of ['ready.json', 'ready.tmp']) await fs.unlink(path.join(root, f)).catch(() => {})
+}
+module.exports = { remember, resume, forget, candidate, checkRelease, download, downloadBest, clean }

@@ -81,6 +81,13 @@ test('GitHub stable, signed Windows only, exact length, reject tampering and rol
     () => assert.fail()
   )
   assert.deepEqual(await fs.readFile(ready), delta)
+  await r.remember(dir, picked, ready)
+  assert.equal((await r.resume(dir, current)).item.version, picked.version)
+  assert.ok(!(await r.resume(dir, '0.9.33')))
+  await fs.appendFile(ready, 'corrupt')
+  assert.ok(!(await r.resume(dir, current)))
+  await r.forget(dir)
+  assert.ok(!(await r.resume(dir, current)))
   await r.clean(dir)
   await assert.rejects(fs.access(ready))
   latest = { tag_name: 'v0.10.1', assets: [] }

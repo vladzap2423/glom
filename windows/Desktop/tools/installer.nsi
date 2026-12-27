@@ -73,7 +73,6 @@ Var RemoveFrom
 Var Smoke
 Function .onInit
   !insertmacro Init
-!ifndef DELTA_FROM
   ; Silent QA installs use a fixed, separate directory and never register or launch.
   IfSilent 0 normal
   ${GetParameters} $0
@@ -84,7 +83,6 @@ Function .onInit
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\PingVela-Installer-Smoke"
   normal:
   ClearErrors
-!endif
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "PingVela требует 64-разрядную версию Windows." /SD IDOK
     Abort
@@ -98,6 +96,7 @@ FunctionEnd
 Var Stage
 Var Backup
 Section "PingVela"
+  StrCmp $Smoke 1 +2
   Call EnsureClosed
   IfErrors failed
   ; Extract beside the installation so both renames stay on one volume.
@@ -109,10 +108,14 @@ Section "PingVela"
   SetOutPath "$Stage"
   IfErrors failed
 !ifdef DELTA_FROM
+  StrCmp $Smoke 1 0 normal_delta
+  IfFileExists "$INSTDIR\smoke-install.txt" apply_delta failed
+  normal_delta:
   ReadRegStr $0 HKCU "${ARP}" "DisplayVersion"
   StrCmp $0 "${DELTA_FROM}" 0 failed
   ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
   StrCmp $0 "$INSTDIR" 0 failed
+  apply_delta:
   InitPluginsDir
   File "/oname=$PLUGINSDIR\apply.exe" "${DELTA_HELPER}"
   File "/oname=$PLUGINSDIR\blocks.bin" "${DELTA_PATCH}"
@@ -121,6 +124,7 @@ Section "PingVela"
   IfErrors delta_failed
   StrCmp $0 0 delta_ok
   delta_failed:
+  StrCmp $Smoke 1 failed
   Exec '"$INSTDIR\PingVela.exe" --pv-full-update'
   Goto failed
   delta_ok:
@@ -150,6 +154,7 @@ Section "PingVela"
   ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
   StrCmp $0 "$INSTDIR" 0 foreign
   validated:
+  StrCmp $Smoke 1 +2
   Call EnsureClosed
   IfErrors failed
   GetTempFileName $Backup "$LOCALAPPDATA\Programs"
@@ -160,6 +165,23 @@ Section "PingVela"
   activate:
   Rename "$Stage" "$INSTDIR"
   IfErrors rollback
+  ; Check the new executable, renderer and pinned Direct binary before committing.
+  InitPluginsDir
+  ClearErrors
+  ExecWait '"$INSTDIR\PingVela.exe" --pv-health --user-data-dir="$PLUGINSDIR\probe"' $0
+  IfErrors unhealthy
+  StrCmp $0 0 healthy
+  unhealthy:
+  Sleep 500
+  ClearErrors
+  Rename "$INSTDIR" "$Stage"
+  IfErrors recovery_failed
+  Goto rollback
+  recovery_failed:
+  MessageBox MB_OK|MB_ICONSTOP "Не удалось восстановить приложение. Предыдущая версия сохранена в $Backup." /SD IDOK
+  SetErrorLevel 4
+  Abort
+  healthy:
   StrCmp $Backup "" shortcuts
   StrCmp $Smoke 1 0 +2
   Delete "$Backup\smoke-install.txt"
@@ -182,7 +204,12 @@ Section "PingVela"
   Goto finish
   rollback:
   StrCmp $Backup "" failed
+  ClearErrors
   Rename "$Backup" "$INSTDIR"
+  IfErrors recovery_failed
+  StrCmp $Smoke 1 failed
+  IfSilent 0 failed
+  Exec '"$INSTDIR\PingVela.exe"'
   Goto failed
   foreign:
   MessageBox MB_OK|MB_ICONSTOP "Папка PingVela занята. Проверьте её содержимое перед установкой." /SD IDOK
@@ -198,6 +225,12 @@ Section "PingVela"
   ClearErrors
   ${GetOptions} $0 "/PVUPDATE" $1
   IfErrors done_update
+  ClearErrors
+  ${GetOptions} $0 "/PVTRAY" $1
+  IfErrors foreground
+  Exec '"$INSTDIR\PingVela.exe" --tray'
+  Goto done_update
+  foreground:
   Exec '"$INSTDIR\PingVela.exe"'
   done_update:
   smoke_done:

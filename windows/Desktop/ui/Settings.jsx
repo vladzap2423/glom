@@ -112,7 +112,7 @@ const tabs = [
   ['Агенты MCP', Bot],
   ['Система', Settings2],
 ]
-export function Settings({ profiles, settings, close, login, agent, setAgent, version }) {
+export function Settings({ profiles, settings, close, login, agent, setAgent, version, core, release }) {
   const [cache, usage] = useState(null)
   const mib = (n) => (n / 1048576).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' МиБ'
   const [pos, select] = useState(profiles.length ? 0 : 1),
@@ -471,11 +471,46 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 Очистить кэш
               </button>
               <h4>PingVela {version} · Windows x64</h4>
+              {core && (
+                <p>
+                  PingVela Core {core.version} · сборка {core.revision}
+                </p>
+              )}
+              {options('updateMode', 'Обновления', {
+                auto: 'Автоматически',
+                notify: 'С уведомлением',
+                manual: 'Вручную',
+              })}
               <p>
-                PingVela проверяет обновления при запуске и каждые 4 часа. Наведите курсор на кнопку над
-                настройками, чтобы узнать размер загрузки. Если дельта недоступна, приложение предложит
-                полный пакет, если он опубликован.
+                {settings.updateMode === 'manual'
+                  ? 'Проверка и загрузка только по вашей команде.'
+                  : 'Проверка при запуске и каждые 4 часа. Загрузка в фоне. ' +
+                    (settings.updateMode === 'auto'
+                      ? 'Установка при следующем запуске.'
+                      : 'Для установки нажмите кнопку обновления.')}
               </p>
+              <p role="status">
+                {release?.version
+                  ? 'Версия ' +
+                    release.version +
+                    ' · ' +
+                    (release.percent != null
+                      ? 'Загрузка ' + release.percent + '%'
+                      : release.ready
+                        ? 'Готова к установке'
+                        : 'Доступно обновление')
+                  : release?.checked
+                    ? 'Установлена последняя версия'
+                    : 'Обновления ещё не проверены'}
+              </p>
+              {release?.version && release.percent == null && (
+                <button
+                  className="primary"
+                  onClick={() => invoke('installRelease', { version: release.version }).catch(fail)}
+                >
+                  Обновить и перезапустить
+                </button>
+              )}
               <button
                 className="ghost"
                 onClick={async () => {
