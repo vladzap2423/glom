@@ -81,14 +81,9 @@ test('GitHub stable, signed Windows only, exact length, reject tampering and rol
     () => assert.fail()
   )
   assert.deepEqual(await fs.readFile(ready), delta)
-  await r.remember(dir, picked, ready)
-  assert.equal((await r.resume(dir, current)).item.version, picked.version)
-  assert.ok(!(await r.resume(dir, '0.9.33')))
-  await fs.appendFile(ready, 'corrupt')
-  assert.ok(!(await r.resume(dir, current)))
-  await r.forget(dir)
-  assert.ok(!(await r.resume(dir, current)))
+  await fs.writeFile(path.join(dir, 'ready.json'), '{}')
   await r.clean(dir)
+  await assert.rejects(fs.access(path.join(dir, 'ready.json')))
   await assert.rejects(fs.access(ready))
   latest = { tag_name: 'v0.10.1', assets: [] }
   assert.equal((await r.checkRelease(get, current)).version, '0.10.0')
@@ -142,4 +137,21 @@ test('Ten missed releases still select one direct update for each base', () => {
     assert.equal(item.patch.bytes, 1000 + i)
   }
   assert.equal(releases.candidate(data, version), null)
+})
+
+test('Release checks respect all intervals and replace the old timer', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let calls = 0
+  const schedule = releases.scheduleChecks(() => calls++)
+  for (const minutes of [5, 30, 60, 240, 1440]) {
+    schedule.reset(minutes)
+    const start = calls
+    t.mock.timers.tick(minutes * 60000 - 1)
+    assert.equal(calls, start)
+    t.mock.timers.tick(1)
+    assert.equal(calls, start + 1)
+  }
+  schedule.stop()
+  t.mock.timers.tick(1440 * 60000)
+  assert.equal(calls, 5)
 })

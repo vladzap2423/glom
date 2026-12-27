@@ -6,7 +6,7 @@ const { spawn } = require('node:child_process')
 const { createInterface } = require('node:readline')
 const COLORS = ['#1482ef', '#9362da', '#14b897', '#ed8657', '#d7518a', '#607bcf', '#b98d25', '#4b9eb2']
 const defaults = {
-  updateMode: 'auto',
+  updateMinutes: 5,
   theme: 'system',
   density: 'normal',
   chatWidth: 'min',
@@ -58,6 +58,7 @@ class Vault {
       check(this.data.v === 1 && Array.isArray(this.data.profiles), 'STORAGE_ERROR')
     } else this.data = { v: 1, profiles: [], settings: {}, agents: {} }
     this.data.settings = { ...defaults, ...this.data.settings }
+    delete this.data.settings.updateMode
     this.interrupted = fs.existsSync(this.pending)
     if (this.interrupted) this.data.agents = {}
   }

@@ -1772,7 +1772,27 @@ dialog.fullscreenMedia {background:#000}
 .viewerTools button:hover:not(:disabled){background:#ffffff1a}
 .viewerTools svg{width:18px;height:18px}
 
-.rail .icon.updateRail {color:#fff;background:var(--accent);border-radius:50%}
+.rail .icon.updateRail,
+.rail .icon.updateRail:hover:not(:disabled) {
+  color: #fff;
+  background: transparent;
+}
+.rail .icon.updateRail svg {
+  width: 19px;
+  height: 19px;
+  opacity: .78;
+  transition: opacity .2s ease;
+}
+.rail .updateRail:is(:hover, :focus-visible) svg { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-glow='on'] .updateRail svg {
+    animation: updatePulse 14s ease-in-out infinite;
+  }
+}
+@keyframes updatePulse {
+  0%, 78%, 100% { filter: drop-shadow(0 0 0 transparent); }
+  89% { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--outline-color) 75%, transparent)); }
+}
 
 
 .folderContour {

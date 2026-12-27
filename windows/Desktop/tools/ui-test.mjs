@@ -143,6 +143,19 @@ try {
         })
       )
       await w.getByTitle('Обновить до 1.2.3 и перезапустить').waitFor()
+      const update = w.locator('.updateRail')
+      const background = () => update.evaluate((el) => getComputedStyle(el).backgroundColor)
+      assert.equal(await background(), 'rgba(0, 0, 0, 0)')
+      assert.equal((await update.locator('svg').boundingBox()).width, 19)
+      await update.screenshot({ path: path.join(output, 'update-idle.png') })
+      await update.hover()
+      assert.equal(await background(), 'rgba(0, 0, 0, 0)')
+      await w.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
+      assert.equal(
+        await update.locator('svg').evaluate((el) => getComputedStyle(el).animationName),
+        'none'
+      )
+      await w.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'dark' })
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {
           version: '1.2.3',
@@ -150,6 +163,7 @@ try {
         })
       )
       await w.getByTitle('Обновление · 42%').waitFor()
+      assert.equal(await background(), 'rgba(0, 0, 0, 0)')
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {})
       )
@@ -503,11 +517,12 @@ try {
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
       await w.getByText(/PingVela Core 1.0.0/).waitFor()
-      const modeChoice = w.locator('select:has(option[value=notify])')
-      for (const value of ['notify', 'manual', 'auto']) {
-        await modeChoice.selectOption(value)
+      const frequency = w.locator('select:has(option[value="1440"])')
+      assert.equal(await frequency.inputValue(), '5')
+      for (const value of [30, 60, 240, 5, 1440]) {
+        await frequency.selectOption(String(value))
         await w.waitForFunction(
-          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMode === v,
+          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMinutes === v,
           value
         )
       }
@@ -538,6 +553,17 @@ try {
       await w.locator('.chatRow').nth(8).waitFor()
       await w.locator('.workspace[data-width="max"]').waitFor()
       assert.equal(await w.locator('html').getAttribute('data-theme'), 'light')
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', { version: '1.2.3' })
+      )
+      await w.locator('.updateRail').screenshot({ path: path.join(output, 'update-light.png') })
+      assert.equal(
+        await w.locator('.updateRail svg').evaluate((el) => getComputedStyle(el).animationName),
+        'none'
+      )
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {})
+      )
       assert.equal(await w.locator('.folderIcon').count(), 2)
       assert.equal(await w.locator('.folderIcon[data-plain]').count(), 1)
       assert.equal(await w.locator('.app').getAttribute('data-glow'), 'off')
@@ -557,11 +583,12 @@ try {
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
       await w.getByText(/PingVela Core 1.0.0/).waitFor()
-      const modeChoice = w.locator('select:has(option[value=notify])')
-      for (const value of ['notify', 'manual', 'auto']) {
-        await modeChoice.selectOption(value)
+      const frequency = w.locator('select:has(option[value="1440"])')
+      assert.equal(await frequency.inputValue(), '1440')
+      for (const value of [5]) {
+        await frequency.selectOption(String(value))
         await w.waitForFunction(
-          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMode === v,
+          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMinutes === v,
           value
         )
       }

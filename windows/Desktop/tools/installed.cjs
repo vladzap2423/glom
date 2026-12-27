@@ -19,6 +19,7 @@ const archive35 = '0327025f051f5fb66c340ac26939cd2329399aeb8defaac437f36e04da481
 const archive36 = '66aa07dcd947c34788e0e202f9211c7eec5e4153978586ebd8c7a212e33ee4c6'
 const archive37 = 'ef99040a985cb85f2bacb9d47f50c8657357e2c019a77d9b0a4c23a2e4a39b93'
 const archive38 = 'b997d265c71a59c9aaf7e7b101e0781463feede3803917a7e7ae1720f6d83cb7'
+const archive41 = '3ac790faf6ea04e1c47b7194a8fab466618e3c658377cd8771976c65029635cb'
 const archive40 = '072bd64e971bec44a4ec5f06efa6da8fb226ba7277b488ad87b8cab7ff62c3c8'
 const archive39 = '6bfd512b7dbaaf17fed2da9454e7316ba7c8c19f2fe00a9c3287ca527ebfc906'
 const direct39 = 'db7c978eb059df50f616e5ac3b97630f3997b1cfc58dca03053671d51c8d2248'
@@ -67,6 +68,7 @@ function stage(source, out) {
         archive38,
         archive39,
         archive40,
+        archive41,
       ].includes(digest)
     )
       throw Error('SHA-256')
@@ -97,6 +99,7 @@ function stage(source, out) {
               [archive38]: direct32,
               [archive39]: direct39,
               [archive40]: direct39,
+              [archive41]: direct39,
             }[digest] ?? hash)
           : hash
       )
@@ -113,7 +116,8 @@ function stage(source, out) {
       digest === archive37 ||
       digest === archive38 ||
       digest === archive39 ||
-      digest === archive40
+      digest === archive40 ||
+      digest === archive41
     ) {
       fs.mkdirSync(path.join(dir, 'voice-ru'))
       for (const [name, hash] of Object.entries(require('../voice/ru-checksums.json')))
@@ -125,7 +129,7 @@ function stage(source, out) {
     if (dir) cleanup(dir)
     const reason = error.message === 'SHA-256' ? 'не совпадает SHA-256' : error.code || 'ожидается файл'
     throw Error(
-      'Нужна проверенная установка PingVela 0.9.27–0.9.30 или 0.9.32, 0.9.34–0.9.40 x64. Проверьте ' +
+      'Нужна проверенная установка PingVela 0.9.27–0.9.30 или 0.9.32, 0.9.34–0.9.41 x64. Проверьте ' +
         current +
         ' (' +
         reason +

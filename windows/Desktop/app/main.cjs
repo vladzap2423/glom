@@ -166,43 +166,14 @@ async function boot({
   const releaseRoot = path.join(root, 'updates')
   const current = require('../package.json').version
   const fetchRelease = (url, options) => net.fetch(url, options)
-  let cached = null,
-    checked = false
-  if (onlineUpdates) {
-    const pending = await releases.resume(releaseRoot, current)
-    if (pending && settings.updateMode === 'auto') {
-      await releases.forget(releaseRoot)
-      const args = ['/S', '/PVUPDATE']
-      if (process.argv.includes('--tray')) args.push('/PVTRAY')
-      const child = spawn(pending.file, args, {
-        detached: true,
-        windowsHide: true,
-        stdio: 'ignore',
-        cwd: path.dirname(pending.file),
-      })
-      child.once('spawn', () => {
-        child.unref()
-        app.quit()
-      })
-      child.once('error', () => {
-        app.relaunch()
-        app.quit()
-      })
-      return
-    }
-    cached = pending
-    if (!cached) {
-      await releases.forget(releaseRoot)
-      await releases.clean(releaseRoot).catch(() => {})
-    }
-  }
-  let available = cached?.item || null,
+  let checked = false
+  const schedule = releases.scheduleChecks(() => checkRelease().catch(() => {}))
+  let available = null,
     checking = null,
     installing = false,
     percent = null
   const releaseState = () => ({
     checked,
-    ready: !!cached && cached.item.version === available?.version,
     version: available?.version,
     percent,
     bytes: available?.bytes,
@@ -216,14 +187,7 @@ async function boot({
         .checkRelease(fetchRelease, current, process.argv.includes('--pv-full-update'))
         .then((item) => {
           checked = true
-          available = item || cached?.item || null
-          if (
-            item &&
-            !closeStarted &&
-            settings.updateMode !== 'manual' &&
-            cached?.item.version !== item.version
-          )
-            installRelease(item.version, true).catch(() => {})
+          available = item
           publishRelease()
           return releaseState()
         })
@@ -235,8 +199,8 @@ async function boot({
         })
     return checking
   }
-  async function installRelease(version, background = false) {
-    if (checking && !background) await checking
+  async function installRelease(version) {
+    if (checking) await checking
     check(
       onlineUpdates &&
         !closeStarted &&
@@ -250,35 +214,23 @@ async function boot({
     percent = 0
     publishRelease()
     try {
-      const reuse = cached?.item.version === version
-      const dest = reuse
-        ? cached.file
-        : await releases.downloadBest(
-            fetchRelease,
-            available,
-            current,
-            releaseRoot,
-            (n) => {
-              percent = n
-              publishRelease()
-            },
-            (full) => {
-              available = full
-              percent = 0
-              publishRelease()
-            }
-          )
+      const dest = await releases.downloadBest(
+        fetchRelease,
+        available,
+        current,
+        releaseRoot,
+        (n) => {
+          percent = n
+          publishRelease()
+        },
+        (full) => {
+          available = full
+          percent = 0
+          publishRelease()
+        }
+      )
       if (closeStarted) return
-      if (background) {
-        await releases.remember(releaseRoot, available, dest)
-        cached = { item: available, file: dest }
-        installing = false
-        percent = null
-        publishRelease()
-        return
-      }
-      await verify(dest, current, true, reuse ? cached.item.from : available.from)
-      await releases.forget(releaseRoot)
+      await verify(dest, current, true, available.from)
       update = dest
       app.quit()
     } catch (e) {
@@ -657,7 +609,7 @@ async function boot({
           cacheLimit: [64, 128, 256, 512, 1024],
           incomingColor: colors,
           outgoingColor: colors,
-          updateMode: ['auto', 'notify', 'manual'],
+          updateMinutes: releases.intervals,
           theme: ['system', 'dark', 'light'],
           density: ['normal', 'compact'],
           chatWidth: ['icons', 'min', 'max'],
@@ -673,7 +625,7 @@ async function boot({
         vault.save()
         menu()
         send('settings', settings)
-        if (p.key === 'updateMode' && p.value !== 'manual') checkRelease().catch(() => {})
+        if (onlineUpdates && p.key === 'updateMinutes') schedule.reset(p.value)
         return
       }
       case 'cacheUsage':
@@ -855,16 +807,16 @@ async function boot({
       app.quit()
     })
   })
+  // Discard any legacy automatic download before enabling checks or manual installs.
+  if (onlineUpdates) await releases.clean(releaseRoot).catch(() => {})
   create()
   svc.start()
   if (onlineUpdates) {
-    const poll = () => {
-      if (settings.updateMode !== 'manual') checkRelease().catch(() => {})
+    if (!closeStarted) {
+      schedule.reset(settings.updateMinutes)
+      app.once('before-quit', schedule.stop)
+      checkRelease().catch(() => {})
     }
-    poll()
-    const timer = setInterval(poll, 4 * 3600000)
-    timer.unref()
-    app.once('before-quit', () => clearInterval(timer))
   }
   const clean = () => maintain('auto').catch(() => {})
   clean()

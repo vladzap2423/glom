@@ -20,7 +20,7 @@ test('WhatsApp follows the first system proxy rule without forwarding credential
 
 function temp(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pv-core-'))
-  t.after(() => fs.rmSync(root, { force: true, recursive: true }))
+  t.after(() => fs.rmSync(root, { force: true, recursive: true, maxRetries: 4 }))
   return root
 }
 

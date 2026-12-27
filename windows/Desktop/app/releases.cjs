@@ -144,6 +144,7 @@ async function downloadBest(fetch, item, current, root, progress, fallback) {
   }
 }
 async function clean(root) {
+  for (const f of ['ready.json', 'ready.tmp']) await fs.unlink(path.join(root, f)).catch(() => {})
   for (const d of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
     if (!d.isDirectory() || !/^pv-[a-zA-Z0-9]{6}$/.test(d.name)) continue
     const dir = path.join(root, d.name)
@@ -154,32 +155,18 @@ async function clean(root) {
     await fs.rmdir(dir).catch(() => {})
   }
 }
-// A marker is written only after download and verification. Never trust a saved path.
-async function remember(root, item, file) {
-  const dir = path.basename(path.dirname(file))
-  const data = JSON.stringify({ name: path.basename(file), dir })
-  await fs.writeFile(path.join(root, 'ready.tmp'), data, { flag: 'wx' })
-  await fs.rename(path.join(root, 'ready.tmp'), path.join(root, 'ready.json'))
-}
-async function resume(root, current) {
-  try {
-    const { name, dir } = JSON.parse(await fs.readFile(path.join(root, 'ready.json'), 'utf8'))
-    if (
-      !/^pv-[a-zA-Z0-9]{6}$/.test(dir) ||
-      !/^PingVela-[0-9.]+-(?:Setup|to-[0-9.]+-Delta)-x64\.exe$/.test(name)
-    )
-      return
-    const folder = path.join(root, dir)
-    if (!(await fs.lstat(folder)).isDirectory()) return
-    const file = path.join(folder, name)
-    const from = name.includes('-Delta-') ? current : undefined
-    const { version } = await verify(file, current, true, from)
-    return { file, item: { name, version, from, bytes: (await fs.stat(file)).size } }
-  } catch {
-    return null
+const intervals = [5, 30, 60, 240, 1440]
+function scheduleChecks(check) {
+  let timer
+  function stop() {
+    clearInterval(timer)
+    timer = undefined
   }
+  function reset(minutes) {
+    stop()
+    timer = setInterval(check, (intervals.includes(minutes) ? minutes : 5) * 60000)
+    timer.unref()
+  }
+  return { reset, stop }
 }
-async function forget(root) {
-  for (const f of ['ready.json', 'ready.tmp']) await fs.unlink(path.join(root, f)).catch(() => {})
-}
-module.exports = { remember, resume, forget, candidate, checkRelease, download, downloadBest, clean }
+module.exports = { intervals, scheduleChecks, candidate, checkRelease, download, downloadBest, clean }

@@ -476,41 +476,40 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                   PingVela Core {core.version} · сборка {core.revision}
                 </p>
               )}
-              {options('updateMode', 'Обновления', {
-                auto: 'Автоматически',
-                notify: 'С уведомлением',
-                manual: 'Вручную',
+              {options('updateMinutes', 'Проверять обновления', {
+                5: 'Каждые 5 минут',
+                30: 'Каждые 30 минут',
+                60: 'Каждый час',
+                240: 'Каждые 4 часа',
+                1440: 'Раз в день',
               })}
               <p>
-                {settings.updateMode === 'manual'
-                  ? 'Проверка и загрузка только по вашей команде.'
-                  : 'Проверка при запуске и каждые 4 часа. Загрузка в фоне. ' +
-                    (settings.updateMode === 'auto'
-                      ? 'Установка при следующем запуске.'
-                      : 'Для установки нажмите кнопку обновления.')}
+                Проверяем при запуске и с выбранной частотой, даже в трее. Чтобы скачать и установить
+                обновление, нажмите на стрелку. PingVela перезапустится.
               </p>
-              <p role="status">
-                {release?.version
-                  ? 'Версия ' +
-                    release.version +
-                    ' · ' +
-                    (release.percent != null
-                      ? 'Загрузка ' + release.percent + '%'
-                      : release.ready
-                        ? 'Готова к установке'
+              <div className="row">
+                <p role="status">
+                  {release?.version
+                    ? 'Версия ' +
+                      release.version +
+                      ' · ' +
+                      (release.percent != null
+                        ? 'Загрузка ' + release.percent + '%'
                         : 'Доступно обновление')
-                  : release?.checked
-                    ? 'Установлена последняя версия'
-                    : 'Обновления ещё не проверены'}
-              </p>
-              {release?.version && release.percent == null && (
-                <button
-                  className="primary"
-                  onClick={() => invoke('installRelease', { version: release.version }).catch(fail)}
-                >
-                  Обновить и перезапустить
-                </button>
-              )}
+                    : release?.checked
+                      ? 'Установлена последняя версия'
+                      : 'Обновления ещё не проверены'}
+                </p>
+                {release?.version && release.percent == null && (
+                  <button
+                    className="icon"
+                    title="Скачать обновление и перезапустить"
+                    onClick={() => invoke('installRelease', { version: release.version }).catch(fail)}
+                  >
+                    <ArrowUpCircle />
+                  </button>
+                )}
+              </div>
               <button
                 className="ghost"
                 onClick={async () => {
