@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar, Dialog, chatTitle, accountName, invoke, sdk, fail } from './shared'
 const labels = ['В фокусе', 'Позже', 'Готово']
 const id = (c) => JSON.stringify([c.slot, c.key])
@@ -44,22 +44,122 @@ function Preview({ chat: c }) {
     </div>
   )
 }
-export function Beacon({ rows, close, choose }) {
-  const [tab, select] = useState(0),
-    [selected, pick] = useState(''),
-    [now, tick] = useState(Date.now)
+// Keep the existing per-chat beacon record so older queues migrate in place.
+export function taskTab(c) {
+  const mark = c.pref.beacon
+  if (!mark) return !c.pref.archived && c.unread > 0 ? 0 : -1
+  return mark.until === null ? 2 : mark.until > 0 ? 1 : 0
+}
+function localDate(ms) {
+  const date = new Date(ms)
+  return new Date(ms - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+function TaskDetails({ current, choose }) {
+  const { slot, key, pref } = current
+  const [when, setWhen] = useState(null)
+  const [invalid, warn] = useState(false)
+  const [note, setNote] = useState(pref.beacon?.note || '')
+  const saved = useRef(note)
+  function save() {
+    if (saved.current === note) return
+    saved.current = note
+    invoke('pref', { slot, key, action: 'taskNote', value: note }).catch(fail)
+  }
+  const pending = useRef()
+  pending.current = save
+  useEffect(() => () => pending.current(), [])
   useEffect(() => {
-    const t = setInterval(() => tick(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
+    const t = setTimeout(save, 500)
+    return () => clearTimeout(t)
+  }, [note])
+  function mark(value) {
+    save()
+    invoke('pref', { slot, key, action: 'beacon', value }).catch(fail)
+  }
+  return (
+    <section>
+      <strong>{chatTitle(current)}</strong>
+      <small>Последние сообщения без отметки о прочтении</small>
+      <Preview chat={current} />
+      <textarea
+        className="taskNote"
+        aria-label="Заметка к задаче"
+        placeholder="Личная заметка · сохраняется на этом компьютере"
+        rows={2}
+        maxLength={1000}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        onBlur={save}
+      />
+      {when !== null && (
+        <form
+          className="taskDate"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const time = new Date(when).getTime()
+            if (!(time > Date.now()) || localDate(time) !== when) return warn(true)
+            mark(time)
+            setWhen(null)
+          }}
+        >
+          <input
+            aria-label="Дата и время"
+            type="datetime-local"
+            required
+            value={when}
+            onChange={(e) => {
+              warn(false)
+              setWhen(e.target.value)
+            }}
+          />
+          <button className="primary">Напомнить</button>
+          <button type="button" className="ghost" onClick={() => setWhen(null)}>
+            Отмена
+          </button>
+          {invalid && <small role="alert">Выберите дату и время в будущем.</small>}
+        </form>
+      )}
+      <footer>
+        {taskTab(current) !== 0 && (
+          <button className="ghost" onClick={() => mark('focus')}>
+            В фокус
+          </button>
+        )}
+        <button className="ghost" onClick={() => mark('hour')}>
+          На час
+        </button>
+        <button className="ghost" onClick={() => mark('tomorrow')}>
+          До завтра
+        </button>
+        <button
+          className="ghost"
+          onClick={() => {
+            warn(false)
+            setWhen(localDate(pref.beacon?.until || Date.now() + 3600000))
+          }}
+        >
+          Выбрать дату
+        </button>
+        {taskTab(current) !== 2 && (
+          <button className="ghost" onClick={() => mark('done')}>
+            Готово
+          </button>
+        )}
+        <button className="primary" onClick={() => choose(key, slot)}>
+          Открыть чат
+        </button>
+      </footer>
+    </section>
+  )
+}
+export function Beacon({ rows, close, choose, initial }) {
+  const [tab, select] = useState(0)
+  const [selected, pick] = useState(initial?.key ? id(initial) : '')
   const queues = [[], [], []]
   for (const c of rows) {
-    if (c.pref.archived) continue
-    const mark = c.pref.beacon
-    const changed = mark && mark.head !== (c.lastId || c.lastTime) && c.unread > 0
-    if (!mark && !c.unread) continue
-    const index = !mark || changed ? 0 : mark.until === null ? 2 : mark.until > now ? 1 : 0
-    queues[index].push({ ...c, priority: changed ? 1 : mark ? 0 : /[?？]/.test(c.preview) ? 2 : 3 })
+    const index = taskTab(c)
+    if (index < 0) continue
+    queues[index].push({ ...c, priority: c.pref.beacon ? 0 : /[?？]/.test(c.preview) ? 1 : 2 })
   }
   const list = queues[tab].sort((a, b) =>
     tab === 1
@@ -67,11 +167,12 @@ export function Beacon({ rows, close, choose }) {
       : a.priority - b.priority || b.lastTime - a.lastTime
   )
   const current = list.find((c) => id(c) === selected) || list[0]
-  function mark(value) {
-    invoke('pref', { slot: current.slot, key: current.key, action: 'beacon', value }).catch(fail)
-  }
   return (
-    <Dialog wide title="Маяк" close={close}>
+    <Dialog wide title="Задачи" close={close}>
+      <p className="taskHint">
+        Здесь собраны непрочитанные чаты всех аккаунтов и ваши задачи. Добавьте чат правой кнопкой мыши и
+        назначьте напоминание.
+      </p>
       <div className="filters">
         {labels.map((label, i) => (
           <button
@@ -99,40 +200,19 @@ export function Beacon({ rows, close, choose }) {
                 <span className="clip">
                   {chatTitle(c)}
                   <small className="clip">{accountName(c.p)}</small>
+                  {tab === 1 && (
+                    <small className="taskTime">
+                      {new Date(c.pref.beacon.until).toLocaleString('ru', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </small>
+                  )}
                 </span>
               </button>
             ))}
           </div>
-          <section>
-            <strong>{chatTitle(current)}</strong>
-            <small>
-              {tab === 1
-                ? new Date(current.pref.beacon.until).toLocaleString('ru')
-                : 'Локальный просмотр без отметки о прочтении'}
-            </small>
-            <Preview key={id(current)} chat={current} />
-            <footer>
-              {tab !== 0 && (
-                <button className="ghost" onClick={() => mark('focus')}>
-                  В фокус
-                </button>
-              )}
-              <button className="ghost" onClick={() => mark('hour')}>
-                На час
-              </button>
-              <button className="ghost" onClick={() => mark('tomorrow')}>
-                До завтра
-              </button>
-              {tab !== 2 && (
-                <button className="ghost" onClick={() => mark('done')}>
-                  Готово
-                </button>
-              )}
-              <button className="primary" onClick={() => choose(current.key, current.slot)}>
-                Открыть чат
-              </button>
-            </footer>
-          </section>
+          <TaskDetails key={id(current)} current={current} choose={choose} />
         </div>
       ) : (
         <p className="empty">В этой очереди пока нет чатов</p>

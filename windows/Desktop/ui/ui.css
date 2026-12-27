@@ -1843,3 +1843,19 @@ dialog.fullscreenMedia {background:#000}
 .beaconPreview p {background:var(--incoming);padding:9px 12px;border-radius:12px;margin:0 0 5px}
 .beaconGrid footer {display:flex;flex-wrap:wrap;gap:6px}
 .beaconGrid footer button {padding:6px 10px;min-height:32px;font-size:12px}
+
+.taskCount {background:var(--accent);right:0;top:0}
+dialog:has(.beaconGrid),dialog:has(.taskHint) {width:min(860px,94vw);max-width:94vw;max-height:94vh}
+.panel:has(.taskHint) {gap:12px}
+.taskHint {margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.beaconGrid {height:clamp(340px,62vh,550px)}
+.beaconGrid section {padding-right:4px}
+.beaconGrid .chatRow {height:auto;min-height:66px;justify-content:flex-start;text-align:left;gap:10px}
+.beaconGrid .taskTime {color:var(--accent);font-weight:600}
+.beaconPreview {min-height:96px}
+.taskNote,.taskDate input {border:1px solid var(--line);border-radius:11px;background:var(--incoming);color:var(--ink);padding:9px 11px;font:inherit}
+.taskNote {resize:vertical;min-height:58px;max-height:150px;flex-shrink:0}
+.taskNote:focus,.taskDate input:focus {border-color:var(--accent);outline:none}
+.taskDate {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.taskDate button {min-height:34px;padding:6px 10px;font-size:12px}
+.taskDate small {width:100%}

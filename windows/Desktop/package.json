@@ -2,7 +2,7 @@
   "name": "pingvela-desktop",
   "productName": "PingVela",
   "description": "Локальный мессенджер PingVela",
-  "version": "0.9.42",
+  "version": "0.9.43",
   "private": true,
   "main": "app/entry.cjs",
   "scripts": {

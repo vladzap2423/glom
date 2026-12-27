@@ -317,6 +317,7 @@ test('Beacon isolates profiles, reopens on incoming only and never marks preview
     d = room(two, 1)
   a.rows = [c]
   b.rows = [d]
+  svc.preference(one.slot, c.key, 'taskNote', 'private')
   svc.preference(one.slot, c.key, 'beacon', 'done')
   svc.preference(two.slot, d.key, 'beacon', 'hour')
   assert.equal(one.chats[c.key].beacon.until, null)
@@ -324,6 +325,8 @@ test('Beacon isolates profiles, reopens on incoming only and never marks preview
   a.rows = [changed]
   await svc.incoming(a, changed, c)
   assert.equal(one.chats[c.key].beacon.until, 0)
+  assert.equal(one.chats[c.key].beacon.note, 'private')
+  assert.equal(two.chats[d.key].beacon.note, undefined)
   const sent = { ...d, lastId: 'new' }
   b.rows = [sent]
   await svc.incoming(b, sent, d)
@@ -342,4 +345,34 @@ test('Direct refreshes the full list for unknown or stale partial rows', async (
   a.rows = [first]
   for (const c of [second, first]) await svc.refresh(a, new Set([c.key]))
   assert.equal(calls.filter((r) => !r.input.keys).length, 2)
+})
+
+test('Tasks persist deadlines, fire once, and respect completion and deletion', async (t) => {
+  const p = profile()
+  const { svc, alerts, calls } = await fixture(t, [p])
+  const c = room(p, 1)
+  svc.get(p.slot).rows = [c]
+  const set = (value) => svc.preference(p.slot, c.key, 'beacon', value)
+  const due = Date.now() + 60000
+  assert.throws(() => set(1))
+  assert.throws(() => svc.preference(p.slot, c.key, 'taskNote', 'a'.repeat(1001)))
+  set(due)
+  svc.preference(p.slot, c.key, 'taskNote', 'test')
+  svc.dueTasks(due - 1)
+  assert.equal(alerts.length, 0)
+  svc.dueTasks(due)
+  svc.dueTasks(due + 1)
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0][3], true)
+  assert.equal(p.chats[c.key].beacon.note, 'test')
+  assert.equal(p.chats[c.key].beacon.until, 0)
+  set('tomorrow')
+  assert.equal(new Date(p.chats[c.key].beacon.until).getHours(), 9)
+  set('done')
+  svc.dueTasks(due + 86400000 * 2)
+  assert.equal(calls.length, 0)
+  set(due)
+  svc.preference(p.slot, c.key, 'remove')
+  svc.dueTasks(due)
+  assert.equal(alerts.length, 1)
 })

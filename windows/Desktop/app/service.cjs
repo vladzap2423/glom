@@ -267,7 +267,7 @@ class Service {
     }
     const pref = a.p.chats[key]
     if (pref?.beacon && pref.beacon.head !== chat.lastId && latest.author !== 'Вы' && !latest.outgoing) {
-      pref.beacon = { head: chat.lastId, until: 0 }
+      pref.beacon = { ...pref.beacon, head: chat.lastId, until: 0 }
       this.vault.save()
       this.publish()
     }
@@ -540,21 +540,51 @@ class Service {
     }
     this.publish()
   }
+  // The main process keeps running when the window is hidden in the tray.
+  dueTasks(now = Date.now()) {
+    const due = []
+    for (const { p, rows } of this.accounts.values()) {
+      if (!p.ready) continue
+      for (const [key, pref] of Object.entries(p.chats)) {
+        const task = pref.beacon
+        if (!(task?.until > 0 && task.until <= now)) continue
+        const chat = rows.find((c) => c.key === key)
+        if (chat) due.push({ p, chat, task, until: task.until })
+      }
+    }
+    if (!due.length) return
+    for (const { task } of due) task.until = 0
+    try {
+      this.vault.save()
+    } catch (e) {
+      for (const { task, until } of due) task.until = until
+      throw e
+    }
+    this.publish()
+    for (const { p, chat } of due) this.notify(p, chat, null, true)
+  }
   preference(slot, key, action, value) {
     const a = this.get(slot),
       p = a.p,
       c = a.rows.find((c) => c.key === key)
     check(c, 'INVALID_CHAT')
     const pref = (p.chats[key] ??= {})
-    if (action === 'beacon') {
-      check(['hour', 'tomorrow', 'done', 'focus'].includes(value))
+    if (action === 'taskNote') {
+      check(typeof value === 'string' && value.length <= 1000)
+      pref.beacon ??= { head: c.lastId || c.lastTime, until: 0 }
+      pref.beacon.note = value
+    } else if (action === 'beacon') {
+      const custom = Number.isSafeInteger(value) && value > Date.now() && value <= 8640000000000000
+      check(custom || ['hour', 'tomorrow', 'done', 'focus'].includes(value))
       const tomorrow = new Date()
       tomorrow.setDate(tomorrow.getDate() + 1)
       tomorrow.setHours(9, 0, 0, 0)
       pref.beacon = {
+        ...pref.beacon,
         head: c.lastId || c.lastTime,
-        until:
-          value === 'hour'
+        until: custom
+          ? value
+          : value === 'hour'
             ? Date.now() + 3600000
             : value === 'tomorrow'
               ? tomorrow.getTime()

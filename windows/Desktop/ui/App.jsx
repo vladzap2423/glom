@@ -1,7 +1,7 @@
 import { PhoneInput, validPhone } from './PhoneInput'
 import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Folders'
-import { Beacon } from './Beacon'
-import { RadioTower } from 'lucide-react'
+import { Beacon, taskTab } from './Beacon'
+import { ListChecks } from 'lucide-react'
 import { FullViewer } from './Viewer'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
@@ -329,6 +329,7 @@ function App() {
   const ready = profileList.filter((p) => p.ready)
   const account = ready.find((p) => p.slot === tab)
   const rows = ready.flatMap((p) => p.chats.map((c) => ({ ...c, p })))
+  const taskCount = rows.filter((c) => taskTab(c) === 0).length
   const chat = rows.find((c) => c.key === selected)
   const all = !account
   const width = previewWidth || settings?.chatWidth || 'min'
@@ -420,6 +421,7 @@ function App() {
       }
       if (name === 'settings') prefs(v)
       if (name === 'open') choose(v, '')
+      if (name === 'task') showBeacon(v)
       if (name === 'incoming') alertChat(v)
       if (name === 'preferences') configure(true)
     })
@@ -501,7 +503,7 @@ function App() {
     pop({
       c,
       x: Math.min(innerWidth - 248, e.clientX),
-      y: Math.max(44, Math.min(innerHeight - 290, e.clientY)),
+      y: Math.max(44, Math.min(innerHeight - 325, e.clientY)),
     })
   }
   function preference(c, action) {
@@ -509,7 +511,11 @@ function App() {
   }
   function act(action) {
     const c = menu.c
-    if (action === 'folders') setFolderChat(c)
+    if (action === 'task') {
+      invoke('pref', { slot: c.slot, key: c.key, action: 'beacon', value: 'focus' })
+        .then(() => showBeacon({ slot: c.slot, key: c.key }))
+        .catch(fail)
+    } else if (action === 'folders') setFolderChat(c)
     else if (action === 'edit') rename(c)
     else if (action === 'remove')
       confirm({
@@ -564,8 +570,13 @@ function App() {
             <Button title="Все чаты" className={all ? 'current' : ''} onClick={() => navigate('')}>
               <Inbox />
             </Button>
-            <Button title="Маяк" onClick={() => showBeacon(true)}>
-              <RadioTower />
+            <Button title="Задачи" onClick={() => showBeacon(true)}>
+              <ListChecks />
+              {taskCount > 0 && (
+                <b className="railCount taskCount" aria-label={'В фокусе ' + taskCount}>
+                  {taskCount > 99 ? '99+' : taskCount}
+                </b>
+              )}
             </Button>
             <div className="profiles">
               {ready.map((p, index) => (
@@ -852,7 +863,15 @@ function App() {
           login={addAccount}
         />
       )}
-      {beacon && <Beacon rows={rows} close={() => showBeacon(false)} choose={choose} />}
+      {beacon && (
+        <Beacon
+          key={beacon.key || 'tasks'}
+          initial={beacon}
+          rows={rows}
+          close={() => showBeacon(false)}
+          choose={choose}
+        />
+      )}
       {contact && ready.length > 0 && (
         <Contact profiles={ready} slot={account?.slot} choose={choose} close={() => add(false)} />
       )}
@@ -893,6 +912,10 @@ function App() {
                   Без уведомлений
                 </>
               )}
+            </button>
+            <button onClick={() => act('task')}>
+              <ListChecks />
+              {menu.c.pref.beacon ? 'Вернуть в фокус' : 'Добавить в задачи'}
             </button>
             <button onClick={() => act('folders')}>
               <FolderPlus />

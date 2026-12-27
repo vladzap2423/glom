@@ -274,19 +274,21 @@ async function boot({
       }
     return nativeImage.createFromBitmap(b, { width: 32, height: 32 })
   }
-  function notify(p, c, m) {
+  function notify(p, c, m, reminder = false) {
     if (
       !settings.notify ||
       !Notification.isSupported() ||
-      (win?.isFocused() && focusedKey === c.key && atEnd)
+      (!reminder && win?.isFocused() && focusedKey === c.key && atEnd)
     )
       return
-    send('incoming', { key: c.key, slot: p.slot })
+    if (!reminder) send('incoming', { key: c.key, slot: p.slot })
     const note = new Notification({
       title: settings.preview ? c.title : 'PingVela',
-      body: settings.preview
-        ? p.name + ' · ' + String(m.body || 'Вложение').slice(0, 170)
-        : 'Новое сообщение',
+      body: reminder
+        ? 'Задачи · Пора вернуться к переписке'
+        : settings.preview
+          ? p.name + ' · ' + String(m.body || 'Вложение').slice(0, 170)
+          : 'Новое сообщение',
       silent: !settings.sound,
       icon,
     })
@@ -297,7 +299,10 @@ async function boot({
     note.once('close', () => alerts.delete(note))
     note.once('click', () => {
       alerts.delete(note)
-      show(c.key)
+      if (reminder) {
+        show()
+        send('task', { slot: p.slot, key: c.key })
+      } else show(c.key)
     })
     note.show()
   }
@@ -820,6 +825,15 @@ async function boot({
   }
   const clean = () => maintain('auto').catch(() => {})
   clean()
+  const taskTimer = setInterval(() => {
+    try {
+      svc.dueTasks()
+    } catch {
+      console.warn('Не удалось обработать напоминание')
+    }
+  }, 5000)
+  taskTimer.unref()
+  app.once('before-quit', () => clearInterval(taskTimer))
   const cleanupTimer = setInterval(clean, 15 * 60 * 1000)
   cleanupTimer.unref()
   app.once('before-quit', () => clearInterval(cleanupTimer))

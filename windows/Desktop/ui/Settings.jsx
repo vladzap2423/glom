@@ -287,7 +287,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
           )}
           {pos === 2 && (
             <>
-              {toggle('notify', 'Уведомления Windows', 'Для новых входящих из всех аккаунтов.')}
+              {toggle('notify', 'Уведомления Windows', 'Для входящих сообщений и напоминаний о задачах.')}
               {toggle('preview', 'Показывать имя и текст', 'Отключите для приватных уведомлений.')}
               {toggle('sound', 'Звук уведомления', 'Используется системный звук Windows.')}
               <h4>Без звука</h4>
