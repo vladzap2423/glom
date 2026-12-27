@@ -62,7 +62,7 @@ function Contact({ profiles, slot, close, choose }) {
     [error, err] = useState(''),
     [busy, wait] = useState(false)
   const p = profiles.find((a) => a.slot === id)
-  const canLookup = validPhone(phone) || (p?.source === 'Telegram' && /^@\S+$/.test(phone))
+  const canLookup = validPhone(phone) || (p?.source === 'Telegram' && /^@[a-zA-Z0-9_]{3,32}$/.test(phone))
   async function submit(e) {
     e.preventDefault()
     if (!canLookup) return
@@ -100,6 +100,7 @@ function Contact({ profiles, slot, close, choose }) {
             disabled={busy}
             onChange={(e) => {
               pick(e.target.value)
+              if (phone.startsWith('@')) set('')
               result(null)
               title('')
               err('')

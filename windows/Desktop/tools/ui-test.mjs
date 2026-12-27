@@ -63,13 +63,66 @@ try {
       assert.ok(await w.getByText('Продолжить').isDisabled())
       await phone.press('0')
       assert.equal(await phone.inputValue(), '+7 991 000-01-00')
-      console.log('PASS phone mask for typed and pasted numbers')
+      await phone.pressSequentially('12345678901234')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      const select = (start, end = start) =>
+        phone.evaluate((el, [a, b]) => el.setSelectionRange(a, b), [start, end])
+      await select(1)
+      await phone.press('Delete')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      await select(5)
+      await phone.press('4')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      await select(7)
+      await phone.press('Backspace')
+      assert.equal(await phone.inputValue(), '+7 990 000-10-0')
+      await phone.press('1')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      await select(10)
+      await phone.press('Delete')
+      assert.equal(await phone.inputValue(), '+7 991 000-10-0')
+      await phone.press('0')
+      assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      await select(3, 6)
+      await phone.pressSequentially('923')
+      assert.equal(await phone.inputValue(), '+7 923 000-01-00')
+      await phone.press('End')
+      for (let i = 0; i < 11; i++) await phone.press('Backspace')
+      assert.equal(await phone.inputValue(), '')
+      for (const invalid of [
+        '+7 182 546-79-879789765135165465',
+        '899100001001',
+        '99100001001',
+        '+1234567890123456',
+        '+091234567',
+        '991abc0000100',
+        '9910000100+79910000100',
+      ]) {
+        await phone.fill(invalid)
+        assert.equal(await phone.inputValue(), '')
+        assert.ok(await w.getByText('Продолжить').isDisabled())
+      }
+      await phone.pressSequentially('+1234567890123456')
+      assert.equal(await phone.inputValue(), '+123456789012345')
+      for (const number of ['79910000100', '9910000100', '+79910000100']) {
+        await phone.fill('')
+        await phone.pressSequentially(number)
+        assert.equal(await phone.inputValue(), '+7 991 000-01-00')
+      }
+      console.log('PASS phone mask, overflow, international limits, selection and deletion')
       await w.getByText('Продолжить').click()
       await w.locator('.pair').waitFor()
-      await w.getByText('Скопировать код').click()
-      assert.equal(await app.evaluate(() => global.correctPair && global.expirePair(false)), true)
-      await w.getByText('Скопировать код').click()
-      assert.equal(await app.evaluate(() => global.expirePair(true)), true)
+      for (const replace of [false, true]) {
+        const before = await app.evaluate(() => global.pairCopies)
+        await w.getByText('Скопировать код').click()
+        const copied = await app.evaluate(async (_, count) => {
+          for (let i = 0; i < 100 && global.pairCopies === count; i++)
+            await new Promise((resolve) => setTimeout(resolve, 20))
+          return global.pairCopies === count + 1 && global.correctPair
+        }, before)
+        assert.equal(copied, true)
+        assert.equal(await app.evaluate((_, value) => global.expirePair(value), replace), true)
+      }
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
       await w.waitForTimeout(2100)
       assert.equal(await app.evaluate(() => global.trayPoll), true)
@@ -135,9 +188,16 @@ try {
       await w.locator('.chatRow').nth(8).waitFor()
       await w.locator('.sideHead [title="Новый чат"]').click()
       const contactPhone = w.getByPlaceholder('+7 900 000-00-00')
+      await contactPhone.fill('899100001001')
+      assert.equal(await contactPhone.inputValue(), '')
+      assert.ok(await w.getByText('Найти контакт').isDisabled())
       await contactPhone.fill('79910000100')
+      await contactPhone.pressSequentially('456')
       assert.equal(await contactPhone.inputValue(), '+7 991 000-01-00')
+      await w.getByText('Найти контакт').click()
+      await w.getByText('Добавить контакт и открыть чат').waitFor()
       await contactPhone.fill('+1 (202) 555-0100')
+      assert.ok(await w.getByText('Найти контакт').isEnabled())
       assert.equal(await contactPhone.inputValue(), '+12025550100')
       await w.getByTitle('Закрыть диалог').click()
       await w.getByTitle('Маяк').click()

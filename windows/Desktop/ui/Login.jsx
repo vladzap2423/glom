@@ -296,7 +296,7 @@ export function Login({ existing, profiles, back, success, settings }) {
                   Номер телефона
                   <div className="input">
                     <Phone />
-                    <PhoneInput autoFocus value={phone} onValue={setPhone} />
+                    <PhoneInput autoFocus disabled={busy} value={phone} onValue={setPhone} />
                   </div>
                 </label>
                 <button className="primary" disabled={busy || need || !validPhone(phone)}>

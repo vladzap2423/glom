@@ -12,7 +12,9 @@ if (process.env.PV_FIXTURE === 'login') {
   // Keep the OS clipboard untouched and advance only the pairing expiry timer.
   let contents = ''
   const schedule = global.setTimeout
+  global.pairCopies = 0
   clipboard.writeText = (value) => {
+    global.pairCopies++
     contents = value
     global.correctPair = value === 'ABCDEFGH'
     global.setTimeout = (fn, ms, ...args) => {
@@ -156,6 +158,10 @@ async function open(p) {
         }
         case 'status':
           return [{ connected: true }]
+        case 'lookupContact':
+          return x.phone === '+79910000100'
+            ? { ok: true, contactId: 'fixture', title: 'Тестовый контакт' }
+            : { ok: false, error: 'INVALID_PHONE' }
         case 'accountPhone':
           return { phone: '+1 202 555 010' + first }
         case 'auth':
