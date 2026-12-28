@@ -111,6 +111,7 @@ class Service {
     try {
       api = await client
       check(!a.controller.signal.aborted, 'CLOSED')
+      if (op === 'chats') input = { ...input, contactDetails: true }
       if (a.p.source === 'WhatsApp') {
         if (op === 'chats') return await api.call(op, { ...input, pairAddresses: true })
         const pair = a.pairs?.get(input.key)
@@ -194,9 +195,7 @@ class Service {
         )
       ) {
         const rows = original.filter((c) => !keys.has(c.key)).concat(patch)
-        rows.sort(
-          (x, y) => (y.lastTime || 0) - (x.lastTime || 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)
-        )
+        rows.sort((x, y) => (y.lastTime || 0) - (x.lastTime || 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
         return this.applyRows(a, rows, new Set(rows.map((c) => c.key)))
       }
     }
@@ -221,8 +220,16 @@ class Service {
       rows = conversations(a, rows)
       ids = new Set(rows.map((c) => c.key))
     }
-    rows = rows.map((c) => ({ ...c, preview: chatPreview(c) }))
     const previous = new Map(a.rows.map((c) => [c.key, c]))
+    rows = rows.map((c) => {
+      const old = previous.get(c.key)
+      // Direct skips metadata while the MAX connection holds its network lock.
+      const prior =
+        a.p.source === 'MAX' && c.personal === undefined && old
+          ? { personal: old.personal, contactPhone: old.contactPhone }
+          : {}
+      return { ...prior, ...c, preview: chatPreview(c) }
+    })
     a.rows = rows
     for (const key of a.pendingIncoming.keys()) if (!ids.has(key)) a.pendingIncoming.delete(key)
     a.revision++
@@ -465,10 +472,7 @@ class Service {
     const a = this.get(slot),
       p = a.p
     forProfile(p, key)
-    check(
-      generation === this.previewGeneration && language === this.vault.data.settings.language,
-      'CLOSED'
-    )
+    check(generation === this.previewGeneration && language === this.vault.data.settings.language, 'CLOSED')
     const ref = this.voiceKey(key, id, index, language)
     const text = this.vault.cache(p, ref)
     if (text || !wav) return text || null
@@ -640,6 +644,19 @@ class Service {
     a.controller.abort()
     if (a.client) await a.client.then((c) => c.close()).catch(() => {})
     this.accounts.delete(slot)
+    const data = this.vault.data
+    const belongs = (k) => {
+      try {
+        return JSON.parse(k)[1] === slot
+      } catch {
+        return false
+      }
+    }
+    if (data.links)
+      for (const kind of ['manual', 'blocked'])
+        data.links[kind] = data.links[kind].filter((pair) => !pair.some(belongs))
+    for (const thread of Object.keys(data.threadDrafts || {}))
+      if (JSON.parse(thread).some(belongs)) delete data.threadDrafts[thread]
     this.vault.data.profiles = this.vault.data.profiles.filter((p) => p.slot !== slot)
     this.vault.save()
     this.publish()

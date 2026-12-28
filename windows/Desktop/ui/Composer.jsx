@@ -13,7 +13,9 @@ import {
   Play,
 } from 'lucide-react'
 import Recorder from 'opus-recorder'
-import { Button, Spin, sdk, errorText, toast, duration } from './shared'
+import { ChannelPicker } from './ContactCard'
+import { thread } from './contacts.mjs'
+import { Button, Spin, invoke, sdk, errorText, toast, duration } from './shared'
 import { base64 } from './Media'
 const fileKind = (name) =>
   /\.(jpe?g|png)$/i.test(name)
@@ -23,7 +25,7 @@ const fileKind = (name) =>
       : /\.(m4a|mp3|wav|ogg)$/i.test(name)
         ? 'audio'
         : 'document'
-export function Composer({ p, c, settings, context, setContext, onSent, drop }) {
+export function Composer({ incoming, p, c, settings, context, setContext, onSent, drop }) {
   const [text, set] = useState(''),
     [file, attach] = useState(null),
     [busy, wait] = useState(false),
@@ -42,7 +44,39 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
     start = useRef(0)
   const edit = context?.edit,
     reply = context?.reply
-  const call = (op, input = {}) => sdk(p.slot, op, { key: c.key, ...input })
+  const [manual, setManual] = useState('')
+  const locked = useRef(''),
+    lastIncoming = useRef(''),
+    draftRoute = useRef('')
+  if (incoming) lastIncoming.current = incoming
+  const destination =
+    (edit || reply)?.channel ||
+    manual ||
+    ((text || file || recording || busy) && locked.current) ||
+    lastIncoming.current ||
+    c.key
+  const target = c.channels?.find((x) => x.key === destination) || c
+  const needsRoute = c.channels && !manual && !locked.current && !lastIncoming.current && !context
+  const call = (op, input = {}) => {
+    if (c.channels && (op === 'draft' || op === 'saveDraft'))
+      return invoke('threadDraft', { thread: thread(c), to: draftRoute.current || target.key, ...input })
+    return sdk(target.slot, op, { key: target.key, ...input })
+  }
+  function chooseRoute(key) {
+    setManual(key)
+    const next = key || lastIncoming.current || ''
+    locked.current = text || file ? next : ''
+    draftRoute.current = next || c.key
+    if (text && next)
+      invoke('threadDraft', { thread: thread(c), to: next, text }).catch(() => error('Черновик не сохранён'))
+    area.current?.focus()
+  }
+  useLayoutEffect(() => {
+    if (text || file || recording || busy) {
+      if (!locked.current && (lastIncoming.current || manual || context)) locked.current = target.key
+      if (!edit) draftRoute.current = target.key
+    } else locked.current = ''
+  }, [text, file, recording, busy, target.key, edit])
   function change(v) {
     set(v)
     if (!edit) {
@@ -53,7 +87,11 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
   useEffect(() => {
     call('draft')
       .then((r) => {
-        if (!dirty.current && live.current) set((draft.current = r?.text || ''))
+        if (!dirty.current && live.current) {
+          if (c.channels && r?.text && c.channels.some((x) => x.key === r.to))
+            locked.current = draftRoute.current = r.to
+          set((draft.current = r?.text || ''))
+        }
       })
       .catch(() => {})
     return () => {
@@ -104,6 +142,10 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
   }, [file])
   async function send() {
     if (sending.current || (!text.trim() && !file) || recording) return
+    if (c.channels && (!c.channels.includes(target) || needsRoute)) {
+      error('Выберите мессенджер для отправки')
+      return
+    }
     sending.current = true
     wait(true)
     error('')
@@ -116,10 +158,10 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
           base64: base64(new Uint8Array(await file.blob.arrayBuffer())),
           caption: text,
           duration: file.duration,
-          reply: reply?.id,
+          reply: reply?.raw?.id ?? reply?.id,
         })
-      else if (edit) await call('command', { request: { op: 'edit', id: edit.id, text } })
-      else await call('send', { text, reply: reply?.id })
+      else if (edit) await call('command', { request: { op: 'edit', id: edit.raw?.id ?? edit.id, text } })
+      else await call('send', { text, reply: reply?.raw?.id ?? reply?.id })
       if (!edit) {
         draft.current = ''
         dirty.current = false
@@ -272,11 +314,7 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
                 e.target.value = ''
               }}
             />
-            <Button
-              disabled={busy || !!edit}
-              title="Прикрепить файл"
-              onClick={() => picker.current.click()}
-            >
+            <Button disabled={busy || !!edit} title="Прикрепить файл" onClick={() => picker.current.click()}>
               <Paperclip />
             </Button>
             <textarea
@@ -314,17 +352,21 @@ export function Composer({ p, c, settings, context, setContext, onSent, drop }) 
             <Button title="Эмодзи" disabled={busy} onClick={() => smile(!emoji)}>
               <Smile />
             </Button>
+            {c.channels && (
+              <ChannelPicker
+                list={c.channels}
+                current={target}
+                manual={manual}
+                change={chooseRoute}
+                disabled={busy || !!context}
+              />
+            )}
             {file || text.trim() || edit ? (
               <Button title="Отправить" className="accent" disabled={busy} onClick={send}>
                 {busy ? <Spin /> : <ArrowUp />}
               </Button>
             ) : (
-              <Button
-                title="Записать голосовое"
-                className="accent"
-                disabled={busy}
-                onClick={startRecording}
-              >
+              <Button title="Записать голосовое" className="accent" disabled={busy} onClick={startRecording}>
                 {busy ? <Spin /> : <Mic />}
               </Button>
             )}

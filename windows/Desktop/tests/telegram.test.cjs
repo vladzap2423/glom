@@ -497,3 +497,13 @@ test('Telegram call previews distinguish voice, video and missed calls', async (
   const rows = await call('messages', { key, take: 2 })
   assert.deepEqual(rows.map(m => m.body), ['Видеозвонок · пропущен', 'Аудиозвонок · 1:05'])
 })
+test('Contact metadata uses only the visible private peer phone and handles removal', async t=>{
+ const {call,client}=await fixture(t,op=>{if(op==='getChats')return {chat_ids:[77]};assert.fail(op)})
+ const update=phone_number=>client.update(td('updateUser',{user:{id:77,phone_number}}))
+ update('12025550147')
+ assert.equal((await call('chats',{take:1}))[0].contactPhone,undefined)
+ const get=async()=>(await call('chats',{take:1,contactDetails:true}))[0]
+ assert.equal((await get()).contactPhone,'12025550147')
+ update('')
+ assert.equal((await get()).contactPhone,'')
+})

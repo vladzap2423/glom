@@ -263,7 +263,15 @@ function createTransport(invoke, config) {
     return { cursor, changed: since !== cursor }
   }
 
+  const contactUsers = new Map()
   function update(packet) {
+    if (type(packet) === 'updateUser' && packet.user) {
+      const {id,phone_number,usernames,is_self,type:userType}=packet.user
+      const previous=contactUsers.get(id)
+      contactUsers.set(id,{id,phone_number,usernames,is_self,type:userType})
+      if(previous && (previous.phone_number!==phone_number ||
+        previous.usernames?.active_usernames?.[0]!==usernames?.active_usernames?.[0])) signal()
+    }
     const name = type(packet)
     if (name === 'updateConnectionState') connection = type(packet.state)
     if (name === 'updateAuthorizationState') {
@@ -373,6 +381,18 @@ function createTransport(invoke, config) {
     const selected = query || input.unread ? ids : ids.slice(offset, offset + take)
     const list = await Promise.all(selected.map(chat_id => invoke('getChat', { chat_id })))
     const rows = list.map(chatRecord)
+    if(input.contactDetails) await Promise.all(list.map(async (chat,i)=>{
+      const direct=type(chat.type)==='chatTypePrivate'
+      rows[i].personal=direct
+      if(!direct) return
+      const user_id=chat.type.user_id
+      const user=contactUsers.get(user_id) || await invoke('getUser',{user_id}).catch(()=>null)
+      if(!user || user.id!==user_id)return
+      if(!contactUsers.has(user_id))contactUsers.set(user_id,user)
+      if(type(user.type)==='userTypeBot'||user.is_self){rows[i].personal=false;return}
+      rows[i].contactPhone=user.phone_number||''
+      rows[i].username=user.usernames?.active_usernames?.[0]||''
+    }))
     if (!query && !input.unread) return rows
     return rows.filter(row => (!input.unread || row.unread) &&
       [row.title, row.nickname].some(value => value?.toLowerCase().includes(query))).slice(offset, offset + take)

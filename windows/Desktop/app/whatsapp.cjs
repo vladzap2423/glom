@@ -23,6 +23,13 @@ function conversations(a, raw) {
   for (const c of raw) {
     if (pairs.has(c.key) || aliases.has(c.key)) continue
     const peer = byKey.get(c.peerKey)
+    if (c.id?.endsWith('@lid') && c.peerKey) {
+      try {
+        forProfile(p, c.peerKey)
+        const jid = JSON.parse(c.peerKey)[2]
+        if (/^[1-9][0-9]{6,14}@s[.]whatsapp[.]net$/.test(jid)) c.contactPhone = jid.split('@')[0]
+      } catch {}
+    }
     const personalPair =
       peer &&
       ((c.id?.endsWith('@lid') && peer.id?.endsWith('@s.whatsapp.net')) ||
@@ -46,6 +53,7 @@ function conversations(a, raw) {
     const merged = {
       ...primary,
       alternateKey: other.key,
+      contactPhone: [main, other].find((x) => x.id.endsWith('@s.whatsapp.net')).id.split('@')[0],
       lastId: latest.lastId,
       lastTime: latest.lastTime,
       lastSeq: latest.lastSeq,

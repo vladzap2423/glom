@@ -13,6 +13,7 @@ const defaults = {
   outlineColor: '#c1fa45',
   outlineGlow: true,
   lowPower: false,
+  autoContacts: true,
   incomingColor: 'default',
   outgoingColor: 'default',
   notify: true,

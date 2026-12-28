@@ -66,6 +66,10 @@ const snippets = [
 ]
 const now = Date.now() - 40000
 global.calls = []
+if(process.env.GLOM_CONTACTS){
+  const clipboard=require('electron').clipboard
+  clipboard.writeText=value=>{global.copied=value}
+}
 if (process.env.PV_FIXTURE === 'chats') {
   const { Notification } = require('electron')
   Notification.isSupported = () => true
@@ -127,6 +131,7 @@ async function open(p) {
     history.set(key(j), list)
     return {
       key: key(j),
+      ...(process.env.GLOM_CONTACTS?{personal:true,contactPhone:j===0||j===1?'+12025550147':''}:{}),
       lastId: '108',
       id: String(j),
       source: p.source,
@@ -285,9 +290,9 @@ app
       for (const [name, source] of [
         ['Работа', 'MAX'],
         ['Личный', 'WhatsApp'],
-        ['Семья', 'MAX'],
+        ['Семья', process.env.GLOM_CONTACTS?'Telegram':'MAX'],
       ]) {
-        const p = vault.add({ name, source })
+        const p = vault.add({ name, source, apiId:42,apiHash:'a'.repeat(32) })
         p.ready = true
         const ref = JSON.stringify([
           'voice',

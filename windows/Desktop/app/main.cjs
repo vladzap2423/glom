@@ -155,7 +155,7 @@ async function boot({
     tray,
     quitting = false,
     closeStarted = false,
-    focusedKey = '',
+    focusedKeys = new Set(),
     atEnd = false,
     update
   const alerts = new Set()
@@ -203,12 +203,7 @@ async function boot({
   async function installRelease(version) {
     if (checking) await checking
     check(
-      onlineUpdates &&
-        !closeStarted &&
-        !installing &&
-        !update &&
-        available &&
-        available.version === version,
+      onlineUpdates && !closeStarted && !installing && !update && available && available.version === version,
       'UPDATE_INVALID'
     )
     installing = true
@@ -280,7 +275,7 @@ async function boot({
     if (
       !settings.notify ||
       !Notification.isSupported() ||
-      (!reminder && win?.isFocused() && focusedKey === c.key && atEnd)
+      (!reminder && win?.isFocused() && focusedKeys.has(c.key) && atEnd)
     )
       return
     if (!reminder) send('incoming', { key: c.key, slot: p.slot })
@@ -529,6 +524,7 @@ async function boot({
       case 'get':
         return {
           profiles: svc.snapshot(),
+          links: vault.data.links,
           settings,
           version: current,
           core: require('./component.cjs').core,
@@ -562,8 +558,47 @@ async function boot({
             break
         }
         return
+      case 'threadDraft': {
+        const keys = JSON.parse(p.thread)
+        check(
+          Array.isArray(keys) &&
+            keys.length >= 2 &&
+            keys.length <= 3 &&
+            keys.every((k) => typeof k === 'string' && k.length < 2048)
+        )
+        const drafts = (vault.data.threadDrafts ??= {})
+        if (p.text === undefined) return drafts[p.thread] || {}
+        check(typeof p.text === 'string' && p.text.length <= 100000 && keys.includes(p.to))
+        if (p.text) drafts[p.thread] = { text: p.text, to: p.to }
+        else delete drafts[p.thread]
+        vault.save()
+        return
+      }
+      case 'contactLinks': {
+        const { manual, blocked } = p
+        for (const pairs of [manual, blocked])
+          check(
+            Array.isArray(pairs) &&
+              pairs.length <= 10000 &&
+              pairs.every(
+                (pair) =>
+                  Array.isArray(pair) &&
+                  pair.length === 2 &&
+                  pair.every((k) => typeof k === 'string' && k.length < 2048)
+              )
+          )
+        const old = vault.data.links
+        vault.data.links = { manual, blocked }
+        try {
+          vault.save()
+        } catch (e) {
+          vault.data.links = old
+          throw e
+        }
+        return vault.data.links
+      }
       case 'view':
-        focusedKey = p.key
+        focusedKeys = new Set([p.key, ...(p.keys || []).slice(0, 3)])
         atEnd = !!p.bottom
         return
       case 'create': {
@@ -592,7 +627,7 @@ async function boot({
         return svc.auth(p.slot, { op: 'answer', fields: { captchaToken: await verifyMAX(win, p.url) } })
       case 'call':
         if (p.op === 'markRead')
-          check(focused() && atEnd && p.input.key === focusedKey && settings.autoRead, 'NOT_VISIBLE')
+          check(focused() && atEnd && focusedKeys.has(p.input.key) && settings.autoRead, 'NOT_VISIBLE')
         return svc.call(p.slot, p.op, p.input)
       case 'avatar':
         return svc.avatar(p.slot, p.key)

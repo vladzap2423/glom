@@ -1,0 +1,154 @@
+.chatHead [role='button'] {
+  cursor: pointer;
+}
+.combinedAvatar {
+  position: relative;
+  display: flex;
+}
+.combinedAvatar > span:last-child {
+  position: absolute;
+  display: flex;
+  bottom: -2px;
+  right: -4px;
+}
+.combinedAvatar .logo {
+  margin-left: -3px;
+  box-shadow: 0 0 0 2px var(--side);
+  border-radius: 50%;
+}
+.personCard {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 10;
+  background: var(--side);
+  border-left: 1px solid var(--line);
+  width: min(316px, 100%);
+  overflow: auto;
+  padding: 14px 17px;
+  box-shadow: var(--shade);
+  overflow-wrap: anywhere;
+}
+.personCard h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.personHero {
+  text-align: center;
+  padding: 12px 0 22px;
+}
+.personHero h3 {
+  margin: 12px 0 5px;
+  font-size: 21px;
+}
+.personCard small,
+.personOption small,
+.channelOptions small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0;
+  line-height: 1.45;
+}
+.personCard h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  margin: 22px 4px 10px;
+  color: var(--muted);
+}
+.personBox {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 5px 10px;
+}
+.personBox .row {
+  padding: 9px 2px;
+  gap: 10px;
+}
+.personBox .row + .row {
+  border-top: 1px solid var(--line);
+}
+.personBox strong {
+  font-size: 16px;
+  user-select: text;
+}
+.personCard .setting {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0;
+}
+.personOption,
+.joinAction,
+.channelOptions button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  width: 100%;
+  padding: 11px 9px;
+  border-radius: 12px;
+  gap: 10px;
+}
+.joinAction {
+  justify-content: center;
+  margin: 14px 0;
+  color: var(--accent);
+  background: var(--field);
+}
+.personOption:hover,
+.joinAction:hover,
+.channelOptions button:hover,
+.channelIcon:hover {
+  background: var(--hover);
+}
+.personSearch {
+  width: 100%;
+  background: var(--field);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.channelPick {
+  position: relative;
+  flex: none;
+}
+.channelIcon {
+  width: 34px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 0;
+}
+.channelIcon .logo,
+.time .logo {
+  border-radius: 50%;
+  flex: none;
+}
+.time .logo {
+  opacity: 0.9;
+}
+.channelOptions {
+  position: absolute;
+  right: -41px;
+  bottom: 50px;
+  width: 255px;
+  padding: 8px;
+  z-index: 9;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--header);
+  box-shadow: var(--shade);
+}
+.channelOptions .stretch {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1200px) {
+  .conversation:has(> .personCard) {
+    margin-right: 316px;
+  }
+  .conversation > .personCard {
+    right: -316px;
+    width: 316px;
+    box-shadow: none;
+  }
+}

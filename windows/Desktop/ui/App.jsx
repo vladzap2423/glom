@@ -3,6 +3,7 @@ import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Fol
 import { Beacon, taskTab } from './Beacon'
 import { ListChecks } from 'lucide-react'
 import { FullViewer } from './Viewer'
+import { contacts, channels, thread } from './contacts.mjs'
 import { VirtualRows } from './VirtualRows'
 import { setAvatarBudget } from './shared'
 import { createRoot } from 'react-dom/client'
@@ -110,7 +111,9 @@ function Contact({ profiles, slot, close, choose }) {
           >
             {profiles.map((a) => (
               <option key={a.slot} value={a.slot}>
-                {a.source} · {accountName(a)}
+                {[a.source, a.name?.trim().toLowerCase() === a.source.toLowerCase() ? '' : a.name, a.phone]
+                  .filter(Boolean)
+                  .join(' · ')}
               </option>
             ))}
           </select>
@@ -333,11 +336,17 @@ function App() {
   const account = ready.find((p) => p.slot === tab)
   const rows = ready.flatMap((p) => p.chats.map((c) => ({ ...c, p })))
   const taskCount = rows.filter((c) => taskTab(c) === 0).length
-  const chat = rows.find((c) => c.key === selected || (selected && c.alternateKey === selected))
-  useEffect(() => {
-    if (chat && selected !== chat.key) pick(chat.key)
-  }, [selected, chat?.key])
+  const [rules, setRules] = useState({ manual: [], blocked: [] })
+  const saveLinks = async (next) => setRules(await invoke('contactLinks', next))
   const all = !account
+  const directory = all ? contacts(rows, rules, settings?.autoContacts) : rows
+  const chat =
+    directory.find((c) =>
+      channels(c).some((x) => x.key === selected || (selected && x.alternateKey === selected))
+    ) || rows.find((c) => c.key === selected || (selected && c.alternateKey === selected))
+  useEffect(() => {
+    if (chat && !chat.channels && selected !== chat.key) pick(chat.key)
+  }, [selected, chat?.key])
   useEffect(() => setAvatarBudget(settings?.lowPower), [settings?.lowPower])
   const width = previewWidth || settings?.chatWidth || 'min'
   const icons = width === 'icons'
@@ -413,6 +422,7 @@ function App() {
   useEffect(() => {
     invoke('get').then((data) => {
       profiles(data.profiles)
+      if (data.links) setRules(data.links)
       prefs(data.settings)
       setAgent(data.agent)
       windowState(data.frame)
@@ -484,14 +494,15 @@ function App() {
         <Spin />
       </div>
     )
-  const list = rows
+  const list = directory
     .filter(
       (c) =>
         (all || c.slot === tab) &&
         (!members || members.has(c.key)) &&
         !!c.pref.archived === (filter === 'archive') &&
         (filter !== 'unread' || c.unread > 0) &&
-        [chatTitle(c), c.preview, accountName(c.p)]
+        channels(c)
+          .flatMap((x) => [chatTitle(x), x.preview, accountName(x.p)])
           .join(' ')
           .toLowerCase()
           .includes(q.trim().toLowerCase())
@@ -743,39 +754,55 @@ function App() {
               ))}
             <div className="chatList" ref={chatList}>
               {list.length ? (
-                <VirtualRows items={list} field="key" viewport={chatList} low={settings.lowPower}
-                  estimate={icons ? 65 : settings.density === 'compact' ? 57 : 69}>
+                <VirtualRows
+                  items={list}
+                  field="key"
+                  viewport={chatList}
+                  low={settings.lowPower}
+                  estimate={icons ? 65 : settings.density === 'compact' ? 57 : 69}
+                >
                   {(c, index) => (
-                  <button
-                    aria-posinset={index + 1}
-                    aria-setsize={list.length}
-                    className={'chatRow ' + (selected === c.key ? 'selected' : '')}
-                    key={c.key}
-                    aria-label={
-                      icons ? chatTitle(c) + (c.unread ? ', непрочитанных ' + c.unread : '') : undefined
-                    }
-                    title={chatTitle(c) + ' · ' + accountName(c.p)}
-                    onClick={() => pick(c.key)}
-                    onContextMenu={(e) => openMenu(e, c)}
-                  >
-                    <Avatar c={c} p={c.p} badge={all} />
-                    <div className="stretch">
-                      <div className="row">
-                        <strong className="clip">{chatTitle(c)}</strong>
-                        {c.pref.muted && <BellOff />}
-                        <time>{stamp(c.lastTime)}</time>
+                    <button
+                      aria-posinset={index + 1}
+                      aria-setsize={list.length}
+                      className={'chatRow ' + (chat?.key === c.key ? 'selected' : '')}
+                      key={c.key}
+                      aria-label={
+                        icons ? chatTitle(c) + (c.unread ? ', непрочитанных ' + c.unread : '') : undefined
+                      }
+                      title={chatTitle(c) + ' · ' + accountName(c.p)}
+                      onClick={() => pick(c.key)}
+                      onContextMenu={(e) => openMenu(e, c)}
+                    >
+                      {c.channels ? (
+                        <span className="combinedAvatar">
+                          <Avatar c={c} p={c.p} badge={false} />
+                          <span>
+                            {c.channels.map((x) => (
+                              <Logo key={x.key} p={x.p} size={16} />
+                            ))}
+                          </span>
+                        </span>
+                      ) : (
+                        <Avatar c={c} p={c.p} badge={all} />
+                      )}
+                      <div className="stretch">
+                        <div className="row">
+                          <strong className="clip">{chatTitle(c)}</strong>
+                          {c.pref.muted && <BellOff />}
+                          <time>{stamp(c.lastTime)}</time>
+                        </div>
+                        <div className="row">
+                          <span className="clip preview">{c.preview || 'Нет сообщений'}</span>
+                          {c.pref.pinned && <Pin />}
+                          {c.unread > 0 && (
+                            <b className={'unread ' + (c.pref.muted ? 'muted' : '')}>
+                              {c.unread > 99 ? '99+' : c.unread}
+                            </b>
+                          )}
+                        </div>
                       </div>
-                      <div className="row">
-                        <span className="clip preview">{c.preview || 'Нет сообщений'}</span>
-                        {c.pref.pinned && <Pin />}
-                        {c.unread > 0 && (
-                          <b className={'unread ' + (c.pref.muted ? 'muted' : '')}>
-                            {c.unread > 99 ? '99+' : c.unread}
-                          </b>
-                        )}
-                      </div>
-                    </div>
-                  </button>
+                    </button>
                   )}
                 </VirtualRows>
               ) : (
@@ -795,7 +822,8 @@ function App() {
           </aside>
           {chat ? (
             <Chat
-              key={chat.key}
+              key={thread(chat)}
+              {...{ directory, rules, saveLinks }}
               showBadge={all}
               p={chat.p}
               c={chat}
@@ -820,7 +848,17 @@ function App() {
               <GlomOrbit
                 slot={account?.slot}
                 unread={list.some((c) => c.unread > 0)}
-                enabled={!settings.lowPower && frame.visible && !config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat}
+                enabled={
+                  !settings.lowPower &&
+                  frame.visible &&
+                  !config &&
+                  !beacon &&
+                  !contact &&
+                  !prompt &&
+                  !edit &&
+                  !folderEdit &&
+                  !folderChat
+                }
               />
               <h2>Выберите чат</h2>
               <p>
@@ -836,9 +874,7 @@ function App() {
           )}
         </div>
       )}
-      {folderMenu && (
-        <FolderMenu data={folderMenu} edit={editFolder} close={() => openFolderMenu(null)} />
-      )}
+      {folderMenu && <FolderMenu data={folderMenu} edit={editFolder} close={() => openFolderMenu(null)} />}
       {folderChat && (
         <ChatFolders
           chat={folderChat}

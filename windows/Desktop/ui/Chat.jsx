@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ContactCard } from './ContactCard'
+import { channels, combinedPage, personal } from './contacts.mjs'
 import { VirtualRows } from './VirtualRows'
 import {
   ArrowDown,
@@ -23,6 +25,7 @@ import {
 } from 'lucide-react'
 import {
   Button,
+  Logo,
   Avatar,
   Dialog,
   Confirm,
@@ -44,7 +47,12 @@ const PAGE = 48
 export function merge(old, rows) {
   const all = new Map(old.map((m) => [m.id, m]))
   for (const row of rows) all.set(row.id, row)
-  return [...all.values()].sort((a, b) => a.time - b.time || (a.cursor?.row || 0) - (b.cursor?.row || 0))
+  return [...all.values()].sort(
+    (a, b) =>
+      a.time - b.time ||
+      (a.channel && b.channel ? b.channel.localeCompare(a.channel) : 0) ||
+      (a.cursor?.row || 0) - (b.cursor?.row || 0)
+  )
 }
 function Delivery({ value }) {
   const labels = {
@@ -137,7 +145,7 @@ function day(m) {
   if (now.toDateString() === d.toDateString()) return 'Вчера'
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })
 }
-export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
+export function Chat({ p, c, directory, rules, saveLinks, showBadge, settings, active, openMenu, choose }) {
   const [rows, setRows] = useState([]),
     [status, setStatus] = useState('loading'),
     [older, loading] = useState(''),
@@ -162,7 +170,35 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     lastQuery = useRef(''),
     waiting = useRef(null),
     initial = useRef(true)
-  const call = (op, input = {}) => sdk(p.slot, op, { key: c.key, ...input })
+  const [card, showCard] = useState(false)
+  useEffect(() => {
+    if (!card) return
+    const escape = (e) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) showCard(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [card])
+  const list = channels(c)
+  const versions = JSON.stringify(list.map((x) => [x.p.revision, x.p.connected, x.lastId, x.unread]))
+  const origin = (m) => (m.channel ? list.find((x) => x.key === m.channel) : c)
+  const command = (m, op, input) => sdk(origin(m).slot, op, { key: origin(m).key, ...input })
+  const [unavailable, missing] = useState([])
+  const call = async (op, input = {}) => {
+    if (!c.channels || op !== 'messages') return sdk(p.slot, op, { key: c.key, ...input })
+    const failed = []
+    const result = await combinedPage(list, input, async (slot, method, params) => {
+      try {
+        return await sdk(slot, method, params)
+      } catch (e) {
+        failed.push(list.find((x) => x.slot === slot).p.source)
+        return []
+      }
+    })
+    if (failed.length === list.length) throw Error('OFFLINE')
+    if (!input.before) missing(failed)
+    return result
+  }
   const newest = rows.at(-1),
     byId = useMemo(() => new Map(rows.map((m) => [m.id, m])), [rows])
   function remember() {
@@ -183,14 +219,23 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     }
     setRows((old) => {
       if (replace) return merge([], data)
+      if (!prepend && fullPage && c.channels) {
+        if (!data.length) return old
+        const ids = new Set(data.map((m) => m.id))
+        const boundary = old.findIndex((m) => ids.has(m.id))
+        return merge(
+          boundary < 0
+            ? old
+            : old.filter((m, i) => i < boundary || !data.some((x) => x.channel === m.channel)),
+          data
+        )
+      }
       if (!prepend && fullPage) {
         const edge = data.at(-1)?.cursor
         if (!edge) return []
         // The returned range replaces the tail. Anything above the boundary was
         // loaded separately and stays in place, even when a remote edit arrives.
-        const history = old.filter(
-          (m) => m.time < edge.t || (m.time === edge.t && m.cursor?.row < edge.row)
-        )
+        const history = old.filter((m) => m.time < edge.t || (m.time === edge.t && m.cursor?.row < edge.row))
         return merge(history, data)
       }
       return merge(old, data)
@@ -208,12 +253,9 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     if (!s) return
     if (end.current) toEnd()
     else if (anchor.current) {
-      const el = Array.from(s.querySelectorAll('[data-id]')).find(
-        (n) => n.dataset.id === anchor.current.id
-      )
+      const el = Array.from(s.querySelectorAll('[data-id]')).find((n) => n.dataset.id === anchor.current.id)
       if (el)
-        s.scrollTop +=
-          el.getBoundingClientRect().top - s.getBoundingClientRect().top - anchor.current.offset
+        s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - anchor.current.offset
     }
     anchor.current = null
   }, [rows])
@@ -241,7 +283,12 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     try {
       const data = await call('messages', { take: PAGE, query: q, localOnly: !q })
       if (n !== ticket.current || !live.current) return
-      update(data, change || !!q, false, p.source !== 'Telegram' || data.length === PAGE)
+      update(
+        data,
+        change || !!q,
+        false,
+        c.channels ? data.length === PAGE : p.source !== 'Telegram' || data.length === PAGE
+      )
       if (network && !q) {
         const fresh = await call('messages', { take: PAGE })
         if (n === ticket.current && live.current) update(fresh, false, false, true)
@@ -255,7 +302,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     initial.current = false
     const t = setTimeout(() => refresh(first || (!!p.connected && !q && rows.length === 0)), q ? 240 : 0)
     return () => clearTimeout(t)
-  }, [p.revision, p.connected, c.lastId, q])
+  }, [versions, q])
   async function page(manual = false) {
     if (
       inflight.current ||
@@ -272,7 +319,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
       let local = await call('messages', { before: first.cursor, localOnly: true, take: PAGE, query })
       if (query !== lastQuery.current) return
       if (local.length) update(local, false, true)
-      if (!query && p.source === 'WhatsApp' && !local.length) {
+      if (!query && !c.channels && p.source === 'WhatsApp' && !local.length) {
         if (manual) {
           const result = await call('requestHistory', { lastId: first.id })
           if (!result.ok) throw Error(result.error)
@@ -281,7 +328,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
         } else loading('request')
         return
       }
-      if (!query && p.source !== 'WhatsApp' && local.length < PAGE) {
+      if (!query && (c.channels || p.source !== 'WhatsApp') && local.length < PAGE) {
         const fresh = await call('messages', { before: first.cursor, take: PAGE })
         if (query !== lastQuery.current) return
         if (fresh.length) update(fresh, false, true)
@@ -322,13 +369,42 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     }
   }, [older])
   useEffect(() => {
-    invoke('view', { key: c.key, bottom: bottom && !search && active })
+    invoke('view', { key: c.key, keys: list.map((x) => x.key), bottom: bottom && !search && active && !card })
     return () => {
       invoke('view', { key: '', bottom: false })
     }
-  }, [bottom, active, search])
+  }, [bottom, active, search, card])
   useEffect(() => {
     if (
+      !c.channels ||
+      !settings.autoRead ||
+      !active ||
+      card ||
+      menu ||
+      prompt ||
+      forward ||
+      !bottom ||
+      search
+    )
+      return
+    const visible = list.filter(
+      (x) =>
+        x.p.connected &&
+        x.unread &&
+        x.lastId &&
+        rows.some((m) => m.channel === x.key && m.raw.id === x.lastId)
+    )
+    const t = setTimeout(() => {
+      if (!end.current || !live.current) return
+      for (const x of visible)
+        sdk(x.slot, 'markRead', { key: x.key, lastId: x.lastId, remote: true }).catch(() => warn(true))
+    }, 450)
+    return () => clearTimeout(t)
+  }, [versions, rows, active, card, bottom, search, menu, prompt, forward, settings.autoRead])
+  useEffect(() => {
+    if (
+      c.channels ||
+      card ||
       !settings.autoRead ||
       !active ||
       !!menu ||
@@ -359,6 +435,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     return () => clearTimeout(t)
   }, [
     settings.autoRead,
+    card,
     active,
     menu,
     prompt,
@@ -410,14 +487,14 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     })
   }
   async function cmd(m, op, extra) {
-    await call('command', { request: { id: m.id, op, ...extra } })
+    await command(m, 'command', { request: { id: m.raw?.id ?? m.id, op, ...extra } })
     if (op === 'deleteMessage') setRows((old) => old.filter((row) => row.id !== m.id))
     else if (op === 'pin') toast('Запрос на закрепление отправлен')
     refresh()
   }
   function react(m, emoji) {
     pop(null)
-    call('react', { id: m.id, emoji })
+    command(m, 'react', { id: m.raw?.id ?? m.id, emoji })
       .then(() => refresh())
       .catch(fail)
   }
@@ -441,7 +518,20 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
       <div className="chatHead row">
         <Avatar c={c} p={p} size={38} badge={showBadge} viewable />
         <div className="stretch">
-          <h3 className="clip">
+          <h3
+            className="clip"
+            {...(personal(c)
+              ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  title: 'О контакте',
+                  onClick: () => showCard(true),
+                  onKeyDown: (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') showCard(true)
+                  },
+                }
+              : {})}
+          >
             {chatTitle(c)} {c.pref.muted && <BellOff size={14} />}
           </h3>
         </div>
@@ -461,12 +551,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
       {search && (
         <div className="search row">
           <Search />
-          <input
-            placeholder="Поиск в переписке"
-            autoFocus
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          <input placeholder="Поиск в переписке" autoFocus value={q} onChange={(e) => setQ(e.target.value)} />
           <Button
             title="Скрыть поиск"
             onClick={() => {
@@ -477,6 +562,11 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
             <X />
           </Button>
         </div>
+      )}
+      {!!unavailable.length && (
+        <button className="inlineError" onClick={() => refresh(true)}>
+          История недоступна: {unavailable.join(', ')}. Повторить
+        </button>
       )}
       {(status === 'error' || readIssue) && (
         <button
@@ -529,85 +619,97 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
               )}
             </div>
           )}
-          <VirtualRows items={rows} field="id" viewport={scroll} estimate={68} end={end} low={settings.lowPower}>
-          {(m, i) => {
-            const previous = rows[i - 1],
-              me = own(m),
-              newDay = !previous || day(previous) !== day(m),
-              lead = newDay || previous.author !== m.author || m.time - previous.time > 300000
-            const quoted = byId.get(m.reply) || m.quote
-            const call = callInfo(m, me)
-            const timestamp = (
-              <span className="time" title={date(m.time).toLocaleString('ru')}>
-                {clock(m.time)}
-                {me && <Delivery value={m.delivery} />}
-              </span>
-            )
-            const body =
-              m.files?.length &&
-              (/^[[［].*[\]］]$/u.test(m.body) ||
-                ['Голосовое сообщение', 'Фото', 'Файл', 'Видео', 'Аудио'].includes(m.body))
-                ? ''
-                : m.body
-            return (
-              <div key={m.id} data-id={m.id}>
-                {newDay && (
-                  <div className="day">
-                    <span>{day(m)}</span>
+          <VirtualRows
+            items={rows}
+            field="id"
+            viewport={scroll}
+            estimate={68}
+            end={end}
+            low={settings.lowPower}
+          >
+            {(m, i) => {
+              const previous = rows[i - 1],
+                me = own(m),
+                newDay = !previous || day(previous) !== day(m),
+                lead = newDay || previous.author !== m.author || m.time - previous.time > 300000
+              const quoted = byId.get(m.reply) || m.quote
+              const call = callInfo(m, me)
+              const timestamp = (
+                <span className="time" title={date(m.time).toLocaleString('ru')}>
+                  {c.channels && (
+                    <span title={origin(m).p.source}>
+                      <Logo p={origin(m).p} size={14} />
+                    </span>
+                  )}
+                  {clock(m.time)}
+                  {me && <Delivery value={m.delivery} />}
+                </span>
+              )
+              const body =
+                m.files?.length &&
+                (/^[[［].*[\]］]$/u.test(m.body) ||
+                  ['Голосовое сообщение', 'Фото', 'Файл', 'Видео', 'Аудио'].includes(m.body))
+                  ? ''
+                  : m.body
+              return (
+                <div key={m.id} data-id={m.id}>
+                  {newDay && (
+                    <div className="day">
+                      <span>{day(m)}</span>
+                    </div>
+                  )}
+                  <div className={'line ' + (me ? 'out ' : '') + (lead ? 'lead' : '')}>
+                    <div
+                      className={'bubble ' + (call ? 'callBubble' : m.files?.length ? 'rich' : '')}
+                      onContextMenu={(e) => actions(e, m)}
+                      onDoubleClick={() => setContext({ reply: m })}
+                    >
+                      {group && !me && lead && <strong className="sender">{m.author}</strong>}
+                      {m.forwarded && (
+                        <div className="forwardLabel">
+                          <Forward size={14} />
+                          Пересланное сообщение
+                        </div>
+                      )}
+                      {m.reply && (
+                        <div className="quote">
+                          <b>{quoted?.author || 'Ответ'}</b>
+                          <span>{quoted?.body || 'Сообщение из истории'}</span>
+                        </div>
+                      )}
+                      {(m.files || []).map((file, index) => (
+                        <Media
+                          key={m.id + ':' + index + ':' + file.kind}
+                          {...{ file, index, p: origin(m).p, m: m.raw || m, settings }}
+                        />
+                      ))}
+                      {!call && body && (
+                        <span className="body">
+                          <Text body={body} />
+                        </span>
+                      )}
+                      {call ? <CallCard call={call}>{timestamp}</CallCard> : timestamp}
+                      {m.reactions?.length > 0 && (
+                        <div className="reactions">
+                          {m.reactions.map((r, j) => (
+                            <button key={j} onClick={() => react(m, r.emoji)}>
+                              {r.emoji} {r.count}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <Button
+                      title="Действия с сообщением"
+                      className="messageMenu"
+                      onClick={(e) => actions(e, m)}
+                    >
+                      <ChevronDown />
+                    </Button>
                   </div>
-                )}
-                <div className={'line ' + (me ? 'out ' : '') + (lead ? 'lead' : '')}>
-                  <div
-                    className={'bubble ' + (call ? 'callBubble' : m.files?.length ? 'rich' : '')}
-                    onContextMenu={(e) => actions(e, m)}
-                    onDoubleClick={() => setContext({ reply: m })}
-                  >
-                    {group && !me && lead && <strong className="sender">{m.author}</strong>}
-                    {m.forwarded && (
-                      <div className="forwardLabel">
-                        <Forward size={14} />
-                        Пересланное сообщение
-                      </div>
-                    )}
-                    {m.reply && (
-                      <div className="quote">
-                        <b>{quoted?.author || 'Ответ'}</b>
-                        <span>{quoted?.body || 'Сообщение из истории'}</span>
-                      </div>
-                    )}
-                    {(m.files || []).map((file, index) => (
-                      <Media
-                        key={m.id + ':' + index + ':' + file.kind}
-                        {...{ file, index, p, m, settings }}
-                      />
-                    ))}
-                    {!call && body && (
-                      <span className="body">
-                        <Text body={body} />
-                      </span>
-                    )}
-                    {call ? <CallCard call={call}>{timestamp}</CallCard> : timestamp}
-                    {m.reactions?.length > 0 && (
-                      <div className="reactions">
-                        {m.reactions.map((r, j) => (
-                          <button key={j} onClick={() => react(m, r.emoji)}>
-                            {r.emoji} {r.count}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <Button
-                    title="Действия с сообщением"
-                    className="messageMenu"
-                    onClick={(e) => actions(e, m)}
-                  >
-                    <ChevronDown />
-                  </Button>
                 </div>
-              </div>
-            )
-          }}
+              )
+            }}
           </VirtualRows>
         </div>
       </div>
@@ -617,7 +719,16 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
           {c.unread > 0 && <b className="railCount">{c.unread > 99 ? '99+' : c.unread}</b>}
         </Button>
       )}
+      {card && (
+        <ContactCard
+          {...{ c, directory, rules, settings, choose }}
+          all={showBadge}
+          save={saveLinks}
+          close={() => showCard(false)}
+        />
+      )}
       <Composer
+        incoming={c.channels && !q && rows.findLast((m) => !own(m))?.channel}
         {...{ p, c, settings, context, setContext, drop }}
         onSent={() => {
           find(false)
@@ -691,10 +802,12 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
       {prompt && <Confirm {...prompt} close={() => confirm(null)} />}
       {forward && (
         <ForwardDialog
-          p={p}
-          message={forward}
+          p={origin(forward).p}
+          message={forward.raw || forward}
           close={() => forwardTo(null)}
-          send={(to) => call('command', { request: { id: forward.id, op: 'forward', to } })}
+          send={(to) =>
+            command(forward, 'command', { request: { id: forward.raw?.id ?? forward.id, op: 'forward', to } })
+          }
           refresh={() => refresh()}
         />
       )}
@@ -788,11 +901,7 @@ function ForwardDialog({ p, message, close, send, refresh }) {
       {!!targets.length && (
         <div className="chosenRecipients">
           {targets.map((key) => (
-            <button
-              disabled={busy}
-              key={key}
-              onClick={() => select((old) => old.filter((k) => k !== key))}
-            >
+            <button disabled={busy} key={key} onClick={() => select((old) => old.filter((k) => k !== key))}>
               <span className="clip">{chatTitle(p.chats.find((row) => row.key === key))}</span>
               <X size={13} />
             </button>
@@ -809,20 +918,14 @@ function ForwardDialog({ p, message, close, send, refresh }) {
               key={row.key}
               aria-pressed={chosen}
               disabled={busy || sent}
-              onClick={() =>
-                select((old) => (chosen ? old.filter((k) => k !== row.key) : [...old, row.key]))
-              }
+              onClick={() => select((old) => (chosen ? old.filter((k) => k !== row.key) : [...old, row.key]))}
             >
               <Avatar c={row} p={p} size={34} />
               <span className="stretch clip">
                 {chatTitle(row)}
                 {errors[row.key] && !sent && <small className="red">{errors[row.key]}</small>}
               </span>
-              {sent ? (
-                'Отправлено'
-              ) : (
-                <span className="recipientMark">{chosen && <Check size={14} />}</span>
-              )}
+              {sent ? 'Отправлено' : <span className="recipientMark">{chosen && <Check size={14} />}</span>}
             </button>
           )
         })}
@@ -840,11 +943,7 @@ function ForwardDialog({ p, message, close, send, refresh }) {
           <small role="alert">Часть отправок не подтверждена. Проверьте чаты перед повтором.</small>
         )
       )}
-      <button
-        className="primary"
-        disabled={!targets.length || busy || !p.connected}
-        onClick={() => submit()}
-      >
+      <button className="primary" disabled={!targets.length || busy || !p.connected} onClick={() => submit()}>
         {busy ? <Spin /> : <Forward />}
         {!p.connected
           ? 'Нет связи'
