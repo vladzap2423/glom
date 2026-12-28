@@ -1,7 +1,7 @@
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 private final class IdentityBridge: MobileBridgeClient, @unchecked Sendable {
   let phone: String
@@ -21,7 +21,7 @@ private final class IdentityBridge: MobileBridgeClient, @unchecked Sendable {
       return """
         [{"source":"MAX","label":"test","connected":\(connected)}]
         """
-    default: throw PingVelaError("TEST_UNSUPPORTED")
+    default: throw GlomError("TEST_UNSUPPORTED")
     }
   }
 }
@@ -69,7 +69,7 @@ private final class IdentityBridge: MobileBridgeClient, @unchecked Sendable {
     do {
       _ = try await api.scoped(to: UUID()).accountPhone()
       XCTFail("Unexpected access to another profile")
-    } catch { XCTAssertEqual(error as? PingVelaError, PingVelaError("ACCOUNT_NOT_FOUND")) }
+    } catch { XCTAssertEqual(error as? GlomError, GlomError("ACCOUNT_NOT_FOUND")) }
     await session.stop(erase: false).value
   }
 

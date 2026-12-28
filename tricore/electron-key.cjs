@@ -6,7 +6,8 @@ module.exports = function profileKey(root, storage) {
   if (!storage.isEncryptionAvailable() || storage.getSelectedStorageBackend?.()==="basic_text")
     throw Error("OS key storage unavailable");
   fs.mkdirSync(root,{recursive:true, mode:0o700});
-  const file=path.join(root,"pingvela-history.keychain");
+  const legacy=path.join(root,"pingvela-history.keychain");
+  const file=fs.existsSync(legacy) ? legacy : path.join(root,"glom-history.keychain");
   if (!fs.existsSync(file)) {
     const db=path.join(root,"live.sqlite");
     if (fs.existsSync(db) && fs.statSync(db).size) {

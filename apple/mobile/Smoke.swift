@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import PingVela
+import Glom
 
 @main
 struct MobileSmoke {
@@ -16,7 +16,7 @@ struct MobileSmoke {
             context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
         }
         let photo = image.jpegData(compressionQuality: 0.85)!
-        let offline = PingVela(transport: LocalTransport { path, body in
+        let offline = Glom(transport: LocalTransport { path, body in
             let input = try JSONSerialization.jsonObject(with: body) as! [String:Any]
             let voice = input["kind"] as? String == "voice"
             precondition(path.hasSuffix("upload") && input["key"] as? String == "test-chat")
@@ -43,7 +43,7 @@ struct MobileSmoke {
                                                        archive:archive, recoveryKey:recovery)
             precondition(recovered == Data(repeating:7,count:32))
             let reader = try GoBridgeTransport.openMobile(provider:provider,directory:restored,slot:slot,key:recovered)
-            let archived = try await PingVela(transport:reader).scoped(to:slot).chats()
+            let archived = try await Glom(transport:reader).scoped(to:slot).chats()
             precondition(archived.isEmpty)
             try reader.close()
             print("Encrypted backup OK",provider.rawValue)
@@ -53,7 +53,7 @@ struct MobileSmoke {
             }
             let transport = try GoBridgeTransport.openMobile(provider:provider,directory:path,slot:slot,key:Data(repeating:7,count:32))
             active.append(transport)
-            let api = PingVela(transport:transport).scoped(to:slot)
+            let api = Glom(transport:transport).scoped(to:slot)
             let chats = try await api.chats()
             let initial = try await api.changeBatch(waitMs: 0)
             precondition(initial.reset == true && initial.affectedChatKeys == nil)
@@ -75,7 +75,7 @@ struct MobileSmoke {
                     state = try await api.auth(account:slot,op:.poll)
                 }
                 guard state.qr?.hasPrefix("data:image/png;base64,") == true else {
-                    throw PingVelaError("QR_NOT_AVAILABLE_" + provider.rawValue)
+                    throw GlomError("QR_NOT_AVAILABLE_" + provider.rawValue)
                 }
                 print("Fresh QR received",provider.rawValue)
             }

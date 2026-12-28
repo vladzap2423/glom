@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 import UserNotifications
 
@@ -17,7 +17,7 @@ extension Color {
   private var pendingNotification: String?
   private var pendingMute: String?
   func applicationWillFinishLaunching(_ notification: Notification) {
-    if Bundle.main.bundleIdentifier == "io.pingvela.mac" {
+    if Bundle.main.bundleIdentifier == "io.glom.mac" {
       UNUserNotificationCenter.current().delegate = self
     }
   }
@@ -86,13 +86,13 @@ extension Color {
     NSApp.activate(ignoringOtherApps: true)
   }
 }
-@main struct PingVelaDesktop: App {
+@main struct GlomDesktop: App {
   @Environment(\.openWindow) private var openWindow
   @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @StateObject private var hub = Hub()
   @AppStorage("theme") var theme = 0
   var body: some Scene {
-    Window("PingVela", id: "main") {
+    Window("Glom", id: "main") {
       Group {
         if let s = hub.current {
           Connected(s: s)
@@ -102,7 +102,7 @@ extension Color {
       }.frame(minWidth: 910, minHeight: 625).background(theme == 3 ? Color.black : Color.paper).ignoresSafeArea()
         .sheet(isPresented: $hub.settings) { Preferences().environmentObject(hub) }
         .alert(
-          "PingVela",
+          "Glom",
           isPresented: Binding(get: { hub.problem != nil }, set: { if !$0 { hub.problem = nil } })
         ) {
           Button("OK") {}
@@ -112,7 +112,7 @@ extension Color {
         .environmentObject(hub).tint(.sea)
         .preferredColorScheme(theme == 0 ? nil : theme == 1 ? .light : .dark)
         .onAppear {
-          if CommandLine.arguments.contains("--pingvela-history-check") { historyCheck(hub); return }
+          if CommandLine.arguments.contains("--glom-history-check") { historyCheck(hub); return }
           #if DEBUG
             if let path = ProcessInfo.processInfo.environment["PV_RENDER_DIR"] {
               renderPreview(path, hub: hub)
@@ -122,7 +122,7 @@ extension Color {
           guard delegate.hub == nil else { return }
           delegate.hub = hub
           delegate.reopen = { [openWindow] in openWindow(id: "main") }
-          if Bundle.main.bundleIdentifier == "io.pingvela.mac" { hub.alerts.start() }
+          if Bundle.main.bundleIdentifier == "io.glom.mac" { hub.alerts.start() }
           hub.start()
           Task { _ = await AvatarCache.shared.cleanupAtStartup() }
           delegate.routePendingNotification()
@@ -211,17 +211,10 @@ struct Welcome: View {
     GeometryReader { geo in
       let w = min(geo.size.width * 0.45, geo.size.height * 0.84)
       HStack(spacing: 0) {
-        Image(
-          nsImage: NSImage(named: "Coast") ?? NSImage(contentsOfFile: "Resources/Coast.png")
-            ?? NSImage()
-        )
-        .resizable().scaledToFill().frame(width: w, height: geo.size.height).clipped()
-        .overlay(alignment: .bottomLeading) {
-          Label("PingVela", systemImage: "sailboat.fill").font(
-            .system(size: 34, weight: .bold, design: .rounded)
-          )
-          .foregroundStyle(.white).padding(36).shadow(radius: 8)
-        }
+        VStack(spacing: 16) {
+          Image("GlomMark").resizable().scaledToFit().frame(width: 134, height: 144)
+          Text("Glom").font(.system(size: 34, weight: .bold, design: .rounded))
+        }.frame(width: w, height: geo.size.height).background(Harbor.sidebar)
         VStack {
           HStack {
             if let p = hub.saved.first(where: { $0.id != s.profile.id }) {
@@ -289,7 +282,7 @@ struct Welcome: View {
     Group {
       heading(
         hub.saved.isEmpty ? "Добро пожаловать" : "Вход в аккаунт",
-        s.fresh ? "Выберите мессенджер для входа в PingVela." : s.profile.attribution(phone: s.accountPhone, multiple: true))
+        s.fresh ? "Выберите мессенджер для входа в Glom." : s.profile.attribution(phone: s.accountPhone, multiple: true))
       HStack(spacing: 10) {
         ForEach(Service.allCases, id: \.self) { item in
           let selected = item == service

@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 
 @MainActor
@@ -26,7 +26,7 @@ final class ThreadHistory: ObservableObject {
         if updated != rows { rows = updated }
     }
 
-    func observe(_ chat: Chat, client: PingVela) async {
+    func observe(_ chat: Chat, client: Glom) async {
         if rows.isEmpty, let cached = try? await client.messages(key: chat.key, take: size, localOnly: true) {
             guard !Task.isCancelled else { return }
             merge(cached, key: chat.key)
@@ -52,7 +52,7 @@ final class ThreadHistory: ObservableObject {
         }
     }
 
-    func refresh(_ chat: Chat, client: PingVela) async {
+    func refresh(_ chat: Chat, client: Glom) async {
         if refreshing {
             refreshPending = true
             return
@@ -85,7 +85,7 @@ final class ThreadHistory: ObservableObject {
         } while refreshPending && !Task.isCancelled
     }
 
-    func earlier(_ chat: Chat, client: PingVela) async {
+    func earlier(_ chat: Chat, client: Glom) async {
         guard !paging, !reachedStart, let first = rows.first else { return }
         paging = true
         historyHint = nil
@@ -105,7 +105,7 @@ final class ThreadHistory: ObservableObject {
             if batch.isEmpty && chat.source == "WhatsApp" {
                 historyHint = "Запрашиваем историю с телефона…"
                 do { try await client.requestHistory(key: chat.key, lastId: first.id) }
-                catch let error as PingVelaError where error.code == "cooldown" { }
+                catch let error as GlomError where error.code == "cooldown" { }
                 for _ in 0..<10 {
                     try await Task.sleep(for: .seconds(1))
                     batch = try await page(local: true)

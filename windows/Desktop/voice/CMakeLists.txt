@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(PingVelaVoice LANGUAGES C CXX)
+project(GlomVoice LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 add_compile_options("-ffile-prefix-map=${WHISPER_SOURCE}=whisper.cpp"
                     "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=voice"

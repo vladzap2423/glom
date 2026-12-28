@@ -16,10 +16,10 @@ try {
     $source = Join-Path (Join-Path 'target' $target) 'release'
     $output = Join-Path 'target' 'windows-release'
     New-Item -ItemType Directory -Force $output | Out-Null
-    foreach ($name in @('pingvela_core.dll', 'pingvela_core.dll.lib', 'pingvela_core.lib')) {
+    foreach ($name in @('glom_core.dll', 'glom_core.dll.lib', 'glom_core.lib')) {
         Copy-Item (Join-Path $source $name) $output
     }
-    Copy-Item 'include/pingvela_core.h' $output
+    Copy-Item 'include/glom_core.h' $output
 } finally {
     Pop-Location
 }

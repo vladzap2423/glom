@@ -1,17 +1,17 @@
-import PingVela
+import Glom
 import Foundation
 
 #if DEBUG && targetEnvironment(simulator)
 enum PreviewInbox {
-    private static func local(_ chat: Chat) -> PingVela {
+    private static func local(_ chat: Chat) -> Glom {
         let now = chat.lastTime ?? 0
-        return PingVela(transport: LocalTransport { path, body in
+        return Glom(transport: LocalTransport { path, body in
             switch path {
             case "v1/messages":
                 let request = try JSONSerialization.jsonObject(with: body) as? [String: Any]
-                guard request?["key"] as? String == chat.key else { throw PingVelaError("ACCOUNT") }
+                guard request?["key"] as? String == chat.key else { throw GlomError("ACCOUNT") }
                 if request?["take"] as? Int == 6 && request?["localOnly"] as? Bool != true {
-                    throw PingVelaError("REMOTE_PREVIEW")
+                    throw GlomError("REMOTE_PREVIEW")
                 }
                 if request?["before"] != nil { return Data("[]".utf8) }
                 let messages: [[String:Any]] = (0..<4).map { n in
@@ -26,7 +26,7 @@ enum PreviewInbox {
                 try await Task.sleep(for: .milliseconds(500))
                 return Data(#"{"cursor":"1","changed":false}"#.utf8)
             case "v1/chats": return try JSONEncoder().encode([chat])
-            default: throw PingVelaError("PREVIEW_READ_ONLY")
+            default: throw GlomError("PREVIEW_READ_ONLY")
             }
         })
     }

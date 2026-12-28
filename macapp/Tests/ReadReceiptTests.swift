@@ -1,7 +1,7 @@
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class ReadReceiptTests: XCTestCase {
   func testOnlyVisibleLatestMessageInActiveChat() async throws {
@@ -19,7 +19,7 @@ final class ReadReceiptTests: XCTestCase {
     XCTAssertNil(target("42", searching: true))
     XCTAssertNil(target("42", offline: true))
     let receipt = try XCTUnwrap(target("42"))
-    let api = PingVela(transport: LocalTransport { path, data in
+    let api = Glom(transport: LocalTransport { path, data in
       XCTAssertEqual(path, "v1/markRead")
       let input = try JSONSerialization.jsonObject(with: data) as? [String: Any]
       XCTAssertEqual(input?["lastId"] as? String, "42")

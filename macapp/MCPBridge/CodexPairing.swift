@@ -48,7 +48,7 @@ enum CodexPairing {
 
   private static func save(_ token: Data) -> Bool {
     var q = query
-    q[kSecAttrLabel as String] = "PingVela · Codex MCP"
+    q[kSecAttrLabel as String] = "Glom · Codex MCP"
     q[kSecValueData as String] = token
     let status = SecItemAdd(q as CFDictionary, nil)
     if status == errSecDuplicateItem {
@@ -61,14 +61,14 @@ enum CodexPairing {
   // Verify a live response with this credential before changing any existing Keychain entry.
   private static func accepts(_ token: Data) -> Bool {
     let ping = Data(
-      #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"pingvela-pair","version":"1"}}}"#
+      #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"glom-pair","version":"1"}}}"#
         .utf8)
     guard let packet = try? MCPWire.call(ping, token: token, path: MCPWire.endpoint(token: token)),
       let response = try? JSONSerialization.jsonObject(with: packet) as? [String: Any],
       let result = response["result"] as? [String: Any],
       let server = result["serverInfo"] as? [String: Any]
     else { return false }
-    return server["name"] as? String == "pingvela-mac"
+    return server["name"] as? String == "glom-mac"
   }
 
   @MainActor static func pair() -> Int32 {
@@ -86,10 +86,10 @@ enum CodexPairing {
     var error: String?
     while true {
       let alert = NSAlert()
-      alert.messageText = "Подключить PingVela к Codex"
+      alert.messageText = "Подключить Glom к Codex"
       alert.informativeText =
         error
-        ?? "В PingVela нажмите «Ключ для бота» у клиента Codex. Вставьте ключ сюда с помощью ⌘V. Он сохранится в Связке ключей этого Mac. Режим отправки задаётся в карточке клиента."
+        ?? "В Glom нажмите «Ключ для бота» у клиента Codex. Вставьте ключ сюда с помощью ⌘V. Он сохранится в Связке ключей этого Mac. Режим отправки задаётся в карточке клиента."
       let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 344, height: 28))
       field.placeholderString = "Ключ клиента Codex"
       field.isAutomaticTextCompletionEnabled = false
@@ -103,7 +103,7 @@ enum CodexPairing {
       field.stringValue = ""
       guard let token = Data(base64Encoded: value), token.count == 32, accepts(token) else {
         error =
-          "Не удалось подтвердить ключ. Включите MCP в PingVela и вставьте действующий ключ клиента Codex."
+          "Не удалось подтвердить ключ. Включите MCP в Glom и вставьте действующий ключ клиента Codex."
         continue
       }
       guard save(token) else {

@@ -1,6 +1,6 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class SessionDeltaTests: XCTestCase {
   private func chat(_ key: String, _ stamp: Int) throws -> Chat {
@@ -14,7 +14,7 @@ final class SessionDeltaTests: XCTestCase {
       "cursor": "next", "changed": true, "reset": false, "events": [["kind": "messages", "key": key]]
     ]))
   }
-  @MainActor private func account(_ api: PingVela) throws -> Session {
+  @MainActor private func account(_ api: Glom) throws -> Session {
     let session = Session(.init(id: UUID(), service: .max, name: "fixture"), fresh: false)
     try session.preparePreview(api: api, number: "")
     session.chats = try [chat("a", 9), chat("b", 7)]
@@ -23,7 +23,7 @@ final class SessionDeltaTests: XCTestCase {
   }
   @MainActor func testSingleChangedRowDoesNotRereadUnrelatedThread() async throws {
     let update = try JSONEncoder().encode([chat("a", 17)])
-    let api = PingVela(transport: LocalTransport { path, body in
+    let api = Glom(transport: LocalTransport { path, body in
       XCTAssertEqual(path, "v1/chats")
       let fields = try JSONSerialization.jsonObject(with: body) as? [String: Any]
       XCTAssertEqual(fields?["keys"] as? [String], ["a"])
@@ -42,12 +42,12 @@ final class SessionDeltaTests: XCTestCase {
   }
 
   @MainActor func testUnknownMissingOrRemovedRowRequiresSnapshot() async throws {
-    let empty = PingVela(transport: LocalTransport { _, _ in Data("[]".utf8) })
+    let empty = Glom(transport: LocalTransport { _, _ in Data("[]".utf8) })
     let session = try account(empty)
     let before = session.chats
     let missing = try await session.applyUpdates(event("a"), api: empty)
     XCTAssertFalse(missing)
-    let blocked = PingVela(transport: LocalTransport { _, _ in
+    let blocked = Glom(transport: LocalTransport { _, _ in
       XCTFail("Unknown or global events must not use a partial read")
       return Data("[]".utf8)
     })
@@ -55,7 +55,7 @@ final class SessionDeltaTests: XCTestCase {
     XCTAssertFalse(newChat)
     let stale = try JSONEncoder().encode([chat("a", 10)])
     session.removedThrough = { _ in 12 }
-    let old = PingVela(transport: LocalTransport { _, _ in stale })
+    let old = Glom(transport: LocalTransport { _, _ in stale })
     let removed = try await session.applyUpdates(event("a"), api: old)
     XCTAssertFalse(removed)
     XCTAssertEqual(session.chats, before)

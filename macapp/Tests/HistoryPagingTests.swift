@@ -1,6 +1,6 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class HistoryPagingTests: XCTestCase {
   func testOnlyScrollingUpNearStartRequestsAnotherPage() {

@@ -15,8 +15,8 @@ COPY tricore/ tricore/
 COPY runtime/ runtime/
 COPY gateway/ gateway/
 COPY mcp/ mcp/
-ENV PINGVELA_CONTAINER=1 PINGVELA_HOME=/data PINGVELA_PYTHON=/usr/local/bin/python PYTHONDONTWRITEBYTECODE=1
-RUN useradd --uid 10001 --create-home pingvela && mkdir /data && chown pingvela /data && chmod 700 /data
-USER pingvela
+ENV GLOM_CONTAINER=1 GLOM_HOME=/data GLOM_PYTHON=/usr/local/bin/python PYTHONDONTWRITEBYTECODE=1
+RUN useradd --uid 10001 --create-home glom && mkdir /data && chown glom /data && chmod 700 /data
+USER glom
 RUN node vendor/verify.cjs && node --test tricore/test/*.test.cjs gateway/*.test.mjs runtime/*.test.mjs mcp/*.test.mjs && python -m unittest discover -s tricore/test
 CMD ["node", "gateway/host.mjs"]

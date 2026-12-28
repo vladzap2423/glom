@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force -Path packages,wheels | Out-Null
-    Copy-Item ../releases/PingVela.1.0.0-rc.2.nupkg,../releases/pingvela-runtime-1.0.0-rc.2.tgz packages/
+    Copy-Item ../releases/Glom.1.0.0-rc.2.nupkg,../releases/glom-runtime-1.0.0-rc.2.tgz packages/
     Copy-Item ../max-requirements.lock .
     py -3.12 -m pip download --only-binary=:all: --require-hashes -r max-requirements.lock -d wheels
     if ($LASTEXITCODE) { throw 'Python dependency download failed' }

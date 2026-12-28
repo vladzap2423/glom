@@ -1,10 +1,10 @@
 // Exercise the shipped .NET API through a real helper subprocess. No network login or owner data.
-using PingVela;
-using PingVela.Direct;
+using Glom;
+using Glom.Direct;
 using System.Security.Cryptography;
 using System.Text.Json;
 
-if (args.Length != 1) throw new ArgumentException("Expected path to pingvela-direct");
+if (args.Length != 1) throw new ArgumentException("Expected path to glom-direct");
 var delta = new ChangeBatch("fixture", true, false, [
     new("chat", "a"), new("messages", "a"), new("read", "b"), new("draft", "b")
 ]);
@@ -13,7 +13,7 @@ foreach (var kind in new[] { "connection", "names", "outbox", "future" })
     if ((delta with { Events = [.. delta.Events, new(kind, "c")] }).AffectedChatKeys != null)
         throw new Exception("Partial refresh for global or unknown event");
 var helper = Path.GetFullPath(args[0]);
-var root = Directory.CreateTempSubdirectory("pingvela-profiles-").FullName;
+var root = Directory.CreateTempSubdirectory("glom-profiles-").FullName;
 var live = Path.Combine(root, "Данные клиента");
 var offline = Path.Combine(root, "recovered");
 var sessions = new List<DirectClient>();
@@ -33,7 +33,7 @@ try
                 await using var duplicate = await DirectClient.OpenAsync(helper, source, live, slot, key);
                 throw new Exception("Concurrent profile writer");
             }
-            catch (PingVelaException e) when (e.Code == "BUSY") {}
+            catch (GlomException e) when (e.Code == "BUSY") {}
         }
         await DirectClient.ExportBackupAsync(helper, source.ToString(), live, slot, archive, key, recovery);
         var restored = await DirectClient.RestoreBackupAsync(helper, source.ToString(), offline, slot, archive, recovery);
@@ -42,14 +42,14 @@ try
         {
             if ((await reader.ChatsAsync()).Length != 0) throw new Exception("Unexpected archive data");
             try { await reader.AuthAsync(); throw new Exception("Archive allowed login"); }
-            catch (PingVelaException e) when (e.Code == "RESTORED_READ_ONLY") {}
+            catch (GlomException e) when (e.Code == "RESTORED_READ_ONLY") {}
         }
         try
         {
             await using var wrong = await DirectClient.OpenAsync(helper, source, live, slot, RandomNumberGenerator.GetBytes(32));
             throw new Exception("Wrong key accepted");
         }
-        catch (PingVelaException e) when (e.Code is "OPEN_FAILED" or "STORAGE_ERROR") {}
+        catch (GlomException e) when (e.Code is "OPEN_FAILED" or "STORAGE_ERROR") {}
         var current = await DirectClient.OpenAsync(helper, source, live, slot, key);
         sessions.Add(current);
         var snapshot = await current.ChangeBatchAsync();
@@ -72,7 +72,7 @@ try
         foreach (var invalid in invalidSets)
         {
             try { await current.ChatsByKeysAsync(invalid); throw new Exception("Accepted invalid chat keys"); }
-            catch (PingVelaException e) when (e.Code == "INVALID_INPUT") {}
+            catch (GlomException e) when (e.Code == "INVALID_INPUT") {}
         }
         Console.WriteLine($"PASS {source}: detailed changes, idle cursor, scoped chat keys");
         CryptographicOperations.ZeroMemory(key);

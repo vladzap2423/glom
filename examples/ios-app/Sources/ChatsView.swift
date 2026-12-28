@@ -1,8 +1,8 @@
 import AVFoundation
 import ImageIO
 import PhotosUI
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -24,7 +24,7 @@ private struct ThreadStart: PreferenceKey {
 
 struct ConversationView: View {
     let chat: Chat
-    let client: PingVela
+    let client: Glom
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("autoRead") private var autoRead = true
     @StateObject private var history = ThreadHistory()
@@ -425,7 +425,7 @@ struct ConversationView: View {
                 reply = nil
                 feedback = response.receipt == .accepted ? nil : "Передано на отправку."
                 await history.refresh(chat, client: client)
-            } catch let error as PingVelaError where ["TOO_LARGE", "INVALID_INPUT"].contains(error.code) {
+            } catch let error as GlomError where ["TOO_LARGE", "INVALID_INPUT"].contains(error.code) {
                 feedback = "Проверьте размер вложения, имя файла и длину сообщения."
             } catch {
                 feedback = "Отправка не подтверждена. Проверьте историю перед повтором."

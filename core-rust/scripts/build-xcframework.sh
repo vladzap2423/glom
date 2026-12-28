@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-artifact="$PWD/target/PingVelaCore.xcframework"
+artifact="$PWD/target/GlomCore.xcframework"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -21,14 +21,14 @@ build aarch64-apple-ios iphoneos
 build aarch64-apple-ios-sim iphonesimulator
 build x86_64-apple-ios iphonesimulator
 
-xcrun lipo -create target/aarch64-apple-darwin/release/libpingvela_core.a \
-  target/x86_64-apple-darwin/release/libpingvela_core.a -output "$work/libpingvela_core-macos.a"
-xcrun lipo -create target/aarch64-apple-ios-sim/release/libpingvela_core.a \
-  target/x86_64-apple-ios/release/libpingvela_core.a -output "$work/libpingvela_core-simulator.a"
+xcrun lipo -create target/aarch64-apple-darwin/release/libglom_core.a \
+  target/x86_64-apple-darwin/release/libglom_core.a -output "$work/libglom_core-macos.a"
+xcrun lipo -create target/aarch64-apple-ios-sim/release/libglom_core.a \
+  target/x86_64-apple-ios/release/libglom_core.a -output "$work/libglom_core-simulator.a"
 xcodebuild -create-xcframework \
-  -library "$work/libpingvela_core-macos.a" -headers include \
-  -library target/aarch64-apple-ios/release/libpingvela_core.a -headers include \
-  -library "$work/libpingvela_core-simulator.a" -headers include \
-  -output "$work/PingVelaCore.xcframework"
+  -library "$work/libglom_core-macos.a" -headers include \
+  -library target/aarch64-apple-ios/release/libglom_core.a -headers include \
+  -library "$work/libglom_core-simulator.a" -headers include \
+  -output "$work/GlomCore.xcframework"
 rm -rf "$artifact"
-mv "$work/PingVelaCore.xcframework" "$artifact"
+mv "$work/GlomCore.xcframework" "$artifact"

@@ -1,4 +1,4 @@
-name: PingVela direct mobile SDK
+name: Glom direct mobile SDK
 
 on:
   push:
@@ -56,8 +56,8 @@ jobs:
           android/mobile/test-emulator.sh --build-only
       - uses: actions/upload-artifact@v4
         with:
-          name: pingvela-direct-android
-          path: releases/pingvela-mobile.aar
+          name: glom-direct-android
+          path: releases/glom-mobile.aar
           if-no-files-found: error
 
   # Keep the emulator off the NDK/Rust or Go build worker. Test the exact artifact.
@@ -73,7 +73,7 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: actions/download-artifact@v4
         with:
-          name: pingvela-direct-android
+          name: glom-direct-android
           path: releases
       - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -126,6 +126,6 @@ jobs:
           PV_SIMULATOR="$device" apple/mobile/test-simulator.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: pingvela-direct-ios
-          path: releases/pingvela-ios-*.zip
+          name: glom-direct-ios
+          path: releases/glom-ios-*.zip
           if-no-files-found: error

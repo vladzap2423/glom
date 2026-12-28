@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class CacheMaintenanceTests: XCTestCase {
   private func writeCacheFile(

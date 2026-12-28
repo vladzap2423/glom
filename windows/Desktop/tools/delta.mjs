@@ -12,7 +12,7 @@ const dir = path.resolve(target)
 const tmp = fs.mkdtempSync(path.join(root, 'out/delta-'))
 const patch = path.join(tmp, 'blocks.bin')
 const helper = path.join(tmp, 'apply.exe')
-const output = path.resolve(root, '../../releases/PingVela-' + from + '-to-' + version + '-Delta-x64.exe')
+const output = path.resolve(root, '../../releases/Glom-' + from + '-to-' + version + '-Delta-x64.exe')
 const list = fs
   .readdirSync(dir, { recursive: true })
   .filter((n) => fs.lstatSync(path.join(dir, n)).isFile())
@@ -72,7 +72,7 @@ await installer({
   dir,
   version,
   output,
-  icon: path.resolve(root, 'out/PingVela.ico'),
+  icon: path.resolve(root, 'out/Glom.ico'),
   delta: { from, helper, patch },
 })
 // Only remove the scratch directory created by this invocation, never an old build.

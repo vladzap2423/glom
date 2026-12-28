@@ -34,21 +34,21 @@ for abi in arm64-v8a x86_64; do
     fi
 
     env "CARGO_TARGET_${cargo_target}_LINKER=$compiler" \
-        "CARGO_TARGET_${cargo_target}_RUSTFLAGS=-C link-arg=-Wl,-soname,libpingvela_core.so -C link-arg=-Wl,-z,max-page-size=16384" \
+        "CARGO_TARGET_${cargo_target}_RUSTFLAGS=-C link-arg=-Wl,-soname,libglom_core.so -C link-arg=-Wl,-z,max-page-size=16384" \
         "CC_${target_env}=$compiler" "AR_${target_env}=$tools/llvm-ar" \
         "RANLIB_${target_env}=$tools/llvm-ranlib" \
         cargo build --offline --locked --release --target-dir target --target "$rust_target"
 
     output="$PWD/target/android-release/jniLibs/$abi"
     mkdir -p "$output"
-    cp "target/$rust_target/release/libpingvela_core.so" "$output"
+    cp "target/$rust_target/release/libglom_core.so" "$output"
     "$compiler" -std=c11 -O2 -fPIC -shared -Iinclude ../android/local/storage.c \
-        -L"$output" -lpingvela_core \
-        -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-soname,libpingvela_storage.so \
-        -o "$output/libpingvela_storage.so"
-    "$tools/llvm-readelf" -d "$output/libpingvela_storage.so" |
-        grep -F 'Shared library: [libpingvela_core.so]'
+        -L"$output" -lglom_core \
+        -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,-soname,libglom_storage.so \
+        -o "$output/libglom_storage.so"
+    "$tools/llvm-readelf" -d "$output/libglom_storage.so" |
+        grep -F 'Shared library: [libglom_core.so]'
 done
 
 mkdir -p target/android-release/include
-cp include/pingvela_core.h target/android-release/include/
+cp include/glom_core.h target/android-release/include/

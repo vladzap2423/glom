@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import LocalAuthentication
 import MCPWire
-import PingVela
+import Glom
 
 struct AgentGrant: Codable, Equatable, Identifiable {
   let profile: UUID
@@ -27,7 +27,7 @@ struct AgentProposal: Identifiable {
 }
 
 struct AgentRoute {
-  let api: PingVela
+  let api: Glom
   let service: Service
   let chat: Chat?
   let online: Bool
@@ -134,7 +134,7 @@ enum AgentFault: Error { case unavailable, invalid, revoked }
   private var catalog: [UUID: [AgentGrant]] = [:]
   var removedThrough: (AgentGrant) -> Int64? = { _ in nil }
   var resolve: (AgentGrant) -> AgentRoute? = { _ in nil }
-  var account: (UUID) -> (api: PingVela, service: Service)? = { _ in nil }
+  var account: (UUID) -> (api: Glom, service: Service)? = { _ in nil }
   var knownProfiles: () -> Set<UUID> = { [] }
   var didSend: (UUID) -> Void = { _ in }
   private let path: String
@@ -226,7 +226,7 @@ enum AgentFault: Error { case unavailable, invalid, revoked }
       enabled = true
     } catch {
       stop()
-      problem = "Не удалось запустить локальный MCP. Проверьте, закрыты ли другие копии PingVela."
+      problem = "Не удалось запустить локальный MCP. Проверьте, закрыты ли другие копии Glom."
     }
   }
 
@@ -235,7 +235,7 @@ enum AgentFault: Error { case unavailable, invalid, revoked }
     if value {
       guard enabled, !policy.clients.isEmpty,
         policy.clients.allSatisfy({ active($0) && $0.token?.count == 32 }),
-        await confirm("Разрешите автоматический запуск MCP при открытии PingVela со всеми текущими правами клиентов.")
+        await confirm("Разрешите автоматический запуск MCP при открытии Glom со всеми текущими правами клиентов.")
       else { return }
     }
     var next = policy

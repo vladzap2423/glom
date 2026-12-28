@@ -1,4 +1,4 @@
-namespace PingVela.Direct;
+namespace Glom.Direct;
 
 public sealed record TransferProgress(string State, long Bytes, long? Total);
 
@@ -17,15 +17,15 @@ public sealed partial class DirectClient
         IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (!source.CanRead || size <= 0) throw new PingVelaException("INVALID_INPUT");
-        if (size > MaxMedia) throw new PingVelaException("TOO_LARGE");
+        if (!source.CanRead || size <= 0) throw new GlomException("INVALID_INPUT");
+        if (size > MaxMedia) throw new GlomException("TOO_LARGE");
         var start = await CallAsync<Transfer>("uploadStart",
             new { key, name, size, caption, reply, kind, duration }, cancellationToken).ConfigureAwait(false);
         var transferId = start.TransferId;
         try
         {
             if (start.State != "staging" || start.ChunkSize is <= 0 or > MaxChunk)
-                throw new PingVelaException("INVALID_RESPONSE");
+                throw new GlomException("INVALID_RESPONSE");
             var buffer = new byte[start.ChunkSize];
             long offset = 0;
             try
@@ -39,7 +39,7 @@ public sealed partial class DirectClient
                         cancellationToken).ConfigureAwait(false);
                     offset += count;
                     if (ack.State != "staging" || ack.Bytes != offset)
-                        throw new PingVelaException("TRANSFER_OFFSET");
+                        throw new GlomException("TRANSFER_OFFSET");
                     progress?.Report(new("staging", offset, size));
                 }
             }
@@ -63,8 +63,8 @@ public sealed partial class DirectClient
                 if (final?.State == "sent" && final.Result != null) return final.Result;
                 if (final?.State == "cancelled") throw;
             }
-            catch (Exception ex) when (ex is PingVelaException or System.Text.Json.JsonException) { }
-            throw new PingVelaException("SEND_UNCONFIRMED");
+            catch (Exception ex) when (ex is GlomException or System.Text.Json.JsonException) { }
+            throw new GlomException("SEND_UNCONFIRMED");
         }
         finally { await ReleaseTransferAsync(transferId).ConfigureAwait(false); }
     }
@@ -74,7 +74,7 @@ public sealed partial class DirectClient
         IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        if (!destination.CanWrite || index < 0) throw new PingVelaException("INVALID_INPUT");
+        if (!destination.CanWrite || index < 0) throw new GlomException("INVALID_INPUT");
         var status = await CallAsync<Transfer>("downloadStart", new { key, id, index }, cancellationToken).ConfigureAwait(false);
         var transferId = status.TransferId;
         try
@@ -84,20 +84,20 @@ public sealed partial class DirectClient
                 progress?.Report(new("downloading", status.Bytes, null));
                 status = await PollAsync(transferId, cancellationToken).ConfigureAwait(false);
             }
-            if (status.State != "ready") throw new PingVelaException(status.Error ?? "DOWNLOAD_CANCELLED");
+            if (status.State != "ready") throw new GlomException(status.Error ?? "DOWNLOAD_CANCELLED");
             if (status.Size is <= 0 or > MaxMedia || status.ChunkSize is <= 0 or > MaxChunk)
-                throw new PingVelaException("INVALID_RESPONSE");
+                throw new GlomException("INVALID_RESPONSE");
             long offset = 0;
             while (offset < status.Size)
             {
                 var chunk = await CallAsync<Chunk>("downloadChunk", new { transferId, offset }, cancellationToken).ConfigureAwait(false);
                 var data = chunk.Base64;
-                if (data == null) throw new PingVelaException("INVALID_RESPONSE");
+                if (data == null) throw new GlomException("INVALID_RESPONSE");
                 try
                 {
                     if (chunk.Offset != offset || data.Length != Math.Min(status.ChunkSize, status.Size - offset) ||
                         chunk.Eof != (offset + data.Length == status.Size))
-                        throw new PingVelaException("TRANSFER_OFFSET");
+                        throw new GlomException("TRANSFER_OFFSET");
                     await destination.WriteAsync(data, cancellationToken).ConfigureAwait(false);
                     offset += data.Length;
                     progress?.Report(new("copying", offset, status.Size));
@@ -125,7 +125,7 @@ public sealed partial class DirectClient
                 status = await PollAsync(transferId, CancellationToken.None).ConfigureAwait(false);
             return status;
         }
-        catch (PingVelaException) { return null; }
+        catch (GlomException) { return null; }
     }
 
     private async Task ReleaseTransferAsync(string transferId)
@@ -134,12 +134,12 @@ public sealed partial class DirectClient
         {
             await CallAsync<System.Text.Json.JsonElement>("transferClose", new { transferId }).ConfigureAwait(false);
         }
-        catch (PingVelaException ex) when (ex.Code == "TRANSFER_STATE")
+        catch (GlomException ex) when (ex.Code == "TRANSFER_STATE")
         {
             await CancelTransferAsync(transferId).ConfigureAwait(false);
             try { await CallAsync<System.Text.Json.JsonElement>("transferClose", new { transferId }).ConfigureAwait(false); }
-            catch (PingVelaException) { } // The helper expires abandoned jobs.
+            catch (GlomException) { } // The helper expires abandoned jobs.
         }
-        catch (PingVelaException) { } // Preserve the original result on pipe failure.
+        catch (GlomException) { } // Preserve the original result on pipe failure.
     }
 }

@@ -4,7 +4,7 @@ This optional .NET 8 library launches one private Go helper per account. The
 helper uses the same mobile bridge and encrypted storage implementation for
 MAX, WhatsApp and Telegram. It does not expose a server or a GUI.
 
-Place `PingVela.Direct.dll` and `pingvela-direct.exe` from
+Place `Glom.Direct.dll` and `glom-direct.exe` from
 `releases/WinDirect` in your application's trusted installation directory.
 Reference the DLL from your .NET 8 project. Use a stable, private absolute
 storage directory and a stable UUID per account. Keep the 32-byte storage key
@@ -12,12 +12,12 @@ in your platform's secure key store. Never generate a replacement on every
 startup. Clear the caller's key buffer after opening.
 
 ```csharp
-using PingVela;
-using PingVela.Direct;
+using Glom;
+using Glom.Direct;
 
 // Load key from your secure key store and slot from your account settings.
 await using var client = await DirectClient.OpenAsync(
-    Path.Combine(AppContext.BaseDirectory, "pingvela-direct.exe"),
+    Path.Combine(AppContext.BaseDirectory, "glom-direct.exe"),
     Source.MAX, accountDirectory, slot, key);
 System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
 var state = await client.AuthAsync(); // Present the returned authentication step to the user.
@@ -77,7 +77,7 @@ long written = await client.DownloadStreamAsync(chatKey, messageId, destinationS
 
 Progress counts restart for each phase. Cancellation interrupts local stream
 I/O and polling between pipe exchanges. Once sending begins, cancellation can
-still return a confirmed result or throw `PingVelaException` with code
+still return a confirmed result or throw `GlomException` with code
 `SEND_UNCONFIRMED`. Check the chat before resending. The SDK never retries
 the send. Dispose the client after awaiting active transfers.
 

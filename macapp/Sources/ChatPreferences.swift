@@ -1,5 +1,5 @@
 import SwiftUI
-import PingVela
+import Glom
 
 /// Only per-profile salted identifiers go to preferences. Chat names and keys stay in the store.
 struct ChatPreferences {

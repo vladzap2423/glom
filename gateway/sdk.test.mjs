@@ -5,12 +5,12 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PingVela, httpTransport, PingVelaError } from "@pingvela/sdk";
+import { Glom, httpTransport, GlomError } from "@glom/sdk";
 import tricore from "../tricore/index.cjs";
 import { createGateway, localTransport } from "./index.mjs";
 
 async function setup(t, allowSend = false) {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-test-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-test-"));
   const store = tricore.openStore("live", false, dir, { plaintextFixture: true });
   const core = new tricore.TriCore(store);
   const key = store.chat("Test", "A", "1", "Чат", 2);
@@ -27,13 +27,13 @@ async function setup(t, allowSend = false) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const baseUrl = "http://127.0.0.1:" + server.address().port;
-  const client = new PingVela(httpTransport({ baseUrl, token }));
+  const client = new Glom(httpTransport({ baseUrl, token }));
   return { client, core, key, baseUrl, token };
 }
 
 test("HTTP and local clients agree, including equal-time pagination and quotes", async t => {
   const { core, client, key } = await setup(t);
-  const local = new PingVela(localTransport(core));
+  const local = new Glom(localTransport(core));
   assert.deepEqual(await client.chats(), await local.chats());
   assert.equal((await client.chats({ unread: true }))[0].key, key);
   assert.deepEqual(await client.chats({ offset: 1 }), []);
@@ -48,7 +48,7 @@ test("HTTP and local clients agree, including equal-time pagination and quotes",
 
 test("only authenticated, bounded, validated requests reach the core", async t => {
   const { client, baseUrl, token, key } = await setup(t);
-  const wrong = new PingVela(httpTransport({ baseUrl, token: token + "a" }));
+  const wrong = new Glom(httpTransport({ baseUrl, token: token + "a" }));
   await assert.rejects(wrong.chats(), { code: "UNAUTHORIZED", status: 401 });
   await assert.rejects(client.chats({ take: 251 }), { code: "INVALID_INPUT" });
   await assert.rejects(client.messages(key, { before: {} }), { code: "INVALID_INPUT" });
@@ -82,8 +82,8 @@ test("sending is opt-in, preserves reply ID and never retries on failure", async
 });
 
 test("SDK rejects cleartext remote URLs and cancels slow requests", async () => {
-  assert.throws(() => httpTransport({ baseUrl: "http://example.org", token: "x" }), PingVelaError);
-  const client = new PingVela(httpTransport({
+  assert.throws(() => httpTransport({ baseUrl: "http://example.org", token: "x" }), GlomError);
+  const client = new Glom(httpTransport({
     baseUrl: "https://example.org", token: "x", timeoutMs: 5,
     fetch: (_, { signal }) => new Promise((_, reject) => signal.addEventListener("abort", reject)),
   }));

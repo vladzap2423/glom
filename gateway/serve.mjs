@@ -5,16 +5,16 @@ import { once } from "node:events";
 import tricore from "../tricore/index.cjs";
 import { createGateway } from "./index.mjs";
 
-const { PINGVELA_TOKEN: token, PINGVELA_DIR: profile, PORT = "8787" } = process.env;
-if (!token) throw Error("Set PINGVELA_TOKEN");
-const dir = profile || mkdtempSync(join(tmpdir(), "pingvela-"));
+const { GLOM_TOKEN: token, GLOM_DIR: profile, PORT = "8787" } = process.env;
+if (!token) throw Error("Set GLOM_TOKEN");
+const dir = profile || mkdtempSync(join(tmpdir(), "glom-"));
 const store = tricore.openStore(profile ? "live" : "demo", !!profile, dir);
 const core = new tricore.TriCore(store, { readOnly: true });
 try {
   const server = createGateway(core, { token });
   server.listen(Number(PORT), "127.0.0.1");
   await once(server, "listening");
-  console.log("PingVela", store.mode, "read-only http://127.0.0.1:" + server.address().port);
+  console.log("Glom", store.mode, "read-only http://127.0.0.1:" + server.address().port);
   const stop = () => server.close();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);

@@ -1,12 +1,12 @@
 using System.Drawing;
 using System.Windows.Forms;
-using PingVela;
+using Glom;
 
-namespace PingVelaLab;
+namespace GlomLab;
 
 public sealed class LoginForm : Form
 {
-    private readonly PingVelaClient api;
+    private readonly GlomClient api;
     private readonly ComboBox profiles = new()
     {
         AccessibleName = "Профиль", DropDownStyle = ComboBoxStyle.DropDownList, Width = 390
@@ -31,10 +31,10 @@ public sealed class LoginForm : Form
     private CancellationTokenSource? active;
     private Account? ready;
 
-    public LoginForm(PingVelaClient api)
+    public LoginForm(GlomClient api)
     {
         this.api = api;
-        Text = "PingVela — вход в мессенджеры";
+        Text = "Glom — вход в мессенджеры";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(720, 660);
@@ -128,7 +128,7 @@ public sealed class LoginForm : Form
             if (!IsDisposed)
                 status.Text = "Ожидание остановлено. Вход можно продолжить кнопкой «Войти / повторить».";
         }
-        catch (PingVelaException error)
+        catch (GlomException error)
         {
             if (!IsDisposed)
                 status.Text = error.Code switch

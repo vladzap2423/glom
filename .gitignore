@@ -53,8 +53,10 @@ GoogleService-Info.plist
 /data/
 /server/data/
 /deploy/policy/
+.glom*/
 .pingvela*/
 .pingvela-watch*.json
+.glom-watch*.json
 owner.json
 accounts.v1
 *.sealed

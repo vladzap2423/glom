@@ -5,12 +5,12 @@ import { createHmac, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
-import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
+import { GlomAccounts, httpTransport } from "@glom/sdk";
 import { createAccountGateway, accountTransport } from "./accounts.mjs";
 import { createHost } from "../runtime/host.mjs";
 
 async function setup(t, invoke) {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-accounts-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-accounts-"));
   const masterKey = randomBytes(32);
   const runtime = await createHost({ dir, masterKey }, () => ({
     call: invoke, async close() {},
@@ -25,7 +25,7 @@ async function setup(t, invoke) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const baseUrl = "http://127.0.0.1:" + server.address().port;
-  const client = new PingVelaAccounts(httpTransport({ baseUrl, token }));
+  const client = new GlomAccounts(httpTransport({ baseUrl, token }));
   return { runtime, client, masterKey };
 }
 
@@ -93,7 +93,7 @@ test("a slot cannot be removed mid-send", async t => {
   const { runtime, client } = await setup(t, () => promise);
   const { id } = await client.create("WhatsApp");
   const key = runtime.get(id).store.chat("WhatsApp", "1", "2", "Test");
-  const api = new PingVelaAccounts(accountTransport(runtime, { allowSend: true })).account(id);
+  const api = new GlomAccounts(accountTransport(runtime, { allowSend: true })).account(id);
   const sending = api.send({ key, text: "Hello" });
   await assert.rejects(api.remove(), { status: 409 });
   await assert.rejects(client.account(id).remove(), { status: 409 });
@@ -135,7 +135,7 @@ test("changes observes separate SQLite connections, local reads and same-time in
 });
 
 test("voice uploads are typed and the gateway preserves bytes and duration", async t => {
-  const { mediaBytes, mediaBase64 } = await import("@pingvela/sdk");
+  const { mediaBytes, mediaBase64 } = await import("@glom/sdk");
   const bytes = Buffer.alloc(65542);
   bytes.write("OggS");
   bytes[5] = 2;

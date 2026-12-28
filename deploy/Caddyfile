@@ -1,4 +1,4 @@
-{$PINGVELA_DOMAIN} {
+{$GLOM_DOMAIN} {
     handle /mcp {
         reverse_proxy 127.0.0.1:8788
     }

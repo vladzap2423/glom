@@ -1,5 +1,5 @@
 import Foundation
-import PingVela
+import Glom
 
 private typealias Object = [String: Any]
 private let emptyCursor = Cursor(t: 0, row: 0)
@@ -86,7 +86,7 @@ private enum AgentTools {
       } else {
         description =
           client.allowSend
-          ? "Propose a message for owner approval in PingVela. Never retry automatically."
+          ? "Propose a message for owner approval in Glom. Never retry automatically."
           : "Sending is disabled for this read-only client."
       }
       properties["text"] = string(4000)
@@ -142,7 +142,7 @@ extension AgentAccess {
       let info: Object = [
         "protocolVersion": versions.contains(requested) ? requested : versions[0],
         "serverInfo": [
-          "name": "pingvela-mac",
+          "name": "glom-mac",
           "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
             ?? "0.9.27",
         ],

@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 enum Service: String, Codable, CaseIterable, Identifiable, Sendable {
     case max = "MAX"
@@ -26,7 +26,9 @@ enum ProfileStorage {
     static func directory() throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                                   appropriateFor: nil, create: true)
-        var directory = support.appendingPathComponent("PingVelaProfiles", isDirectory: true)
+        let previous = support.appendingPathComponent("PingVelaProfiles", isDirectory: true)
+        var directory = FileManager.default.fileExists(atPath: previous.path)
+            ? previous : support.appendingPathComponent("GlomProfiles", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         var values = URLResourceValues()
@@ -51,7 +53,7 @@ enum ProfileStorage {
 
     static func open(_ profile: Profile) throws -> GoBridgeTransport {
         let keys = try KeychainMasterKey()
-        guard let key = try keys.load(profile.id) else { throw PingVelaError("KEY_MISSING") }
+        guard let key = try keys.load(profile.id) else { throw GlomError("KEY_MISSING") }
         let folder = try directory().appendingPathComponent(profile.id.uuidString.lowercased(), isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
                                                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
@@ -89,7 +91,7 @@ final class ProfileSession: ObservableObject, Identifiable {
     }
     private var transport: GoBridgeTransport?
     #if DEBUG && targetEnvironment(simulator)
-    private lazy var fixture: PingVela? = LoginFixture.client(for: profile)
+    private lazy var fixture: Glom? = LoginFixture.client(for: profile)
     #endif
     private var running: Task<Void, Never>?
     private var closing = false
@@ -101,7 +103,7 @@ final class ProfileSession: ObservableObject, Identifiable {
         guard !closing, handoff == .invalid,
               inProgress
         else { return }
-        handoff = UIApplication.shared.beginBackgroundTask(withName: "PingVela pairing") { [weak self] in
+        handoff = UIApplication.shared.beginBackgroundTask(withName: "Glom pairing") { [weak self] in
             self?.finishHandoff()
         }
     }
@@ -115,11 +117,11 @@ final class ProfileSession: ObservableObject, Identifiable {
 
     init(profile: Profile) { self.profile = profile; id = profile.id }
 
-    var client: PingVela? {
+    var client: Glom? {
         #if DEBUG && targetEnvironment(simulator)
         if let fixture { return fixture }
         #endif
-        return transport.map { PingVela(transport: $0).scoped(to: profile.id) }
+        return transport.map { Glom(transport: $0).scoped(to: profile.id) }
     }
 
     func start() {
@@ -358,7 +360,7 @@ extension ProfileSession {
         }
     }
 
-    private func connection(_ api: PingVela) async {
+    private func connection(_ api: Glom) async {
         let linked = (try? await api.status().first?.connected) == true
         guard !closing, !Task.isCancelled else { return }
         if online != linked { online = linked }

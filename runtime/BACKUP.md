@@ -8,10 +8,10 @@ Create a fresh, writable destination store. Restore verifies authentication befo
 
 ## Файловая копия с вложениями
 
-Для больших архивов используйте exportHistoryFile и restoreHistoryFile из @pingvela/runtime. В копию SQLCipher входят видимые чаты одного аккаунта, сообщения, метаданные, реакции, черновики и загруженные вложения из media_cache. Сеансы, очередь, доступы, отдельные аватары и внешние файлы не экспортируются. Ограничения 128 МиБ для файлового API нет. Данные копируются по одной записи. Синхронный экспорт больших объёмов проводите в окно обслуживания.
+Для больших архивов используйте exportHistoryFile и restoreHistoryFile из @glom/runtime. В копию SQLCipher входят видимые чаты одного аккаунта, сообщения, метаданные, реакции, черновики и загруженные вложения из media_cache. Сеансы, очередь, доступы, отдельные аватары и внешние файлы не экспортируются. Ограничения 128 МиБ для файлового API нет. Данные копируются по одной записи. Синхронный экспорт больших объёмов проводите в окно обслуживания.
 
 ```js
-import { exportHistoryFile, restoreHistoryFile } from "@pingvela/runtime";
+import { exportHistoryFile, restoreHistoryFile } from "@glom/runtime";
 const options = { source: "MAX", account: providerAccountId, key: backupKey };
 const saved = exportHistoryFile(runtime.get(slot).store, archivePath, options);
 const read = restoreHistoryFile(runtime.get(emptySlot).store, archivePath, options);

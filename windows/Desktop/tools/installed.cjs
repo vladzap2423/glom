@@ -30,7 +30,7 @@ const direct45 = '53bdc5f618cb560eca0597574f586e129d6c30b0c0ba31da413557dcaacdb6
 const direct44 = 'f73679eec5662b7d3021243f78bf772ec1b86752dcf73a14635c0aee7ba57a74'
 const direct39 = 'db7c978eb059df50f616e5ac3b97630f3997b1cfc58dca03053671d51c8d2248'
 const native = {
-  'pingvela-direct.exe': '627f126ebd70c7c54aba05c90f8c73770e8c8dc0a45d3a040e04201de06361ea',
+  'glom-direct.exe': '627f126ebd70c7c54aba05c90f8c73770e8c8dc0a45d3a040e04201de06361ea',
   'telegram/msvcp140.dll': '0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9',
   'telegram/node.exe': 'f691be7921d1e32d13307f3ed4ef16958d2ea36b69586c5a51043cbd220ca825',
   'telegram/tdjson.dll': '32a08a95422315259654ef8857c2cebc419d8afa3795af105c84dcf778bf2501',
@@ -87,7 +87,7 @@ function stage(source, out) {
     for (const folder of ['telegram', 'voice', 'agents']) fs.mkdirSync(path.join(dir, folder))
     function copy(from, name, hash) {
       current = name
-      const file = path.join(from, name)
+      const file = path.join(from, name === 'glom-direct.exe' && !fs.existsSync(path.join(from, name)) ? 'pingvela-direct.exe' : name)
       const target = path.join(dir, name)
       if (!fs.lstatSync(file).isFile()) throw Error('FILE')
       fs.copyFileSync(file, target, fs.constants.COPYFILE_EXCL)
@@ -97,7 +97,7 @@ function stage(source, out) {
       copy(
         source,
         name,
-        name === 'pingvela-direct.exe'
+        name === 'glom-direct.exe'
           ? ({
               [archive29]: direct29,
               [archive30]: direct30,
@@ -147,7 +147,7 @@ function stage(source, out) {
     if (dir) cleanup(dir)
     const reason = error.message === 'SHA-256' ? 'не совпадает SHA-256' : error.code || 'ожидается файл'
     throw Error(
-      'Нужна проверенная установка PingVela 0.9.27–0.9.30 или 0.9.32, 0.9.34–0.9.45 x64. Проверьте ' +
+      'Нужна проверенная установка Glom 0.9.27–0.9.30 или 0.9.32, 0.9.34–0.9.45 x64. Проверьте ' +
         current +
         ' (' +
         reason +
@@ -159,7 +159,8 @@ function stage(source, out) {
 function prepareInstalled() {
   if (process.platform !== 'win32' || process.arch !== 'x64' || !process.env.LOCALAPPDATA)
     throw Error('Для start:installed нужна Windows x64 с переменной LOCALAPPDATA.')
-  const source = path.join(process.env.LOCALAPPDATA, 'Programs', 'PingVela', 'resources')
+  const programs = path.join(process.env.LOCALAPPDATA, 'Programs')
+  const source = path.join(programs, fs.existsSync(path.join(programs, 'Glom')) ? 'Glom' : 'PingVela', 'resources')
   return stage(source, path.resolve(__dirname, '../out'))
 }
 

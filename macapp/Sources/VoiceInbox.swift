@@ -1,7 +1,7 @@
 import Combine
 import Foundation
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 @MainActor final class VoiceInbox: ObservableObject {
   @Published private(set) var text = [String: String]()
@@ -25,7 +25,7 @@ import PingVelaDirect
     let language: String
     let message: Message
     let file: Attachment
-    let api: PingVela
+    let api: Glom
     let manual: Bool
     let cachedOnly: Bool
   }
@@ -46,7 +46,7 @@ import PingVelaDirect
   }
 
   // Read only the changed tails. This never selects a conversation or sends receipts.
-  func changed(_ chats: [Chat], api: PingVela, telegram: Bool,
+  func changed(_ chats: [Chat], api: Glom, telegram: Bool,
     removedThrough: @escaping (String) -> Int64? = { _ in nil }) {
     guard !closed, Self.enabled else { return }
     var updates = [(String, String?)]()
@@ -98,7 +98,7 @@ import PingVelaDirect
   }
 
   func enqueue(
-    _ message: Message, _ file: Attachment, api: PingVela, language: String, manual: Bool = false,
+    _ message: Message, _ file: Attachment, api: Glom, language: String, manual: Bool = false,
     cachedOnly: Bool = false
   ) {
     let id = Self.id(message, file, language)
@@ -138,7 +138,7 @@ import PingVelaDirect
       if store == nil && recognize == nil {
         let uuid = profile
         store = try? await Task.detached {
-          guard let key = try Local.keys().load(uuid) else { throw PingVelaError("KEY_MISSING") }
+          guard let key = try Local.keys().load(uuid) else { throw GlomError("KEY_MISSING") }
           return try TranscriptStore(root: Local.root, profileID: uuid, key: key)
         }.value
       }
@@ -156,7 +156,7 @@ import PingVelaDirect
       let payload = try await job.api.download(
         key: job.message.key, id: job.message.id, index: job.file.index)
       try Task.checkCancellation()
-      guard let source = payload.data, !source.isEmpty else { throw PingVelaError("EMPTY_AUDIO") }
+      guard let source = payload.data, !source.isEmpty else { throw GlomError("EMPTY_AUDIO") }
       let wav = try await Self.decode(source)
       let bars = await Task.detached(priority: .utility) { VoiceLevels.extract(wav) }.value
       if levels.count >= 160, let old = levels.keys.first { levels.removeValue(forKey: old) }
@@ -185,7 +185,7 @@ import PingVelaDirect
     } catch {
       guard !Task.isCancelled else { return }
       errors[id] =
-        (error as? PingVelaError)?.code == "VOICE_DECODING_FAILED"
+        (error as? GlomError)?.code == "VOICE_DECODING_FAILED"
         ? "Не удалось декодировать запись." : "Не удалось загрузить запись для расшифровки."
     }
   }

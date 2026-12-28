@@ -1,6 +1,6 @@
-package io.pingvela.sdk;
+package io.glom.sdk;
 
-import io.pingvela.bridge.Bridge;
+import io.glom.bridge.Bridge;
 import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;

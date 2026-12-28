@@ -1,7 +1,7 @@
 {
-  "name": "pingvela-desktop",
-  "productName": "PingVela",
-  "description": "Локальный мессенджер PingVela",
+  "name": "glom-desktop",
+  "productName": "Glom",
+  "description": "Локальный мессенджер Glom",
   "version": "0.9.45",
   "private": true,
   "main": "app/entry.cjs",
@@ -13,6 +13,7 @@
     "package": "npm run build && node tools/package.mjs",
     "test:ui": "npm run build && node tools/ui-test.mjs",
     "release:windows": "npm run build && node tools/package.mjs --stage-only && npm test && npm run test:packed && npm run test:ui && pwsh.exe -NoProfile -File tools/deltas.ps1 -Target out/windows",
+    "test:glom": "npm run build && node tools/glom-test.mjs",
     "test:packed": "node tools/packed-test.mjs"
   },
   "dependencies": {

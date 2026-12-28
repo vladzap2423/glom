@@ -17,7 +17,7 @@ if (!notes?.length) throw Error('Missing release notes')
 const target = await fs.realpath(process.argv[2])
 const ids = Object.keys(bases).filter((v) => update.newer(version, v))
 for (const v of ids) {
-  const exe = path.join(releases, 'PingVela-' + v + '-to-' + version + '-Delta-x64.exe')
+  const exe = path.join(releases, 'Glom-' + v + '-to-' + version + '-Delta-x64.exe')
   if ((await update.verify(exe, v, true, v)).version !== version) throw Error('Wrong delta')
 }
 const core = component.verifyCore(path.join(target, 'resources'))
@@ -50,12 +50,12 @@ const sorted = Object.keys(bases).sort((a, b) => a.localeCompare(b, 'en', { nume
 const retired = sorted.slice(0, -5)
 const kept = Object.fromEntries(sorted.slice(-5).map((v) => [v, bases[v]]))
 const body = [
-  'Windows x64 · PingVela Core ' + core.version + ' (' + core.revision + ')',
+  'Windows x64 · Glom Core ' + core.version + ' (' + core.revision + ')',
   'Прямое обновление с ' + ids.join(', ') + '.',
   '',
   ...notes.map((n) => '- ' + n),
 ].join('\n')
-await fs.writeFile(path.join(releases, 'PingVela-' + version + '.md'), body)
+await fs.writeFile(path.join(releases, 'Glom-' + version + '.md'), body)
 await fs.writeFile(index + '.tmp', JSON.stringify(kept, null, 2) + '\n')
 await fs.rename(index + '.tmp', index)
 // Only prune builds generated here, unchanged since their checksums were recorded.

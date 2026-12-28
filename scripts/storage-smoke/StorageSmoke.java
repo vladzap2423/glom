@@ -1,4 +1,4 @@
-import io.pingvela.storage.EncryptedHistory;
+import io.glom.storage.EncryptedHistory;
 
 class StorageSmoke {
     public static void main(String[] args) {

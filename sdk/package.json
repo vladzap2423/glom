@@ -1,5 +1,5 @@
 {
-  "name": "@pingvela/sdk",
+  "name": "@glom/sdk",
   "version": "1.0.0-rc.2",
   "type": "module",
   "main": "./dist/index.js",

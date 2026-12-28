@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 
 struct ChatFolder: Codable, Equatable, Identifiable {

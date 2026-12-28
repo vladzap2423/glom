@@ -96,7 +96,7 @@ class Service {
           p.source === 'WhatsApp' && this.resolveProxy
             ? await this.resolveProxy('https://web.whatsapp.com/')
             : undefined,
-        exe: path.join(this.resources, 'pingvela-direct' + (process.platform === 'win32' ? '.exe' : '')),
+        exe: path.join(this.resources, 'glom-direct' + (process.platform === 'win32' ? '.exe' : '')),
         dir: this.dir,
         key,
       })

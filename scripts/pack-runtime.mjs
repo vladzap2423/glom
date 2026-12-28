@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 const json = file => JSON.parse(readFileSync(file, "utf8"));
 const { version, dependencies, engines } = json("package.json");
 const lock = json("package-lock.json").packages;
-const stage = mkdtempSync(join(tmpdir(), "pingvela-package-"));
+const stage = mkdtempSync(join(tmpdir(), "glom-package-"));
 const output = resolve("releases");
 mkdirSync(output, { recursive: true });
 function copy(file) {
@@ -26,11 +26,11 @@ try {
   copyFileSync("runtime/README.md", join(stage, "README.md"));
   for (const file of ["gateway/proposals.mjs", "gateway/changes.mjs", "gateway/index.mjs", "gateway/accounts.mjs", "gateway/files.mjs", "mcp/index.mjs"]) {
     const path = join(stage, file);
-    writeFileSync(path, readFileSync(path, "utf8").replace('"@pingvela/sdk"', '"../sdk/dist/index.js"'));
+    writeFileSync(path, readFileSync(path, "utf8").replace('"@glom/sdk"', '"../sdk/dist/index.js"'));
   }
   for (const name of Object.keys(dependencies)) dependencies[name] = lock["node_modules/" + name].version;
   writeFileSync(join(stage, "package.json"), JSON.stringify({
-    name: "@pingvela/runtime", version, type: "module", engines, dependencies,
+    name: "@glom/runtime", version, type: "module", engines, dependencies,
     main: "./runtime/library.mjs", types: "./runtime/library.d.ts",
     exports: { ".": { types: "./runtime/library.d.ts", default: "./runtime/library.mjs" } },
   }, null, 2));

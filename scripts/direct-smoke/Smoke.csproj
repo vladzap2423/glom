@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="PingVela.Direct">
-      <HintPath>../net-out/PingVela.Direct.dll</HintPath>
+    <Reference Include="Glom.Direct">
+      <HintPath>../net-out/Glom.Direct.dll</HintPath>
     </Reference>
   </ItemGroup>
 </Project>

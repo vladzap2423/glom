@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHost } from "../runtime/host.mjs";
 import { createAccountGateway, accountTransport } from "./accounts.mjs";
-import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
+import { GlomAccounts, httpTransport } from "@glom/sdk";
 
 test("owner API validates commands, isolated drafts, durable links and keyset merge with tied dates",async t=>{
   const dir = mkdtempSync(join(tmpdir(),"pv-extended-"));
@@ -30,7 +30,7 @@ test("owner API validates commands, isolated drafts, durable links and keyset me
   });
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
-  let owner = new PingVelaAccounts(httpTransport({token,baseUrl:"http://127.0.0.1:"+server.address().port}));
+  let owner = new GlomAccounts(httpTransport({token,baseUrl:"http://127.0.0.1:"+server.address().port}));
   const channels = [];
   for (let i=0;i<2;i++) {
     const {id} = await owner.create("Telegram");
@@ -43,7 +43,7 @@ test("owner API validates commands, isolated drafts, durable links and keyset me
   const [a,b] = channels;
   const client = owner.account(a.account);
   const grant = await owner.issueDevice({name:"Телефон",account:a.account,writable:false,expires:Date.now()+60000});
-  const device = new PingVelaAccounts(httpTransport({token:grant.token,baseUrl:"http://127.0.0.1:"+server.address().port}));
+  const device = new GlomAccounts(httpTransport({token:grant.token,baseUrl:"http://127.0.0.1:"+server.address().port}));
   assert.equal((await device.account(a.account).messages(a.key)).length,2);
   await assert.rejects(device.list(),{status:403});
   await assert.rejects(device.account(b.account).messages(b.key),{status:403});
@@ -87,7 +87,7 @@ test("owner API validates commands, isolated drafts, durable links and keyset me
   assert.deepEqual(sequence,["0b","0a","1b","1a"]);
   await host.close();
   host = await createHost(config,launch);
-  owner = new PingVelaAccounts(accountTransport(host,{allowSend:true}));
+  owner = new GlomAccounts(accountTransport(host,{allowSend:true}));
   assert.deepEqual(await owner.people(),[person]);
   assert.equal((await owner.account(a.account).cancelQueued("req")).state,"cancelled");
   assert.equal((await owner.account(a.account).draft(a.key)).text,"новый");

@@ -2,7 +2,7 @@
 # Bundle a relocatable copy of the pinned Homebrew bottles, without installing globally.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-out="${1:-$root/releases/PingVelaMacSDK/Telegram}"
+out="${1:-$root/releases/GlomMacSDK/Telegram}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cache="$(brew --cache)"

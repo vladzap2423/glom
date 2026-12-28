@@ -1,10 +1,10 @@
 import ImageIO
-import PingVela
+import Glom
 import SwiftUI
 
 struct ThreadBubble: View {
     let message: Message
-    let client: PingVela
+    let client: Glom
     @ObservedObject var media: ThreadMedia
     let reply: () -> Void
     let beforeMedia: () -> Void
@@ -168,7 +168,7 @@ struct ThreadBubble: View {
 }
 
 private struct InlinePhoto: View {
-    let client: PingVela
+    let client: Glom
     let key: String
     let part: ThreadPart
     let file: Attachment

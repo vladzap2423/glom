@@ -1,13 +1,13 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
 private struct PagedContacts: MobileBridgeClient {
   func call(_ operation: String, inputJSON: String) throws -> String {
-    guard operation == "chats" else { throw PingVelaError("UNEXPECTED_OPERATION") }
+    guard operation == "chats" else { throw GlomError("UNEXPECTED_OPERATION") }
     let options = try JSONDecoder().decode(ChatOptions.self, from: Data(inputJSON.utf8))
     let offset = options.offset ?? 0
-    guard [0, 100].contains(offset) else { throw PingVelaError("INVALID_OFFSET") }
+    guard [0, 100].contains(offset) else { throw GlomError("INVALID_OFFSET") }
     let list: [[String: Any]] = (offset..<min(offset + 100, 102)).map {
       ["key": "k\($0 == 100 ? 99 : $0)", "id": String($0), "title": "Contact",
        "account": "test", "source": "MAX", "hasGap": false]

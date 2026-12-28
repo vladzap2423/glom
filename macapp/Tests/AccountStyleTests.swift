@@ -1,6 +1,6 @@
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class AccountStyleTests: XCTestCase {
   func testOlderProfilesAndSavedColors() throws {

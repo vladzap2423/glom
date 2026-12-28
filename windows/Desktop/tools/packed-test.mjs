@@ -3,7 +3,7 @@ import { mkdtemp, rm, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import assert from 'node:assert/strict'
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pingvela-asar-'))
+const dir = await mkdtemp(path.join(os.tmpdir(), 'glom-asar-'))
 const exe = path.resolve('out/windows/resources/app.asar')
 let app
 try {
@@ -43,7 +43,7 @@ try {
   assert.equal(await win.evaluate(() => typeof window.require), 'undefined')
   assert.equal(await win.evaluate(() => typeof window.process), 'undefined')
   assert.equal(
-    (await win.evaluate(() => window.pingvela.invoke('test-nonexistent'))).error,
+    (await win.evaluate(() => window.glom.invoke('test-nonexistent'))).error,
     'INVALID_OPERATION'
   )
   console.log('PASS production ASAR boot, packaged UI, version, isolation, IPC')

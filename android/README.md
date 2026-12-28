@@ -1,6 +1,6 @@
-# PingVela SDK для Android и Windows JVM
+# Glom SDK для Android и Windows JVM
 
-SDK предоставляет синхронный API для PingVela Gateway и для провайдеров, работающих в том же процессе. Основной JAR не требует внешних библиотек.
+SDK предоставляет синхронный API для Glom Gateway и для провайдеров, работающих в том же процессе. Основной JAR не требует внешних библиотек.
 
 ## Сборка
 
@@ -9,11 +9,11 @@ SDK предоставляет синхронный API для PingVela Gateway 
 - macOS и Linux — `./android/build.sh test`
 - Windows PowerShell — `.\android\build.ps1 -Test`
 
-Для сборки без тестов уберите `test` или `-Test`. Результат — `android/build/pingvela.jar`. На JVM добавьте его в classpath. В приложении Android скопируйте JAR в `app/libs` и добавьте в `app/build.gradle.kts`:
+Для сборки без тестов уберите `test` или `-Test`. Результат — `android/build/glom.jar`. На JVM добавьте его в classpath. В приложении Android скопируйте JAR в `app/libs` и добавьте в `app/build.gradle.kts`:
 
 ```kotlin
 dependencies {
-    implementation(files("libs/pingvela.jar"))
+    implementation(files("libs/glom.jar"))
 }
 ```
 
@@ -22,34 +22,34 @@ dependencies {
 ## Использование из Kotlin
 
 ```kotlin
-import io.pingvela.sdk.HttpTransport
-import io.pingvela.sdk.PingVela
+import io.glom.sdk.HttpTransport
+import io.glom.sdk.Glom
 import java.util.UUID
 
-val api = PingVela(HttpTransport(gatewayUrl, token))
+val api = Glom(HttpTransport(gatewayUrl, token))
 val account = api.listAccounts().first()
 val client = api.account(UUID.fromString(account.id))
 val chat = client.chats().first()
 val messages = client.messages(chat.key)
 ```
 
-`PingVela` поддерживает списки чатов и сообщений, поиск, статусы источников, отправку текста с ответом, отметку о прочтении и реакции. `listAccounts`, `createAccount`, `auth` и `removeAccount` управляют аккаунтами. Для `auth` передайте UUID, команду из `PingVela.AuthOp` и карту полей. Код и HTTP-статус ошибки доступны в `PingVelaException.code` и `PingVelaException.status`.
+`Glom` поддерживает списки чатов и сообщений, поиск, статусы источников, отправку текста с ответом, отметку о прочтении и реакции. `listAccounts`, `createAccount`, `auth` и `removeAccount` управляют аккаунтами. Для `auth` передайте UUID, команду из `Glom.AuthOp` и карту полей. Код и HTTP-статус ошибки доступны в `GlomException.code` и `GlomException.status`.
 
 Свой провайдер можно передать в конструктор как `Transport`. Он получает путь относительно `/v1/` и карту полей запроса и возвращает значение `data` в виде коллекции Java или примитива. Например, `status` возвращает список карт, а `send` — карту с полем `note`.
 
 ## Telegram без отдельного сервера
 
-В JAR включены Telegram, NativeTd и Td из пакета `io.pingvela.local`. Для этого режима приложению нужны две нативные библиотеки на каждую ABI. Соберите libtdjson.so с JSON-интерфейсом по [инструкции TDLib для Android](https://github.com/tdlib/td/blob/master/example/android/README.md). Положите файлы в отдельный каталог вида `tdlib/arm64-v8a/libtdjson.so`. Подключите `android/local/CMakeLists.txt` через Android Gradle externalNativeBuild и передайте аргумент CMake `-DTDJSON_ROOT=/абсолютный/путь/к/tdlib`. CMake собирает libpingvela_td.so. При собственной схеме сборки включите обе библиотеки и их нативные зависимости в APK. Для R8 сохраните имена JNI-методов класса `io.pingvela.local.NativeTd`. Системное разрешение INTERNET нужно и для прямого подключения к Telegram.
+В JAR включены Telegram, NativeTd и Td из пакета `io.glom.local`. Для этого режима приложению нужны две нативные библиотеки на каждую ABI. Соберите libtdjson.so с JSON-интерфейсом по [инструкции TDLib для Android](https://github.com/tdlib/td/blob/master/example/android/README.md). Положите файлы в отдельный каталог вида `tdlib/arm64-v8a/libtdjson.so`. Подключите `android/local/CMakeLists.txt` через Android Gradle externalNativeBuild и передайте аргумент CMake `-DTDJSON_ROOT=/абсолютный/путь/к/tdlib`. CMake собирает libglom_td.so. При собственной схеме сборки включите обе библиотеки и их нативные зависимости в APK. Для R8 сохраните имена JNI-методов класса `io.glom.local.NativeTd`. Системное разрешение INTERNET нужно и для прямого подключения к Telegram.
 
 ```kotlin
-import io.pingvela.local.NativeTd
-import io.pingvela.local.Telegram
-import io.pingvela.sdk.PingVela
+import io.glom.local.NativeTd
+import io.glom.local.Telegram
+import io.glom.sdk.Glom
 
 // Выполнять вне UI-потока. UUID и случайный ключ сохраняются между запусками.
 val td = NativeTd.open(context.noBackupFilesDir, slotId, apiId, apiHash, databaseKey)
-val api = PingVela(Telegram(slotId, td))
-val state = api.auth(slotId, PingVela.AuthOp.BEGIN, emptyMap())
+val api = Glom(Telegram(slotId, td))
+val state = api.auth(slotId, Glom.AuthOp.BEGIN, emptyMap())
 val account = api.account(slotId)
 // После всех операций с профилем
 td.close()

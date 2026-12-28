@@ -18,7 +18,7 @@ test('GitHub stable, signed Windows only, exact length, reject tampering and rol
   )
   await fs.copyFile(require.resolve('../app/releases.cjs'), path.join(dir, 'releases.cjs'))
   const r = require(path.join(dir, 'releases.cjs'))
-  const name = 'PingVela-0.10.0-Setup-x64.exe',
+  const name = 'Glom-0.10.0-Setup-x64.exe',
     current = '0.9.32'
   const bytes = Buffer.from('fixture')
   const payload = updates.payload('0.10.0', crypto.createHash('sha256').update(bytes).digest('hex'))
@@ -45,7 +45,7 @@ test('GitHub stable, signed Windows only, exact length, reject tampering and rol
   assert.deepEqual(await fs.readFile(dest), bytes)
   await r.clean(dir)
   await assert.rejects(fs.access(dest))
-  const patch = 'PingVela-' + current + '-to-0.10.0-Delta-x64.exe'
+  const patch = 'Glom-' + current + '-to-0.10.0-Delta-x64.exe'
   const delta = Buffer.from('diff')
   const msg = updates.payload('0.10.0', crypto.createHash('sha256').update(delta).digest('hex'), current)
   const signed = JSON.stringify({
@@ -123,7 +123,7 @@ test('Ten missed releases still select one direct update for each base', () => {
   const assets = []
   const data = { tag_name: 'v' + version, assets }
   for (let i = 34; i < 44; i++) {
-    const name = 'PingVela-0.9.' + i + '-to-' + version + '-Delta-x64.exe'
+    const name = 'Glom-0.9.' + i + '-to-' + version + '-Delta-x64.exe'
     assets.push(
       { name, size: 1000 + i, state: 'uploaded' },
       { name: name + '.json', size: 255, state: 'uploaded' }

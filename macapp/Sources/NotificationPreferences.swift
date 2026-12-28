@@ -28,7 +28,7 @@ struct NotificationPreferences: View {
             .disabled(alerts.authorization == .denied)
           if alerts.authorization == .denied {
             VStack(alignment: .leading, spacing: 8) {
-              Text("macOS запретила уведомления для PingVela.")
+              Text("macOS запретила уведомления для Glom.")
                 .font(.caption).foregroundStyle(.secondary)
               Button("Открыть настройки системы") { alerts.openSystemSettings() }
             }

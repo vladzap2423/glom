@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
-namespace PingVela.Direct;
+namespace Glom.Direct;
 
 public sealed record TransferInfo(string TransferId, string State, string Direction, string Key,
     string? Name, string? Id, int? Index, long Size, long Bytes, int ChunkSize, long ExpiresAt,
@@ -35,13 +35,13 @@ public sealed partial class DirectClient
         IProgress<TransferProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(source);
-        if (!source.CanSeek || !source.CanRead) throw new PingVelaException("INVALID_INPUT");
+        if (!source.CanSeek || !source.CanRead) throw new GlomException("INVALID_INPUT");
         var job = await CallAsync<TransferInfo>("transferResume", new { transferId }, cancellationToken).ConfigureAwait(false);
-        if (job.TransferId != transferId || job.Direction != "upload") throw new PingVelaException("TRANSFER_STATE");
+        if (job.TransferId != transferId || job.Direction != "upload") throw new GlomException("TRANSFER_STATE");
         var status = new Transfer(transferId, job.State, job.Bytes, job.Size, job.ChunkSize, job.Error, job.Result);
         if (job.State == "staging")
         {
-            if (source.Length != job.Size) throw new PingVelaException("TRANSFER_SIZE");
+            if (source.Length != job.Size) throw new GlomException("TRANSFER_SIZE");
             await VerifyPrefixAsync(source, job, job.Bytes, cancellationToken).ConfigureAwait(false);
             var buffer = new byte[job.ChunkSize];
             try
@@ -56,7 +56,7 @@ public sealed partial class DirectClient
                         cancellationToken).ConfigureAwait(false);
                     offset += count;
                     if (ack.State != "staging" || ack.Bytes != offset)
-                        throw new PingVelaException("TRANSFER_OFFSET");
+                        throw new GlomException("TRANSFER_OFFSET");
                     progress?.Report(new("staging", offset, job.Size));
                 }
             }
@@ -66,9 +66,9 @@ public sealed partial class DirectClient
             {
                 status = await CallAsync<Transfer>("uploadFinish", new { transferId }, cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is PingVelaException or JsonException)
+            catch (Exception ex) when (ex is GlomException or JsonException)
             {
-                throw new PingVelaException("SEND_UNCONFIRMED");
+                throw new GlomException("SEND_UNCONFIRMED");
             }
         }
         while (status.State == "sending")
@@ -77,7 +77,7 @@ public sealed partial class DirectClient
             status = await PollAsync(transferId, cancellationToken).ConfigureAwait(false);
         }
         if (status.State != "sent" || status.Result == null)
-            throw new PingVelaException(status.Error ?? "SEND_UNCONFIRMED");
+            throw new GlomException(status.Error ?? "SEND_UNCONFIRMED");
         await ReleaseTransferAsync(transferId).ConfigureAwait(false);
         return status.Result;
     }
@@ -88,11 +88,11 @@ public sealed partial class DirectClient
     {
         ArgumentNullException.ThrowIfNull(destination);
         if (!destination.CanSeek || !destination.CanRead || !destination.CanWrite)
-            throw new PingVelaException("INVALID_INPUT");
+            throw new GlomException("INVALID_INPUT");
         long offset = destination.Length;
         var request = new { transferId, offset };
         var job = await CallAsync<TransferInfo>("transferResume", request, cancellationToken).ConfigureAwait(false);
-        if (job.TransferId != transferId || job.Direction != "download") throw new PingVelaException("TRANSFER_STATE");
+        if (job.TransferId != transferId || job.Direction != "download") throw new GlomException("TRANSFER_STATE");
         if (job.State == "downloading")
         {
             var status = await PollAsync(transferId, cancellationToken).ConfigureAwait(false);
@@ -101,21 +101,21 @@ public sealed partial class DirectClient
                 progress?.Report(new("downloading", status.Bytes, null));
                 status = await PollAsync(transferId, cancellationToken).ConfigureAwait(false);
             }
-            if (status.State != "ready") throw new PingVelaException(status.Error ?? "DOWNLOAD_CANCELLED");
+            if (status.State != "ready") throw new GlomException(status.Error ?? "DOWNLOAD_CANCELLED");
             job = await CallAsync<TransferInfo>("transferResume", request, cancellationToken).ConfigureAwait(false);
         }
         if (job.State != "ready" || job.TransferId != transferId || job.Direction != "download")
-            throw new PingVelaException(job.Error ?? "TRANSFER_STATE");
+            throw new GlomException(job.Error ?? "TRANSFER_STATE");
         await VerifyPrefixAsync(destination, job, offset, cancellationToken).ConfigureAwait(false);
         while (offset < job.Size)
         {
             var chunk = await CallAsync<Chunk>("downloadChunk", new { transferId, offset }, cancellationToken).ConfigureAwait(false);
-            var data = chunk.Base64 ?? throw new PingVelaException("INVALID_RESPONSE");
+            var data = chunk.Base64 ?? throw new GlomException("INVALID_RESPONSE");
             try
             {
                 if (chunk.Offset != offset || data.Length != Math.Min(job.ChunkSize, job.Size - offset) ||
                     chunk.Eof != (offset + data.Length == job.Size))
-                    throw new PingVelaException("TRANSFER_OFFSET");
+                    throw new GlomException("TRANSFER_OFFSET");
                 await destination.WriteAsync(data, cancellationToken).ConfigureAwait(false);
                 offset += data.Length;
                 progress?.Report(new("copying", offset, job.Size));
@@ -131,7 +131,7 @@ public sealed partial class DirectClient
     {
         if (job.Size is <= 0 or > MaxMedia || job.ChunkSize is <= 0 or > MaxChunk ||
             length < 0 || length > job.Size || job.PrefixSha256?.Length != 64)
-            throw new PingVelaException("TRANSFER_OFFSET");
+            throw new GlomException("TRANSFER_OFFSET");
         var original = stream.Position;
         var buffer = new byte[MaxChunk];
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -146,7 +146,7 @@ public sealed partial class DirectClient
                 length -= count;
             }
             if (!string.Equals(Convert.ToHexString(hash.GetHashAndReset()), job.PrefixSha256, StringComparison.OrdinalIgnoreCase))
-                throw new PingVelaException("TRANSFER_PREFIX_MISMATCH");
+                throw new GlomException("TRANSFER_PREFIX_MISMATCH");
         }
         catch
         {

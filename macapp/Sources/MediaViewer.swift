@@ -1,6 +1,6 @@
 import AppKit
 import AVKit
-import PingVela
+import Glom
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -21,10 +21,10 @@ final class MemoryVideo: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sen
     let candidate = mime.flatMap { UTType(mimeType: $0) }
       ?? UTType(filenameExtension: (name as NSString).pathExtension)
     type = candidate.flatMap { $0.conforms(to: .movie) ? $0 : nil } ?? .mpeg4Movie
-    asset = AVURLAsset(url: URL(string: "pingvela-media://local/video")!,
+    asset = AVURLAsset(url: URL(string: "glom-media://local/video")!,
       options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
     super.init()
-    asset.resourceLoader.setDelegate(self, queue: DispatchQueue(label: "PingVela.Video"))
+    asset.resourceLoader.setDelegate(self, queue: DispatchQueue(label: "Glom.Video"))
   }
 
   static func range(offset: Int64, length: Int, toEnd: Bool, count: Int) -> Range<Int>? {
@@ -75,7 +75,7 @@ final class MediaViewer: NSObject, NSWindowDelegate {
   private var video: MemoryVideo?
   private var upgrade: Task<Void, Never>?
 
-  static func showAvatar(_ image: NSImage, key: String, api: PingVela) {
+  static func showAvatar(_ image: NSImage, key: String, api: Glom) {
     showImage(image, title: "Фото профиля") {
       guard let data = try? await api.avatar(key: key).data else { return nil }
       return MediaTile.image(data, maxPixels: 2400)

@@ -1,5 +1,5 @@
 import SwiftUI
-import PingVela
+import Glom
 
 struct CountBadge: View {
   let count: Int
@@ -21,7 +21,7 @@ struct AccountRail: View {
   @AppStorage("theme") private var theme = 0
   var body: some View {
     VStack(spacing: 16) {
-      Image(systemName: "sailboat.fill").font(.title).accessibilityHidden(true)
+      Image("GlomMark").resizable().scaledToFit().frame(width: 32, height: 34).accessibilityHidden(true)
       ScrollView {
         VStack(spacing: 9) {
           Button { hub.showUnified() } label: {

@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { createHost } from "./host.mjs";
 
 test("managed download cache persists encrypted and expires on edit and deletion", async t => {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-media-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-media-"));
   const options = { dir, masterKey: randomBytes(32) };
   const payload = randomBytes(128);
   let online = true, downloads = 0;

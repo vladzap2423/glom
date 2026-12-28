@@ -16,8 +16,8 @@ import PackageDescription
 let package = Package(name: "Probe", platforms: [.macOS(.v13)],
   dependencies: [.package(path: "Direct")],
   targets: [.executableTarget(name: "Probe", dependencies: [
-    .product(name: "PingVelaDirect", package: "Direct"),
-    .product(name: "PingVela", package: "Direct")
+    .product(name: "GlomDirect", package: "Direct"),
+    .product(name: "Glom", package: "Direct")
   ])])
 SWIFT
 swift run Probe

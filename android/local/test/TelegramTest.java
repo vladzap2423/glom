@@ -1,9 +1,9 @@
-package io.pingvela.local;
+package io.glom.local;
 
-import io.pingvela.sdk.Json;
-import io.pingvela.sdk.Models.Message;
-import io.pingvela.sdk.PingVela;
-import io.pingvela.sdk.PingVelaException;
+import io.glom.sdk.Json;
+import io.glom.sdk.Models.Message;
+import io.glom.sdk.Glom;
+import io.glom.sdk.GlomException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,24 +24,24 @@ public final class TelegramTest {
 
     public static void main(String[] args) throws Exception {
         if (System.getenv("PV_TEST_URL") != null) {
-            PingVela live = new PingVela(new io.pingvela.sdk.HttpTransport(System.getenv("PV_TEST_URL"),
+            Glom live = new Glom(new io.glom.sdk.HttpTransport(System.getenv("PV_TEST_URL"),
                     System.getenv("PV_TEST_TOKEN")));
             UUID slot = UUID.fromString(live.listAccounts().get(0).id);
-            check(live.auth(slot, PingVela.AuthOp.POLL, Collections.emptyMap()).step.equals("keys"));
-            PingVela scoped = live.account(slot);
+            check(live.auth(slot, Glom.AuthOp.POLL, Collections.emptyMap()).step.equals("keys"));
+            Glom scoped = live.account(slot);
             Message row = scoped.messages(scoped.chats().get(0).key).get(0);
             check(row.body.equals("Привет 🌿") && row.time == 1700000000000L);
-            PingVela.Change initial = scoped.changes(null, 0);
+            Glom.Change initial = scoped.changes(null, 0);
             check(initial.changed && !initial.cursor.isEmpty());
-            PingVela.Change unchanged = scoped.changes(initial.cursor, 20);
+            Glom.Change unchanged = scoped.changes(initial.cursor, 20);
             check(!unchanged.changed && unchanged.cursor.equals(initial.cursor));
-            System.out.println("PINGVELA_INTEROP_OK");
+            System.out.println("GLOM_INTEROP_OK");
         }
-        PingVela api = new PingVela(new Telegram(SLOT, new FakeTd()));
-        PingVela account = api.account(SLOT);
+        Glom api = new Glom(new Telegram(SLOT, new FakeTd()));
+        Glom account = api.account(SLOT);
         check(api.listAccounts().get(0).id.equals(SLOT.toString()));
-        check(api.auth(SLOT, PingVela.AuthOp.BEGIN, Collections.emptyMap()).canQr);
-        check(api.auth(SLOT, PingVela.AuthOp.ANSWER, Collections.singletonMap("method", "qr")).qr.equals("tg://test"));
+        check(api.auth(SLOT, Glom.AuthOp.BEGIN, Collections.emptyMap()).canQr);
+        check(api.auth(SLOT, Glom.AuthOp.ANSWER, Collections.singletonMap("method", "qr")).qr.equals("tg://test"));
         String key = account.chats().get(0).key;
         check(account.capabilities(key).contains("typing"));
         check(!account.command(key,Collections.singletonMap("op","typing")).isEmpty());
@@ -53,7 +53,7 @@ public final class TelegramTest {
         try {
             account.command(key,forward);
             throw new AssertionError("Wrong account");
-        } catch (PingVelaException e) { check("CHAT_NOT_FOUND".equals(e.code)); }
+        } catch (GlomException e) { check("CHAT_NOT_FOUND".equals(e.code)); }
         List<Message> messages = account.messages(key);
         check(messages.get(0).body.equals("hello"));
         check(messages.get(0).time == 2000 && account.chats().get(0).lastTime == 2000);
@@ -67,7 +67,7 @@ public final class TelegramTest {
         try {
             account.messages("telegram:" + UUID.randomUUID() + ":-42");
             throw new AssertionError("Expected wrong-account key to fail");
-        } catch (PingVelaException expected) {
+        } catch (GlomException expected) {
             check(expected.code.equals("CHAT_NOT_FOUND"));
         }
         testMedia();
@@ -77,37 +77,37 @@ public final class TelegramTest {
     private static void testChanges() throws Exception {
         ExecutorService threads = Executors.newFixedThreadPool(2);
         try (FakeTd td = new FakeTd(); FakeTd other = new FakeTd()) {
-            PingVela api = new PingVela(new Telegram(SLOT, td)).account(SLOT);
+            Glom api = new Glom(new Telegram(SLOT, td)).account(SLOT);
             String key = api.chats().get(0).key;
             String initial = api.changes(null, 0).cursor;
             check(!api.changes(initial, 10).changed);
-            check(new PingVela(new Telegram(SLOT, other)).changes(initial, 0).changed);
+            check(new Glom(new Telegram(SLOT, other)).changes(initial, 0).changed);
             check(ChangeFeed.affectsSdk("updateChatReadInbox"));
             check(ChangeFeed.affectsSdk("updateMessageInteractionInfo"));
             check(!ChangeFeed.affectsSdk("updateUserStatus"));
             check(!ChangeFeed.affectsSdk("updateFile"));
 
             td.watchEntered = new CountDownLatch(1);
-            Future<PingVela.Change> waiting = threads.submit(() -> api.changes(initial, 20_000));
+            Future<Glom.Change> waiting = threads.submit(() -> api.changes(initial, 20_000));
             check(td.watchEntered.await(2, TimeUnit.SECONDS));
             Future<?> mutation = threads.submit(() -> {
                 api.markRead(key, "4294967300", false);
                 return null;
             });
             mutation.get(2, TimeUnit.SECONDS);
-            PingVela.Change changed = waiting.get(2, TimeUnit.SECONDS);
+            Glom.Change changed = waiting.get(2, TimeUnit.SECONDS);
             check(changed.changed && !changed.cursor.equals(initial));
 
             td.watchEntered = new CountDownLatch(1);
-            Future<PingVela.Change> closing = threads.submit(() -> api.changes(changed.cursor, 20_000));
+            Future<Glom.Change> closing = threads.submit(() -> api.changes(changed.cursor, 20_000));
             check(td.watchEntered.await(2, TimeUnit.SECONDS));
             td.close();
             try {
                 closing.get(2, TimeUnit.SECONDS);
                 throw new AssertionError("Expected close to wake the watcher");
             } catch (ExecutionException expected) {
-                check(expected.getCause() instanceof PingVelaException
-                        && ((PingVelaException) expected.getCause()).code.equals("WATCH_CLOSED"));
+                check(expected.getCause() instanceof GlomException
+                        && ((GlomException) expected.getCause()).code.equals("WATCH_CLOSED"));
             }
         } finally {
             threads.shutdownNow();
@@ -115,14 +115,14 @@ public final class TelegramTest {
     }
 
     private static void testMedia() throws IOException {
-        Path root = Files.createTempDirectory("pingvela-media-");
+        Path root = Files.createTempDirectory("glom-media-");
         Path downloads = Files.createDirectory(root.resolve("download"));
         Path spool = Files.createDirectory(root.resolve("upload"));
         byte[] image = {1, 2, 3};
         Path imagePath = Files.write(downloads.resolve("photo.jpg"), image);
         FakeTd td = new FakeTd();
         td.mediaPath = imagePath;
-        PingVela api = new PingVela(new Telegram(SLOT, td, downloads.toFile(), spool.toFile()));
+        Glom api = new Glom(new Telegram(SLOT, td, downloads.toFile(), spool.toFile()));
         String key = api.chats().get(0).key;
         try {
             check(Arrays.equals(api.avatarBytes(key), image));
@@ -154,14 +154,14 @@ public final class TelegramTest {
             try {
                 api.avatarBytes(key);
                 throw new AssertionError("Expected out-of-directory file to fail");
-            } catch (PingVelaException expected) {
+            } catch (GlomException expected) {
                 check(expected.code.equals("INVALID_MEDIA_PATH"));
             }
             Files.delete(td.mediaPath);
             try {
                 api.uploadBytes(key, "../photo.jpg", image, null, null, "photo", null);
                 throw new AssertionError("Expected a traversal name to fail");
-            } catch (PingVelaException expected) {
+            } catch (GlomException expected) {
                 check(expected.code.equals("INVALID_MEDIA_NAME"));
             }
         } finally {

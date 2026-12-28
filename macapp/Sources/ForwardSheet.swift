@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 
 @MainActor final class ForwardBatch: ObservableObject {
@@ -31,7 +31,7 @@ import SwiftUI
     failures = failures.filter { keys.contains($0.key) }
   }
 
-  func submit(message: Message, source: Chat, api: PingVela, available: () -> [Chat]) async {
+  func submit(message: Message, source: Chat, api: Glom, available: () -> [Chat]) async {
     guard !busy, Self.supports(message, in: source) else { return }
     busy = true
     defer { busy = false }
@@ -54,7 +54,7 @@ import SwiftUI
   }
 
   private static func failure(_ error: Error) -> String {
-    switch (error as? PingVelaError)?.code {
+    switch (error as? GlomError)?.code {
     case "UNSUPPORTED_MESSAGE": return "Это сообщение нельзя переслать."
     case "MAX_FORWARD_DENIED": return "MAX запретил пересылку."
     case "MAX_FORWARD_SOURCE", "MAX_FORWARD_MISSING": return "Сообщение или чат недоступны."
@@ -69,7 +69,7 @@ import SwiftUI
 
 struct ForwardSheet: View {
   @ObservedObject var s: Session
-  let api: PingVela
+  let api: Glom
   let message: Message
   @EnvironmentObject private var hub: Hub
   @Environment(\.dismiss) private var dismiss

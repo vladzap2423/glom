@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import PingVela
+import Glom
 import UserNotifications
 
 @MainActor final class MessageAlerts: ObservableObject {
@@ -115,7 +115,7 @@ import UserNotifications
   func openSystemSettings() {
     if let url = URL(
       string:
-        "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=io.pingvela.mac")
+        "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=io.glom.mac")
     {
       NSWorkspace.shared.open(url)
     }
@@ -215,7 +215,7 @@ import UserNotifications
     return sound ? [.banner, .list, .sound] : [.banner, .list]
   }
 
-  func update(profile: Profile, chats: [Chat], complete: Bool, live: Bool, api: PingVela) {
+  func update(profile: Profile, chats: [Chat], complete: Bool, live: Bool, api: Glom) {
     let changes = feed.update(profile: profile.id, chats: chats, complete: complete, live: live)
     for key in changes.cleared { clear(key) }
     updateBadge()
@@ -248,7 +248,7 @@ import UserNotifications
           let content = UNMutableNotificationContent()
           content.categoryIdentifier = "pv.message"
           let title = NotificationFeed.clean(chat.visibleTitle, limit: 64)
-          content.title = self.previews ? title : "PingVela"
+          content.title = self.previews ? title : "Glom"
           content.subtitle =
             self.previews
             ? NotificationFeed.clean(profile.tooltip(phone: nil), limit: 70)
@@ -278,7 +278,7 @@ import UserNotifications
     deliveryProblem = nil
     testAccepted = false
     let content = UNMutableNotificationContent()
-    content.title = "PingVela"
+    content.title = "Glom"
     content.body = "Уведомления включены. Так будут выглядеть оповещения о новых сообщениях."
     if sound { content.sound = .default }
     do {

@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../windows/Direct/PingVela.Direct.csproj"/>
+    <ProjectReference Include="../../windows/Direct/Glom.Direct.csproj"/>
   </ItemGroup>
 </Project>

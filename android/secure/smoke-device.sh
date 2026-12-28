@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
-pkg=io.pingvela.test.storage
+pkg=io.glom.test.storage
 installed=false
 cleanup() {
   if [ "$installed" = true ]; then adb uninstall "$pkg" >/dev/null || true; fi
@@ -14,16 +14,16 @@ tools="$ANDROID_HOME/build-tools/35.0.0"
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p "$work/classes" "$work/dex"
 cat > "$work/AndroidManifest.xml" <<'XML'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.pingvela.test.storage">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.glom.test.storage">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <application android:debuggable="true" android:extractNativeLibs="true" android:allowBackup="false" />
-  <instrumentation android:name="io.pingvela.secure.DeviceTest" android:targetPackage="io.pingvela.test.storage"/>
+  <instrumentation android:name="io.glom.secure.DeviceTest" android:targetPackage="io.glom.test.storage"/>
 </manifest>
 XML
 javac --release 8 -encoding UTF-8 -cp "$platform" -d "$work/classes" \
- android/secure/src/main/java/io/pingvela/secure/*.java \
- android/secure/src/androidTest/java/io/pingvela/secure/*.java \
- android/local/src/io/pingvela/storage/EncryptedHistory.java
+ android/secure/src/main/java/io/glom/secure/*.java \
+ android/secure/src/androidTest/java/io/glom/secure/*.java \
+ android/local/src/io/glom/storage/EncryptedHistory.java
 jar cf "$work/classes.jar" -C "$work/classes" .
 "$tools/d8" --min-api 26 --lib "$platform" --output "$work/dex" "$work/classes.jar"
 "$tools/aapt2" link -I "$platform" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
@@ -34,5 +34,5 @@ keytool -genkeypair -keystore "$work/test.jks" -storepass android -keypass andro
 "$tools/apksigner" sign --ks "$work/test.jks" --ks-pass pass:android "$work/app.apk"
 adb install "$work/app.apk" || exit 1
 installed=true
-adb shell am instrument -w "$pkg/io.pingvela.secure.DeviceTest" | tee "$work/output"
-grep -q 'result=PINGVELA_DEVICE_PASS' "$work/output"
+adb shell am instrument -w "$pkg/io.glom.secure.DeviceTest" | tee "$work/output"
+grep -q 'result=GLOM_DEVICE_PASS' "$work/output"

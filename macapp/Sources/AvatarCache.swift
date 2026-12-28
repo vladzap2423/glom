@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 import Foundation
 import ImageIO
-import PingVela
+import Glom
 
 /// Account-scoped encrypted thumbnail cache. Disk entries are disposable, bounded and opaque.
 @MainActor
@@ -84,7 +84,7 @@ final class AvatarCache {
 
   /// Fetches a current provider thumbnail. Concurrent requests share one call.
   /// A failed refresh keeps any good cached image and applies a brief retry backoff.
-  func refresh(profile: UUID, key: String, api: PingVela) async -> NSImage? {
+  func refresh(profile: UUID, key: String, api: Glom) async -> NSImage? {
     let id = Key(profile: profile, chat: key)
     let epoch = generations[profile, default: 0]
     _ = await local(profile: profile, key: key)
@@ -152,7 +152,7 @@ final class AvatarCache {
   }
 
   /// Convenience retained for callers/tests that want local-first behavior in one call.
-  func image(profile: UUID, key: String, api: PingVela) async -> NSImage? {
+  func image(profile: UUID, key: String, api: Glom) async -> NSImage? {
     if let localImage = await local(profile: profile, key: key) {
       if let entry = entries[Key(profile: profile, chat: key)],
         Date().timeIntervalSince(entry.updated) >= refreshAfter
@@ -212,7 +212,7 @@ final class AvatarCache {
     return nil
   }
 
-  nonisolated private static func thumbnail(key: String, api: PingVela) async -> CGImage? {
+  nonisolated private static func thumbnail(key: String, api: Glom) async -> CGImage? {
     guard !Task.isCancelled, let payload = try? await api.avatar(key: key), !Task.isCancelled,
       let data = payload.data, let source = CGImageSourceCreateWithData(data as CFData, nil)
     else { return nil }

@@ -44,7 +44,7 @@ async function launch(name, fn, dir) {
     await electron.close()
   }
 }
-const tmp = () => mkdtemp(path.join(os.tmpdir(), 'pingvela-test-'))
+const tmp = () => mkdtemp(path.join(os.tmpdir(), 'glom-test-'))
 if (process.argv.includes('--calls')) {
   const dir = await tmp()
   process.env.PV_TEST_CALLS = '1'
@@ -61,7 +61,7 @@ if (process.argv.includes('--calls')) {
         await w.getByText('Отменённый вызов', { exact: true }).waitFor()
         await w.locator('.body').filter({ hasText: 'обсудим завтра' }).waitFor()
         await shot('calls-dark')
-        await w.evaluate(() => window.pingvela.invoke('setting', { key: 'theme', value: 'light' }))
+        await w.evaluate(() => window.glom.invoke('setting', { key: 'theme', value: 'light' }))
         await shot('calls-light')
         assert.deepEqual(failures, [])
         console.log('PASS call cards')
@@ -264,7 +264,7 @@ try {
       await shot('tasks-later')
       await w.getByTitle('Закрыть диалог').click()
       await w.evaluate(async () => {
-        const { invoke } = window.pingvela
+        const { invoke } = window.glom
         await invoke('setting', { key: 'notify', value: true })
         const { profiles } = (await invoke('get')).result
         const { slot, key } = profiles.flatMap((p) => p.chats).find((c) => c.pref.beacon?.note)
@@ -285,7 +285,7 @@ try {
       assert.equal(await note.inputValue(), 'Проверить заявку')
       assert.equal(await badge.innerText(), '2')
       await w.getByTitle('Закрыть диалог').click()
-      await w.evaluate(() => window.pingvela.invoke('setting', { key: 'notify', value: false }))
+      await w.evaluate(() => window.glom.invoke('setting', { key: 'notify', value: false }))
       assert.ok(await app.evaluate(() => !global.calls.some((x) => x[1] === 'markRead')))
       console.log('PASS tasks, badge, notes, custom deadline and reminder from tray')
       assert.equal(await w.locator('.profile .railCount').innerText(), '3')
@@ -353,13 +353,13 @@ try {
       await w.getByRole('tooltip').filter({ hasText: 'Чатов' }).waitFor()
       assert.equal(
         await w.locator('.folderContour .outlineBase').evaluate((e) => getComputedStyle(e).stroke),
-        'rgb(179, 106, 255)'
+        'rgb(193, 250, 69)'
       )
       assert.equal(
         await w
           .locator('.folderIcon[aria-pressed=true]')
           .evaluate((e) => getComputedStyle(e).outlineColor),
-        'rgb(179, 106, 255)'
+        'rgb(193, 250, 69)'
       )
       assert.equal(
         await w.locator('.outlineBase').evaluate((e) => getComputedStyle(e).strokeWidth),
@@ -388,7 +388,7 @@ try {
       const startDash = await dash()
       const mockCounts = async (count) => {
         const profiles = await w.evaluate(
-          async () => (await window.pingvela.invoke('get')).result.profiles
+          async () => (await window.glom.invoke('get')).result.profiles
         )
         if (count) for (const chat of profiles[0].chats) chat.unread = count
         await app.evaluate(
@@ -653,7 +653,7 @@ try {
       await w.getByText('Агенты MCP', { exact: true }).click()
       await shot('agents')
       await w.getByText('Внешний вид', { exact: true }).click()
-      await w.getByRole('button', { name: 'Обводка · Неоновый фиолетовый', pressed: true }).waitFor()
+      await w.getByRole('button', { name: 'Обводка · Лайм', pressed: true }).waitFor()
       await shot('outline')
       await w.getByRole('button', { name: 'Обводка · Мятный' }).click()
       await w.getByRole('button', { name: 'Обводка · Мятный', pressed: true }).waitFor()
@@ -670,13 +670,13 @@ try {
       assert.equal(await w.locator('.workspace').evaluate((e) => e.scrollWidth - e.clientWidth), 0)
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
-      await w.getByText('PingVela Core ' + core.version, { exact: false }).waitFor()
+      await w.getByText('Glom Core ' + core.version, { exact: false }).waitFor()
       const frequency = w.locator('select:has(option[value="1440"])')
       assert.equal(await frequency.inputValue(), '5')
       for (const value of [30, 60, 240, 5, 1440]) {
         await frequency.selectOption(String(value))
         await w.waitForFunction(
-          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMinutes === v,
+          async (v) => (await window.glom.invoke('get')).result.settings.updateMinutes === v,
           value
         )
       }
@@ -736,13 +736,13 @@ try {
       )
       await w.getByTitle('Настройки', { exact: true }).click()
       await w.getByText('Система', { exact: true }).click()
-      await w.getByText('PingVela Core ' + core.version, { exact: false }).waitFor()
+      await w.getByText('Glom Core ' + core.version, { exact: false }).waitFor()
       const frequency = w.locator('select:has(option[value="1440"])')
       assert.equal(await frequency.inputValue(), '1440')
       for (const value of [5]) {
         await frequency.selectOption(String(value))
         await w.waitForFunction(
-          async (v) => (await window.pingvela.invoke('get')).result.settings.updateMinutes === v,
+          async (v) => (await window.glom.invoke('get')).result.settings.updateMinutes === v,
           value
         )
       }
@@ -764,8 +764,8 @@ try {
       await w.waitForFunction(() => document.querySelectorAll('.chatRow').length === 8)
       console.log('PASS settings restored, single visible receipt and local removal')
       await w.evaluate(async () => {
-        await window.pingvela.invoke('setting', { key: 'autoRead', value: false })
-        await window.pingvela.invoke('setting', { key: 'notify', value: true })
+        await window.glom.invoke('setting', { key: 'autoRead', value: false })
+        await window.glom.invoke('setting', { key: 'notify', value: true })
       })
       await app.evaluate(({ BrowserWindow }) => {
         BrowserWindow.getAllWindows()[0].close()

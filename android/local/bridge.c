@@ -10,12 +10,12 @@ extern const char *td_json_client_receive(void *, double);
 extern const char *td_json_client_execute(void *, const char *);
 extern void td_json_client_destroy(void *);
 
-JNIEXPORT jlong JNICALL Java_io_pingvela_local_NativeTd_create(JNIEnv *env, jclass type) {
+JNIEXPORT jlong JNICALL Java_io_glom_local_NativeTd_create(JNIEnv *env, jclass type) {
     td_json_client_execute(NULL, "{\"@type\":\"setLogVerbosityLevel\",\"new_verbosity_level\":0}");
     return (jlong)(intptr_t)td_json_client_create();
 }
 
-JNIEXPORT void JNICALL Java_io_pingvela_local_NativeTd_send(JNIEnv *env, jclass type, jlong id, jbyteArray data) {
+JNIEXPORT void JNICALL Java_io_glom_local_NativeTd_send(JNIEnv *env, jclass type, jlong id, jbyteArray data) {
     jsize n = (*env)->GetArrayLength(env, data);
     char *buf = malloc((size_t)n + 1);
     if (!buf) {
@@ -28,7 +28,7 @@ JNIEXPORT void JNICALL Java_io_pingvela_local_NativeTd_send(JNIEnv *env, jclass 
     free(buf);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_pingvela_local_NativeTd_receive(JNIEnv *env, jclass type, jlong id) {
+JNIEXPORT jbyteArray JNICALL Java_io_glom_local_NativeTd_receive(JNIEnv *env, jclass type, jlong id) {
     const char *json = td_json_client_receive((void *)(intptr_t)id, 0.25);
     if (!json) return NULL;
     jsize size = (jsize)strlen(json);
@@ -37,6 +37,6 @@ JNIEXPORT jbyteArray JNICALL Java_io_pingvela_local_NativeTd_receive(JNIEnv *env
     return bytes;
 }
 
-JNIEXPORT void JNICALL Java_io_pingvela_local_NativeTd_destroy(JNIEnv *env, jclass type, jlong id) {
+JNIEXPORT void JNICALL Java_io_glom_local_NativeTd_destroy(JNIEnv *env, jclass type, jlong id) {
     td_json_client_destroy((void *)(intptr_t)id);
 }

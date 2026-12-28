@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 import { propose } from "../gateway/proposals.mjs";
 import { protectedServer } from "../gateway/index.mjs";
 
@@ -16,7 +16,7 @@ const policy = z.array(z.strictObject({
 function session(runtime, rules, readPolicy, { allowSend, allowStats, suggestDraft, transcribeVoice }) {
   const grants = new Map(policy.parse(rules).map(rule => [rule.alias, rule]));
   if (grants.size !== rules.length) throw Error("Duplicate grant");
-  const server = new McpServer({ name: "pingvela", version: "1.0.0-rc.2" });
+  const server = new McpServer({ name: "glom", version: "1.0.0-rc.2" });
   function lookup(name) {
     const rule = grants.get(name);
     if (!rule) return;
@@ -195,8 +195,8 @@ export function createMcpGateway(runtime, {
       (transcribeVoice !== undefined && typeof transcribeVoice !== "function"))
     throw TypeError("Invalid local MCP callback");
   return protectedServer(token, async (req, res, body) => {
-    if (req.url !== "/mcp") throw new PingVelaError("NOT_FOUND", 404);
-    if (req.headers.origin) throw new PingVelaError("ORIGIN_DENIED", 403);
+    if (req.url !== "/mcp") throw new GlomError("NOT_FOUND", 404);
+    if (req.headers.origin) throw new GlomError("ORIGIN_DENIED", 403);
     const input = await body(req);
     const server = session(runtime, await grants(), grants, {
       allowSend: allowSend === true, allowStats: allowStats === true, suggestDraft, transcribeVoice,

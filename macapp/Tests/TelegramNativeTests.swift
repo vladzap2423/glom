@@ -1,9 +1,9 @@
 import Foundation
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class TelegramNativeTests: XCTestCase {
   // Explicit local path only. This probe cannot request a code, scan a QR or sign in.
@@ -12,7 +12,7 @@ final class TelegramNativeTests: XCTestCase {
       throw XCTSkip("Opt-in TDLib startup with a temporary database")
     }
     let framework = FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Applications/PingVela.app/Contents/Frameworks/libtdjson.dylib")
+      .appendingPathComponent("Applications/Glom.app/Contents/Frameworks/libtdjson.dylib")
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let id = UUID()
@@ -21,7 +21,7 @@ final class TelegramNativeTests: XCTestCase {
       let direct = try GoBridgeTransport.openTelegram(directory: root, slot: id, key: key,
         library: framework, apiID: 1, apiHash: String(repeating: "a", count: 32))
       defer { try? direct.close() }
-      let api = PingVela(transport: direct).scoped(to: id)
+      let api = Glom(transport: direct).scoped(to: id)
       var state = try await api.auth(account: id, op: .begin)
       for _ in 0..<50 where state.step == "connecting" {
         try await Task.sleep(for: .milliseconds(100))

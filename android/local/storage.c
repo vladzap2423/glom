@@ -1,7 +1,7 @@
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
-#include "pingvela_core.h"
+#include "glom_core.h"
 
 static char *utf8(JNIEnv *env, jbyteArray input) {
     if (!input || (*env)->ExceptionCheck(env)) return NULL;
@@ -13,7 +13,7 @@ static char *utf8(JNIEnv *env, jbyteArray input) {
     return value;
 }
 
-JNIEXPORT jlong JNICALL Java_io_pingvela_storage_EncryptedHistory_open(
+JNIEXPORT jlong JNICALL Java_io_glom_storage_EncryptedHistory_open(
     JNIEnv *env, jclass type, jbyteArray path, jbyteArray account, jbyteArray key) {
     if (!key || (*env)->GetArrayLength(env,key)!=32 || pv_core_abi_version()!=1) return 0;
     char *p = utf8(env,path), *a = utf8(env,account);
@@ -30,7 +30,7 @@ JNIEXPORT jlong JNICALL Java_io_pingvela_storage_EncryptedHistory_open(
     return (jlong)(intptr_t)core;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_pingvela_storage_EncryptedHistory_invoke(
+JNIEXPORT jbyteArray JNICALL Java_io_glom_storage_EncryptedHistory_invoke(
     JNIEnv *env, jclass type, jlong handle, jbyteArray request) {
     char *json = utf8(env,request);
     if (!json) return NULL;
@@ -44,7 +44,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_pingvela_storage_EncryptedHistory_invoke(
     return response;
 }
 
-JNIEXPORT void JNICALL Java_io_pingvela_storage_EncryptedHistory_release(
+JNIEXPORT void JNICALL Java_io_glom_storage_EncryptedHistory_release(
     JNIEnv *env, jclass type, jlong handle) {
     pv_core_close((PvCore *)(intptr_t)handle);
 }

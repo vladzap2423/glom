@@ -1,0 +1,69 @@
+.glom-orbit {
+  position: relative;
+  width: clamp(96px, 16vmin, 144px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.glom-orbit img {
+  width: 100%;
+  position: relative;
+}
+.glom-orbit i {
+  position: absolute;
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  border: 1px solid #b7f439;
+  border-radius: 50%;
+  opacity: var(--o);
+}
+[data-theme='light'] .glom-orbit i {
+  border-color: #60646a;
+}
+.glom-orbit i:nth-child(1) {
+  width: 160%;
+  --o: 0.105;
+  --delay: 0ms;
+}
+.glom-orbit i:nth-child(2) {
+  width: 210%;
+  --o: 0.085;
+  --delay: 140ms;
+}
+.glom-orbit i:nth-child(3) {
+  width: 260%;
+  --o: 0.07;
+  --delay: 280ms;
+}
+.glom-orbit i:nth-child(4) {
+  width: 310%;
+  --o: 0.055;
+  --delay: 420ms;
+}
+.glom-orbit i:nth-child(5) {
+  width: 360%;
+  --o: 0.04;
+  --delay: 560ms;
+}
+.glom-orbit i:nth-child(6) {
+  width: 410%;
+  --o: 0.028;
+  --delay: 700ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .glom-orbit.pulse i {
+    animation: glom-wave 1800ms ease-in-out var(--delay) 1;
+  }
+}
+@keyframes glom-wave {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: var(--o);
+  }
+  45% {
+    transform: scale(1.025);
+    opacity: calc(var(--o) * 1.65);
+  }
+}

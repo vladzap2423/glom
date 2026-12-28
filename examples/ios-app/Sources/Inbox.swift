@@ -1,12 +1,12 @@
 import Combine
 import SwiftUI
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 struct InboxItem: Identifiable {
     let profile: Profile
     let chat: Chat
-    let client: PingVela
+    let client: Glom
     var id: String { profile.id.uuidString + "/" + chat.key }
     var title: String {
         for value in [chat.nickname, chat.title] {
@@ -54,7 +54,7 @@ final class Inbox: ObservableObject {
         #endif
         do {
             let saved = try ProfileStorage.load()
-            guard Set(saved.map(\.id)).count == saved.count else { throw PingVelaError("PROFILE_DUPLICATE") }
+            guard Set(saved.map(\.id)).count == saved.count else { throw GlomError("PROFILE_DUPLICATE") }
             for p in saved { _ = attach(p) }
             loaded = true
             problem = nil

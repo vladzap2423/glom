@@ -68,7 +68,7 @@ function Account({ p, login, confirm }) {
         </Button>
       </div>
       <label>
-        Название в PingVela
+        Название в Glom
         <input
           maxLength={48}
           value={name}
@@ -162,7 +162,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
       error(
         e.message === 'STORAGE_ERROR'
           ? 'MCP остановлен. Проверьте место на диске и повторите настройку доступа.'
-          : 'Не удалось изменить доступ. Проверьте, запущена ли другая копия PingVela.'
+          : 'Не удалось изменить доступ. Проверьте, запущена ли другая копия Glom.'
       )
     } finally {
       wait(false)
@@ -178,7 +178,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
               {label}
             </button>
           ))}
-          <small>PingVela {version}</small>
+          <small>Glom {version}</small>
         </nav>
         <section key={pos}>
           <h3>{tabs[pos][0]}</h3>
@@ -220,6 +220,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 </span>
                 <div className="bubblePalette outlinePalette" role="group" aria-label="Цвет обводки">
                   {Object.entries({
+                    '#c1fa45': 'Лайм',
                     '#b36aff': 'Неоновый фиолетовый',
                     '#689cff': 'Синий',
                     '#44e2ff': 'Голубой',
@@ -353,7 +354,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
               <Toggle
                 disabled={busy || !agent.running}
                 value={agent.auto}
-                label="Запускать вместе с PingVela"
+                label="Запускать вместе с Glom"
                 description="После перезапуска доступ восстановится автоматически."
                 onChange={(v) => action('auto', v)}
               />
@@ -386,7 +387,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                     {agent.script}
                   </code>
                   <p>
-                    Сохраните ключ в переменной окружения <b>PINGVELA_MCP_TOKEN</b> только для этого
+                    Сохраните ключ в переменной окружения <b>GLOM_MCP_TOKEN</b> только для этого
                     клиента.
                   </p>
                   <button className="ghost" disabled={busy} onClick={() => action('copy')}>
@@ -470,10 +471,10 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 <HardDrive />
                 Очистить кэш
               </button>
-              <h4>PingVela {version} · Windows x64</h4>
+              <h4>Glom {version} · Windows x64</h4>
               {core && (
                 <p>
-                  PingVela Core {core.version} · сборка {core.revision}
+                  Glom Core {core.version} · сборка {core.revision}
                 </p>
               )}
               {options('updateMinutes', 'Проверять обновления', {
@@ -485,7 +486,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
               })}
               <p>
                 Проверяем при запуске и с выбранной частотой, даже в трее. Чтобы скачать и установить
-                обновление, нажмите на стрелку. PingVela перезапустится.
+                обновление, нажмите на стрелку. Glom перезапустится.
               </p>
               <div className="row">
                 <p role="status">
@@ -529,7 +530,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                   } catch (e) {
                     toast(
                       e.message === 'UPDATE_NO_BASE'
-                        ? 'Для этой версии нужен полный установщик PingVela'
+                        ? 'Для этой версии нужен полный установщик Glom'
                         : 'Не удалось проверить обновления на GitHub'
                     )
                   }
@@ -554,7 +555,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
               {err && <small className="error">{err}</small>}
               <button className="link red" onClick={() => invoke('frame', 'quit')}>
                 <Power />
-                Выйти из PingVela
+                Выйти из Glom
               </button>
             </>
           )}

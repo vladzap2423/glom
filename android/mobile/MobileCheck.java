@@ -1,10 +1,10 @@
-package io.pingvela.check;
+package io.glom.check;
 
 import android.app.Instrumentation;
 import android.app.Activity;
 import android.os.Bundle;
-import io.pingvela.sdk.*;
-import io.pingvela.secure.*;
+import io.glom.sdk.*;
+import io.glom.secure.*;
 import java.util.*;
 import java.io.File;
 import java.security.SecureRandom;
@@ -22,8 +22,8 @@ public final class MobileCheck extends Instrumentation {
         Set<String> seen = new HashSet<>();
         int status = Activity.RESULT_CANCELED;
         try {
-            byte[] opus = io.pingvela.bridge.Bridge.encodeVoice(new byte[96000]);
-            byte[] wave = io.pingvela.bridge.Bridge.decodeVoice(opus);
+            byte[] opus = io.glom.bridge.Bridge.encodeVoice(new byte[96000]);
+            byte[] wave = io.glom.bridge.Bridge.decodeVoice(opus);
             if (wave.length != 96044 || opus[0] != 'O' || wave[0] != 'R')
                 throw new AssertionError("Voice codec failed");
             android.graphics.Bitmap image = android.graphics.Bitmap.createBitmap(8,8,android.graphics.Bitmap.Config.ARGB_8888);
@@ -32,7 +32,7 @@ public final class MobileCheck extends Instrumentation {
                 throw new AssertionError("JPEG encode failed");
             image.recycle();
             byte[] photo = output.toByteArray();
-            PingVela offline = new PingVela((path,input) -> {
+            Glom offline = new Glom((path,input) -> {
                 boolean voice = "voice".equals(input.get("kind"));
                 if (!path.endsWith("upload") || !"test-chat".equals(input.get("key")) ||
                         !Arrays.equals(voice ? opus : photo, Base64.getDecoder().decode((String)input.get("base64"))) ||
@@ -65,7 +65,7 @@ public final class MobileCheck extends Instrumentation {
                     keys.delete(slot);
                     keys.importKey(slot,imported);
                     try (GoBridgeTransport reader = GoBridgeTransport.open(provider,restored,slot,imported)) {
-                        if (!new PingVela(reader).account(slot).chats().isEmpty())
+                        if (!new Glom(reader).account(slot).chats().isEmpty())
                             throw new AssertionError("Unexpected archive data");
                     }
                     try {
@@ -83,31 +83,31 @@ public final class MobileCheck extends Instrumentation {
                 try { transport = GoBridgeTransport.open(provider,getTargetContext().getFilesDir(),slot,key); }
                 finally { Arrays.fill(key,(byte)0); }
                 live.add(transport);
-                PingVela api = new PingVela(transport).account(slot);
+                Glom api = new Glom(transport).account(slot);
                 if (!api.chats().isEmpty() || !provider.equals(api.status().get(0).source))
                     throw new AssertionError("Wrong profile");
-                PingVela.ChangeBatch initial = api.changeBatch("", 0);
-                PingVela.ChangeBatch idle = api.changeBatch(initial.cursor, 0);
+                Glom.ChangeBatch initial = api.changeBatch("", 0);
+                Glom.ChangeBatch idle = api.changeBatch(initial.cursor, 0);
                 if (!initial.changed || !initial.reset || !initial.events.isEmpty() ||
                         idle.changed || idle.reset || !idle.events.isEmpty())
                     throw new AssertionError("Wrong local change cursor");
                 String absent = Json.encode(Arrays.asList(provider, slot.toString(), "fixture"));
                 if (!api.chatsByKeys(Collections.singletonList(absent)).isEmpty())
                     throw new AssertionError("Unexpected local chat");
-                Models.AuthState form = api.auth(slot, PingVela.AuthOp.BEGIN, Collections.singletonMap("method","phone"));
+                Models.AuthState form = api.auth(slot, Glom.AuthOp.BEGIN, Collections.singletonMap("method","phone"));
                 if (!"phone".equals(form.step) || form.qr != null || form.pairingCode != null)
                     throw new AssertionError("Expected offline phone entry");
                 if (qr && seen.add(provider)) {
-                    Models.AuthState state = api.auth(slot,PingVela.AuthOp.BEGIN,Collections.emptyMap());
+                    Models.AuthState state = api.auth(slot,Glom.AuthOp.BEGIN,Collections.emptyMap());
                     for (int i=0;i<90 && state.qr==null && state.error==null;i++){
                         Thread.sleep(500);
-                        state=api.auth(slot,PingVela.AuthOp.POLL,Collections.emptyMap());
+                        state=api.auth(slot,Glom.AuthOp.POLL,Collections.emptyMap());
                     }
                     if(state.qr==null || !state.qr.startsWith("data:image/png;base64,"))
                         throw new AssertionError("QR unavailable for "+provider);
                 }
             }
-            result.putString("result",qr?"PINGVELA_QR_PASS":"PINGVELA_MOBILE_PASS");
+            result.putString("result",qr?"GLOM_QR_PASS":"GLOM_MOBILE_PASS");
             status = Activity.RESULT_OK;
         } catch(Throwable error) {
             result.putString("result",error.getClass().getName()+": "+error.getMessage());

@@ -1,12 +1,12 @@
 import AppKit
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
 struct Composer: View {
-  let api: PingVela
+  let api: Glom
   let direct: GoBridgeTransport?
   let key: String
   @ObservedObject var voice: VoiceController
@@ -228,7 +228,7 @@ struct Composer: View {
               caption: body.isEmpty ? nil : body, reply: replyID, kind: kind)
           } else {
             let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size > 0, size <= 24 * 1024 * 1024 else { throw PingVelaError("TOO_LARGE") }
+            guard size > 0, size <= 24 * 1024 * 1024 else { throw GlomError("TOO_LARGE") }
             let data = try Data(contentsOf: file)
             _ = try await api.upload(
               key: current, name: file.lastPathComponent, data: data,
@@ -248,11 +248,11 @@ struct Composer: View {
         reply = nil
         _ = try? await api.saveDraft(key: current, text: "")
         sent()
-      } catch let error as PingVelaError where error.code == "TOO_LARGE" {
+      } catch let error as GlomError where error.code == "TOO_LARGE" {
         problem = "Файл слишком большой для отправки. Лимит приложения — \(direct == nil ? 24 : 256) МБ."
-      } catch let error as PingVelaError where error.code == "EMPTY_FILE" {
+      } catch let error as GlomError where error.code == "EMPTY_FILE" {
         problem = "Нельзя отправить пустой файл."
-      } catch let error as PingVelaError {
+      } catch let error as GlomError {
         problem = "Отправка не подтверждена. Перед повтором проверьте чат (\(error.code))."
       } catch {
         problem = "Не удалось подготовить или отправить сообщение."

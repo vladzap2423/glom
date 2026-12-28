@@ -20,19 +20,19 @@ export function parseWatchConfig(env = process.env, argv = process.argv.slice(2)
       const split = arg.indexOf("="); args.set(arg.slice(2, split), arg.slice(split + 1));
     } else throw Error("Use --once or --name=value options");
   }
-  const alias = args.get("alias") ?? env.PINGVELA_MCP_ALIAS;
-  const rawTerms = args.get("terms") ?? env.PINGVELA_MCP_TERMS;
+  const alias = args.get("alias") ?? env.GLOM_MCP_ALIAS;
+  const rawTerms = args.get("terms") ?? env.GLOM_MCP_TERMS;
   const terms = (rawTerms ?? "").split(",").map(x => x.trim()).filter(Boolean);
-  const intervalMs = Number(args.get("interval") ?? env.PINGVELA_MCP_INTERVAL_MS ?? 10000);
-  const take = Number(args.get("take") ?? env.PINGVELA_MCP_WATCH_TAKE ?? 50);
-  if (!alias || !/^[A-Za-z0-9_-]{1,64}$/.test(alias)) throw Error("Set PINGVELA_MCP_ALIAS to a granted chat alias");
-  if (!terms.length || terms.length > 20 || terms.some(x => x.length > 128)) throw Error("Set PINGVELA_MCP_TERMS to 1–20 comma-separated phrases (max 128 characters each)");
+  const intervalMs = Number(args.get("interval") ?? env.GLOM_MCP_INTERVAL_MS ?? 10000);
+  const take = Number(args.get("take") ?? env.GLOM_MCP_WATCH_TAKE ?? 50);
+  if (!alias || !/^[A-Za-z0-9_-]{1,64}$/.test(alias)) throw Error("Set GLOM_MCP_ALIAS to a granted chat alias");
+  if (!terms.length || terms.length > 20 || terms.some(x => x.length > 128)) throw Error("Set GLOM_MCP_TERMS to 1–20 comma-separated phrases (max 128 characters each)");
   if (!Number.isInteger(intervalMs) || intervalMs < 1000 || intervalMs > 3600000) throw Error("Interval must be 1000–3600000 ms");
   if (!Number.isInteger(take) || take < 1 || take > 50) throw Error("Take must be 1–50");
-  return { alias, terms, author: args.get("author") ?? env.PINGVELA_MCP_AUTHOR ?? undefined,
-    intervalMs, take, once, url: args.get("url") ?? env.PINGVELA_MCP_URL,
-    command: args.get("command") ?? env.PINGVELA_MCP_COMMAND,
-    token: env.PINGVELA_MCP_TOKEN, statePath: args.get("state") ?? env.PINGVELA_MCP_STATE ?? resolve(".pingvela-watch.json") };
+  return { alias, terms, author: args.get("author") ?? env.GLOM_MCP_AUTHOR ?? undefined,
+    intervalMs, take, once, url: args.get("url") ?? env.GLOM_MCP_URL,
+    command: args.get("command") ?? env.GLOM_MCP_COMMAND,
+    token: env.GLOM_MCP_TOKEN, statePath: args.get("state") ?? env.GLOM_MCP_STATE ?? resolve(".glom-watch.json") };
 }
 
 async function loadState(path) {
@@ -93,7 +93,7 @@ export async function pollOnce({ callTool, config }) {
 
 async function connect(config) {
   if (config.command && config.url) throw Error("Use one connection, not both");
-  if (!config.token) throw Error("Set PINGVELA_MCP_TOKEN in the environment");
+  if (!config.token) throw Error("Set GLOM_MCP_TOKEN in the environment");
   let transport;
   if (config.url) {
     const url = new URL(config.url);
@@ -102,9 +102,9 @@ async function connect(config) {
       throw Error("MCP URL must use HTTPS or localhost HTTP");
     transport = new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: `Bearer ${config.token}` } } });
   } else if (config.command) {
-    transport = new StdioClientTransport({ command: config.command, args: [], env: { PINGVELA_MCP_TOKEN: config.token } });
-  } else throw Error("Set PINGVELA_MCP_URL or PINGVELA_MCP_COMMAND");
-  const client = new Client({ name: "pingvela-watch", version: "1.0.0" });
+    transport = new StdioClientTransport({ command: config.command, args: [], env: { GLOM_MCP_TOKEN: config.token } });
+  } else throw Error("Set GLOM_MCP_URL or GLOM_MCP_COMMAND");
+  const client = new Client({ name: "glom-watch", version: "1.0.0" });
   await client.connect(transport);
   return client;
 }
@@ -118,7 +118,7 @@ export async function run(config, { output = line => process.stdout.write(line +
           output(JSON.stringify(alert));
       } catch {
         if (config.once) throw Error("Poll failed; checkpoint was not advanced");
-        process.stderr.write("PingVela watch: poll failed; checkpoint was not advanced\n");
+        process.stderr.write("Glom watch: poll failed; checkpoint was not advanced\n");
       }
       if (config.once || stop()) break;
       await sleep(config.intervalMs);
@@ -129,6 +129,6 @@ export async function run(config, { output = line => process.stdout.write(line +
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { await run(parseWatchConfig()); }
   catch (error) {
-    process.stderr.write("PingVela watch: check connection, access, chat alias and terms.\n"); process.exitCode = 1;
+    process.stderr.write("Glom watch: check connection, access, chat alias and terms.\n"); process.exitCode = 1;
   }
 }

@@ -7,7 +7,7 @@ key per profile UUID. Wrapped keys are stored in the application's no-backup
 files directory. Hardware backing depends on the device.
 
 ```kotlin
-val keys = io.pingvela.secure.KeystoreMasterKey(context)
+val keys = io.glom.secure.KeystoreMasterKey(context)
 val key = keys.loadOrCreate(profileId) // new history only
 try {
     // Open encrypted history with key.

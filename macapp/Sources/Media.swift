@@ -1,14 +1,14 @@
 import AppKit
 import AVFoundation
 import ImageIO
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
 struct MediaTile: View {
-  let api: PingVela
+  let api: Glom
   let direct: GoBridgeTransport?
   let transfers: TransferShelf
   let key: String
@@ -350,9 +350,9 @@ struct MediaTile: View {
     defer { busy = false }
     do {
       try await action()
-    } catch let error as PingVelaError where error.code == "DOWNLOAD_INTERRUPTED" {
+    } catch let error as GlomError where error.code == "DOWNLOAD_INTERRUPTED" {
       problem = "Загрузка прервана. Нажмите «Сохранить» ещё раз, чтобы продолжить."
-    } catch let error as PingVelaError where error.code == "VOICE_DECODING_FAILED" {
+    } catch let error as GlomError where error.code == "VOICE_DECODING_FAILED" {
       problem = "Файл получен, но аудиоформат не удалось прочитать."
     } catch is CancellationError {
       return

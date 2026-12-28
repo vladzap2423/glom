@@ -1,6 +1,6 @@
-// Browser example. The caller supplies a scoped PingVela client and a DOM element.
+// Browser example. The caller supplies a scoped Glom client and a DOM element.
 // Call the returned function on navigation to release the object URL.
-import { mediaBytes, mediaBase64 } from "@pingvela/sdk";
+import { mediaBytes, mediaBase64 } from "@glom/sdk";
 
 export async function showAttachment(client, message, file, container) {
   const visual = file.kind === "photo";

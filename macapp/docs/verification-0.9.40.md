@@ -1,4 +1,4 @@
-# Проверка PingVela 0.9.40, сборка 42
+# Проверка Glom 0.9.40, сборка 42
 
 Проверено на Mac с Apple Silicon. Локальная ревизия отдельного ядра `e225a9e31e1cb0f2f9b0e0c1d8f58ef7b0080891`. Статус SDK — предварительная версия. Сборка подписана прежним сертификатом разработки. Нотариализация и распространение на других компьютерах не проверялись.
 
@@ -18,11 +18,11 @@
 Запускайте команды в корне репозитория приложения после сборки macOS SDK. Тестовые приложения отделены от пользовательских профилей. Для временного пакета macOS возможны системные предупреждения `sandbox_extension_issue_file_to_process`. Результат проверки требует корректного кода завершения каждого процесса, сверки байтов, смещения и счётчика отправок.
 
 ```sh
-export PINGVELA_TDLIB_PATH="$HOME/Applications/PingVela.app/Contents/Frameworks/libtdjson.dylib"
+export GLOM_TDLIB_PATH="$HOME/Applications/Glom.app/Contents/Frameworks/libtdjson.dylib"
 (cd mobile && go mod verify && go vet ./... && go test -race -count=1 ./...)
-PV_MCP_TEST_COMMAND="$HOME/Applications/PingVela.app/Contents/MacOS/PingVelaMCP" PV_CHECK_BUNDLED_TDLIB=1 swift test --package-path macapp
-scripts/direct-smoke/check-swift.sh releases/PingVelaMacSDK
-scripts/direct-smoke/check-mac.sh releases/PingVelaMacSDK
+PV_MCP_TEST_COMMAND="$HOME/Applications/Glom.app/Contents/MacOS/GlomMCP" PV_CHECK_BUNDLED_TDLIB=1 swift test --package-path macapp
+scripts/direct-smoke/check-swift.sh releases/GlomMacSDK
+scripts/direct-smoke/check-mac.sh releases/GlomMacSDK
 ```
 
 ## До выпуска 1.0.0

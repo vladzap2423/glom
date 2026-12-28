@@ -72,7 +72,7 @@ test('stdio initializes over local IPC and lists groups without disclosing keys'
   assert.equal(server.running, false)
   await server.start({ token })
   const proc = spawn(process.execPath, [path.resolve(__dirname, '../agents/stdio.cjs')], {
-    env: { SystemRoot: process.env.SystemRoot, TMPDIR: process.env.TMPDIR, PINGVELA_MCP_TOKEN: token },
+    env: { SystemRoot: process.env.SystemRoot, TMPDIR: process.env.TMPDIR, GLOM_MCP_TOKEN: token },
     stdio: 'pipe',
   })
   t.after(() => proc.kill())
@@ -218,7 +218,7 @@ test('official MCP SDK discovers tools and reads a synthetic chat through stdio'
     new StdioClientTransport({
       command: process.execPath,
       args: [path.resolve(__dirname, '../agents/stdio.cjs')],
-      env: { PINGVELA_MCP_TOKEN: token },
+      env: { GLOM_MCP_TOKEN: token },
     })
   )
   assert.equal((await client.listTools()).tools.length, 5)

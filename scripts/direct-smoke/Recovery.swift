@@ -1,7 +1,7 @@
 // Run from check-swift.sh with the isolated TDJSON fixture.
 import Foundation
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 let dir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let root = dir.appendingPathComponent("live")

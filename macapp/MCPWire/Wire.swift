@@ -6,7 +6,7 @@ import Foundation
 public enum MCPWire {
   public static var path: String {
     FileManager.default.homeDirectoryForCurrentUser
-      .appendingPathComponent("Library/Caches/io.pingvela.mac/mcp.sock").path
+      .appendingPathComponent("Library/Caches/io.glom.mac/mcp.sock").path
   }
   // The filename is only a routing hint. A client must still authenticate each request.
   public static func endpoint(token: Data, base: String = MCPWire.path) -> String {
@@ -143,7 +143,7 @@ public final class MCPListener {
     }
     self.path = path
     let source = DispatchSource.makeReadSource(
-      fileDescriptor: fd, queue: DispatchQueue(label: "io.pingvela.agent"))
+      fileDescriptor: fd, queue: DispatchQueue(label: "io.glom.agent"))
     self.source = source
     let key = SymmetricKey(data: token)
     source.setCancelHandler { close(fd) }

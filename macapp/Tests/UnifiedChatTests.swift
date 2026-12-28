@@ -1,7 +1,7 @@
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 @MainActor final class UnifiedChatTests: XCTestCase {
   private func chat(_ key: String, time: Int, unread: Int = 0) throws -> Chat {

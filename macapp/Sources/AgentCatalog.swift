@@ -1,11 +1,11 @@
 import CryptoKit
 import Foundation
-import PingVela
+import Glom
 
 /// Builds the explicit chat list exposed by the local MCP integration.
 @MainActor final class AgentCatalog {
   func refresh(
-    profile: UUID, api: PingVela, service: Service, send: Bool, valid: () -> Bool
+    profile: UUID, api: Glom, service: Service, send: Bool, valid: () -> Bool
   ) async throws -> [AgentGrant] {
     var offset = 0
     var chats: [Chat] = []

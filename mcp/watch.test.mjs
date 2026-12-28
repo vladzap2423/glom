@@ -9,7 +9,7 @@ const result = (messages, next) => ({ content: [{ type: "text", text: JSON.strin
 const msg = (id, row, body = `important ${id}`) => ({ id, author: "Kai", body, cursor: { t: 100, row } });
 
 test("watch starts at latest and stores only an opaque subscription key and cursor", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-watch-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-watch-"));
   const statePath = join(dir, "state.json");
   const config = { url: "https://example.test/mcp", alias: "demo", terms: ["important"], statePath, take: 2 };
   try {
@@ -29,7 +29,7 @@ test("watch starts at latest and stores only an opaque subscription key and curs
 });
 
 test("watch drains pages, emits each message once, and advances through no-match remainder", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-watch-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-watch-"));
   const statePath = join(dir, "state.json");
   const config = { url: "https://example.test/mcp", alias: "demo", terms: ["important"], statePath, take: 2 };
   try {
@@ -52,7 +52,7 @@ test("watch drains pages, emits each message once, and advances through no-match
 });
 
 test("an initially empty chat is initialized so the first future message is not skipped", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-watch-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-watch-"));
   const statePath = join(dir, "state.json");
   const config = { url: "https://example.test/mcp", alias: "demo", terms: ["important"], statePath, take: 10 };
   try {
@@ -69,14 +69,14 @@ test("an initially empty chat is initialized so the first future message is not 
 });
 
 test("failed poll does not advance its checkpoint and config bounds are enforced", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-watch-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-watch-"));
   const statePath = join(dir, "state.json");
-  const config = { command: "/Applications/PingVelaMCP", alias: "demo", terms: ["needle"], statePath, take: 3 };
+  const config = { command: "/Applications/GlomMCP", alias: "demo", terms: ["needle"], statePath, take: 3 };
   try {
     await pollOnce({ config, callTool: async () => result([], { t: 40, row: 4 }) });
     const before = await readFile(statePath, "utf8");
     await assert.rejects(pollOnce({ config, callTool: async () => { throw Error("offline"); } }));
     assert.equal(await readFile(statePath, "utf8"), before);
-    assert.throws(() => parseWatchConfig({ PINGVELA_MCP_ALIAS: "demo", PINGVELA_MCP_TERMS: "x", PINGVELA_MCP_INTERVAL_MS: "99" }, []), /Interval/);
+    assert.throws(() => parseWatchConfig({ GLOM_MCP_ALIAS: "demo", GLOM_MCP_TERMS: "x", GLOM_MCP_INTERVAL_MS: "99" }, []), /Interval/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, Maximize, Minimize, X, RotateCcw, Play, ArrowDownToLine } from 'lucide-react'
 const ipc = async (name, value) => {
-  const reply = await window.pingvela.invoke(name, value)
+  const reply = await window.glom.invoke(name, value)
   if (reply.error) throw Error(reply.error)
   return reply.result
 }

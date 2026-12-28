@@ -1,8 +1,8 @@
 import Foundation
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class AttachmentTransferTests: XCTestCase {
   func testInterruptedOrShortExportKeepsOriginalAndSuccessfulExportReplacesIt() async throws {
@@ -22,7 +22,7 @@ final class AttachmentTransferTests: XCTestCase {
         }
         XCTFail("incomplete export succeeded")
       } catch is CancellationError { XCTAssertTrue(cancel) }
-      catch let error as PingVelaError { XCTAssertEqual(error.code, "TRANSFER_INCOMPLETE") }
+      catch let error as GlomError { XCTAssertEqual(error.code, "TRANSFER_INCOMPLETE") }
       XCTAssertEqual(try Data(contentsOf: file), original)
     }
     try await AttachmentTransfer.save(to: file) { handle in
@@ -49,11 +49,11 @@ final class AttachmentTransferTests: XCTestCase {
     do {
       try await shelf.act(uncertain, via: direct, url: output)
       XCTFail("attempted to repeat an uncertain send")
-    } catch let error as PingVelaError { XCTAssertEqual(error.code, "TRANSFER_STATE") }
+    } catch let error as GlomError { XCTAssertEqual(error.code, "TRANSFER_STATE") }
     do {
       try await shelf.act(uncertain, via: another, url: nil)
       XCTFail("cross-account recovery")
-    } catch let error as PingVelaError { XCTAssertEqual(error.code, "TRANSFER_BUSY") }
+    } catch let error as GlomError { XCTAssertEqual(error.code, "TRANSFER_BUSY") }
     XCTAssertEqual(fixture.calls, ["transferList"])
     try await shelf.save(to: output, via: direct, key: "chat", id: "doc", index: 1)
     XCTAssertEqual(try Data(contentsOf: output), Data("abc".utf8))
@@ -114,7 +114,7 @@ private final class TransferFixture: MobileBridgeClient, @unchecked Sendable {
     case "transferClose": return #"{"ok":true}"#
     default:
       XCTFail("unexpected operation")
-      throw PingVelaError("INVALID_INPUT")
+      throw GlomError("INVALID_INPUT")
     }
   }
 

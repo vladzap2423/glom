@@ -9,9 +9,9 @@ const command = process.env.PV_MCP_TEST_COMMAND;
 const socket = process.env.PV_TEST_SOCKET;
 assert.ok(command && socket && socket.includes("/pv-agent-") && process.env.PV_TEST_SECRET);
 const transport = token => new StdioClientTransport({command, args: [], env:{
-  PINGVELA_MCP_SOCKET: socket, PINGVELA_MCP_TOKEN: token
+  GLOM_MCP_SOCKET: socket, GLOM_MCP_TOKEN: token
 }});
-const client = () => new Client({ name: "pingvela-fixture", version: "1.0" });
+const client = () => new Client({ name: "glom-fixture", version: "1.0" });
 const wrong = client();
 try {
   await assert.rejects(wrong.connect(transport(randomBytes(32).toString("base64"))));

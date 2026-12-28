@@ -15,5 +15,5 @@ exec "$ZIG" c++ -target x86_64-windows-gnu "$@"
 WRAPPER
 chmod +x "$tmp/cc" "$tmp/cxx"
 mkdir -p "$root/releases/WinDirect"
-(cd "$root/mobile" && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC="$tmp/cc" CXX="$tmp/cxx" go build -mod=readonly -trimpath -o "$root/releases/WinDirect/pingvela-direct.exe" ./cmd/direct)
-dotnet build "$root/windows/Direct/PingVela.Direct.csproj" -c Release -o "$root/releases/WinDirect"
+(cd "$root/mobile" && GOOS=windows GOARCH=amd64 CGO_ENABLED=1 CC="$tmp/cc" CXX="$tmp/cxx" go build -mod=readonly -trimpath -o "$root/releases/WinDirect/glom-direct.exe" ./cmd/direct)
+dotnet build "$root/windows/Direct/Glom.Direct.csproj" -c Release -o "$root/releases/WinDirect"

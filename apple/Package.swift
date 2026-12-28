@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "PingVela",
+    name: "Glom",
     platforms: [.iOS(.v15), .macOS(.v12)],
-    products: [.library(name: "PingVela", targets: ["PingVela"]), .library(name: "PingVelaTelegram", targets: ["PingVelaTelegram"])],
+    products: [.library(name: "Glom", targets: ["Glom"]), .library(name: "GlomTelegram", targets: ["GlomTelegram"])],
     targets: [
-        .target(name: "PingVela"),
-        .target(name: "PingVelaTelegram", dependencies: ["PingVela"]),
-        .testTarget(name: "PingVelaTests", dependencies: ["PingVela", "PingVelaTelegram"])
+        .target(name: "Glom"),
+        .target(name: "GlomTelegram", dependencies: ["Glom"]),
+        .testTarget(name: "GlomTests", dependencies: ["Glom", "GlomTelegram"])
     ]
 )

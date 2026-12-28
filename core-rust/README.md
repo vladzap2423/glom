@@ -1,6 +1,6 @@
-# PingVela Core
+# Glom Core
 
-Библиотека Rust хранит историю в SQLCipher, индексирует тексты и авторов через SQLite FTS5 и ведёт отметку прочтения по каждому чату. Нативный интерфейс описан в [pingvela_core.h](include/pingvela_core.h). Библиотека собирается как статическая и динамическая.
+Библиотека Rust хранит историю в SQLCipher, индексирует тексты и авторов через SQLite FTS5 и ведёт отметку прочтения по каждому чату. Нативный интерфейс описан в [glom_core.h](include/glom_core.h). Библиотека собирается как статическая и динамическая.
 
 ## Сборка и проверка
 
@@ -49,13 +49,13 @@ core-rust/scripts/build-xcframework.sh
 swift test --package-path core-rust
 ```
 
-Скрипт формирует `core-rust/target/PingVelaCore.xcframework` со статическими библиотеками для macOS (arm64 и x86_64), iOS (arm64) и симулятора iOS (arm64 и x86_64). Добавьте локальный Swift-пакет из `core-rust/` в Xcode и подключите продукт `PingVelaStorage`. Его API поддерживает типизированные метаданные сообщений через `Codable`. Пакет принимает ключ и URL базы от приложения. Пример теста Swift находится в [PingVelaStorageTests.swift](tests/PingVelaStorageTests/PingVelaStorageTests.swift).
+Скрипт формирует `core-rust/target/GlomCore.xcframework` со статическими библиотеками для macOS (arm64 и x86_64), iOS (arm64) и симулятора iOS (arm64 и x86_64). Добавьте локальный Swift-пакет из `core-rust/` в Xcode и подключите продукт `GlomStorage`. Его API поддерживает типизированные метаданные сообщений через `Codable`. Пакет принимает ключ и URL базы от приложения. Пример теста Swift находится в [GlomStorageTests.swift](tests/GlomStorageTests/GlomStorageTests.swift).
 
 Для запуска XCTest в установленном симуляторе используйте его идентификатор из `xcrun simctl list devices available`.
 
 ```sh
 cd core-rust
-xcodebuild -scheme PingVelaStorage -destination "id=<ID симулятора>" test
+xcodebuild -scheme GlomStorage -destination "id=<ID симулятора>" test
 ```
 
 ## Сборка для Android
@@ -69,7 +69,7 @@ cargo fetch --manifest-path core-rust/Cargo.toml --locked
 core-rust/scripts/build-android.sh
 ```
 
-Перенесите каталоги из `core-rust/target/android-release/jniLibs` в `src/main/jniLibs` вашего Android-модуля. В каждом каталоге ABI лежат `libpingvela_core.so` и `libpingvela_storage.so`. JNI-библиотека экспортирует методы `io.pingvela.storage.EncryptedHistory` и загружает ядро через зависимость ELF. Сборка TDLib выполняется отдельно.
+Перенесите каталоги из `core-rust/target/android-release/jniLibs` в `src/main/jniLibs` вашего Android-модуля. В каждом каталоге ABI лежат `libglom_core.so` и `libglom_storage.so`. JNI-библиотека экспортирует методы `io.glom.storage.EncryptedHistory` и загружает ядро через зависимость ELF. Сборка TDLib выполняется отдельно.
 
 ## Сборка для Windows
 
@@ -81,4 +81,4 @@ cargo fetch --manifest-path core-rust/Cargo.toml --locked
 ./core-rust/scripts/build-windows.ps1
 ```
 
-В `core-rust/target/windows-release` сохраняются DLL, библиотека импорта, статическая библиотека и C-заголовок. Для .NET положите `pingvela_core.dll` рядом с исполняемым файлом приложения.
+В `core-rust/target/windows-release` сохраняются DLL, библиотека импорта, статическая библиотека и C-заголовок. Для .NET положите `glom_core.dll` рядом с исполняемым файлом приложения.

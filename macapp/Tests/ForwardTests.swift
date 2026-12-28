@@ -1,8 +1,8 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
-private actor ForwardTransport: PingVelaTransport {
+private actor ForwardTransport: GlomTransport {
   private(set) var keys = [String]()
 
   func request(path: String, body: Data) throws -> Data {
@@ -10,10 +10,10 @@ private actor ForwardTransport: PingVelaTransport {
     let request = payload?["request"] as? [String: String]
     guard path == "v1/command", payload?["key"] as? String == "origin",
       request?["id"] == "9223372036854775807", request?["op"] == "forward",
-      let key = request?["to"] else { throw PingVelaError("INVALID_INPUT") }
+      let key = request?["to"] else { throw GlomError("INVALID_INPUT") }
     keys.append(key)
     if key == "second" && keys.filter({ $0 == key }).count == 1 {
-      throw PingVelaError("MAX_FORWARD_DENIED")
+      throw GlomError("MAX_FORWARD_DENIED")
     }
     return Data(#"{"note":"OK"}"#.utf8)
   }
@@ -46,7 +46,7 @@ final class ForwardTests: XCTestCase {
     let origin = try chat("origin")
     let recipients = try [chat("first"), chat("second"), chat("other", account: "foreign")]
     let transport = ForwardTransport()
-    let api = PingVela(transport: transport)
+    let api = Glom(transport: transport)
     let message = try message()
     XCTAssertEqual(message.forwarded, true)
     let batch = ForwardBatch()
@@ -69,7 +69,7 @@ final class ForwardTests: XCTestCase {
     XCTAssertEqual(ForwardBatch.recipients(recipients, source: origin, query: " ЧАТ F ").map(\.key), ["first"])
     XCTAssertEqual(ForwardBatch.recipients(recipients, source: origin, query: "получатель").count, 2)
     let transport = ForwardTransport()
-    let api = PingVela(transport: transport)
+    let api = Glom(transport: transport)
     let batch = ForwardBatch()
     batch.toggle("first")
     await batch.submit(message: try message(transient: true), source: origin, api: api) { recipients }

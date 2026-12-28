@@ -1,8 +1,8 @@
 // Run only against a selected owner gateway. Never create a session or change read state.
-import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
-const { PINGVELA_TOKEN: token, PINGVELA_TEST_URL: baseUrl } = process.env;
-if (!baseUrl || !token) throw Error("Set PINGVELA_TEST_URL and PINGVELA_TOKEN");
-const owner = new PingVelaAccounts(httpTransport({baseUrl,token}));
+import { GlomAccounts, httpTransport } from "@glom/sdk";
+const { GLOM_TOKEN: token, GLOM_TEST_URL: baseUrl } = process.env;
+if (!baseUrl || !token) throw Error("Set GLOM_TEST_URL and GLOM_TOKEN");
+const owner = new GlomAccounts(httpTransport({baseUrl,token}));
 const slots = await owner.list();
 const counts = new Map();
 for (const {source,id} of slots) {

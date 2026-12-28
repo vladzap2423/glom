@@ -1,17 +1,17 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-for /f "delims=" %%i in ('where node.exe 2^>nul') do if not defined PINGVELA_NODE set "PINGVELA_NODE=%%i"
-if not defined PINGVELA_NODE goto node
-"%PINGVELA_NODE%" -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(process.arch==='x64' && (a>22 || a===22 && b>=13) ? 0 : 1)"
+for /f "delims=" %%i in ('where node.exe 2^>nul') do if not defined GLOM_NODE set "GLOM_NODE=%%i"
+if not defined GLOM_NODE goto node
+"%GLOM_NODE%" -e "const [a,b]=process.versions.node.split('.').map(Number);process.exit(process.arch==='x64' && (a>22 || a===22 && b>=13) ? 0 : 1)"
 if errorlevel 1 goto node
-if not exist "node_modules\.pingvela-ok" (
+if not exist "node_modules\.glom-ok" (
   echo Preparing the local runtime...
   call npm.cmd ci --ignore-scripts --no-audit --no-fund
   if errorlevel 1 goto failed
-  "%PINGVELA_NODE%" node_modules\@pingvela\runtime\vendor\verify.cjs
+  "%GLOM_NODE%" node_modules\@glom\runtime\vendor\verify.cjs
   if errorlevel 1 goto failed
-  echo ok>node_modules\.pingvela-ok
+  echo ok>node_modules\.glom-ok
 )
 if not exist ".max-env\.ready" (
   echo Preparing MAX with Python 3.12 x64...
@@ -22,7 +22,7 @@ if not exist ".max-env\.ready" (
   echo ok>.max-env\.ready
 )
 :launch
-start "" "%~dp0App\PingVelaLogin.exe"
+start "" "%~dp0App\GlomLogin.exe"
 exit /b
 :nomax
 echo MAX requires Python 3.12 x64 with the py launcher. WhatsApp is still available.

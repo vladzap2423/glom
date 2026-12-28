@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const { Vault } = require('../app/core.cjs')
 const { boot } = require('../app/main.cjs')
 const root = process.env.PV_UI_TEMP
-if (!root || !path.basename(root).startsWith('pingvela-test-'))
+if (!root || !path.basename(root).startsWith('glom-test-'))
   throw Error('Missing isolated test directory')
 app.setPath('userData', root)
 if (process.env.PV_FIXTURE === 'login') {
@@ -259,11 +259,12 @@ async function open(p) {
             return { base64: fs.readFileSync(process.env.PV_TEST_VIDEO).toString('base64') }
           if (x.id === '105')
             return {
-              base64: fs.readFileSync(path.join(__dirname, '../out/ui/coast.png')).toString('base64'),
+              base64: fs.readFileSync(path.join(__dirname, '../out/ui/icon.png')).toString('base64'),
             }
           if (speech) return { base64: fs.readFileSync(process.env.PV_VOICE_TEST_JFK).toString('base64') }
           throw Error('NOT_FOUND')
         case 'avatar':
+          if (process.env.GLOM_INITIALS) return {}
           return {
             base64: fs.readFileSync(path.join(__dirname, '../out/ui/icon.png')).toString('base64'),
           }

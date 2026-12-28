@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-const header = Buffer.from("PingVelaHistory\x01");
+const header = Buffer.from("GlomHistory\x01");
 const nonceSize = 12;
 const tagSize = 16;
-const overhead = header.length + nonceSize + tagSize;
+const legacyHeader = Buffer.from("PingVelaHistory\x01");
 const maxBytes = 128 * 1024 * 1024;
 const sources = new Set(["Telegram", "WhatsApp", "MAX"]);
 
@@ -77,12 +77,15 @@ export function exportHistory(store, { source, account, key }) {
 }
 
 function open(archive, key) {
+  const magic = Buffer.isBuffer(archive) && archive.subarray(0, legacyHeader.length).equals(legacyHeader)
+    ? legacyHeader : header;
+  const overhead = magic.length + nonceSize + tagSize;
   if (!Buffer.isBuffer(archive) || archive.length <= overhead ||
-      archive.length > maxBytes + overhead || !archive.subarray(0, header.length).equals(header))
+      archive.length > maxBytes + overhead || !archive.subarray(0, magic.length).equals(magic))
     throw Error("Invalid history archive");
-  const nonceEnd = header.length + nonceSize;
-  const decipher = createDecipheriv("aes-256-gcm", key, archive.subarray(header.length, nonceEnd))
-    .setAAD(header)
+  const nonceEnd = magic.length + nonceSize;
+  const decipher = createDecipheriv("aes-256-gcm", key, archive.subarray(magic.length, nonceEnd))
+    .setAAD(magic)
     .setAuthTag(archive.subarray(nonceEnd, overhead));
   const pending = decipher.update(archive.subarray(overhead));
   try {

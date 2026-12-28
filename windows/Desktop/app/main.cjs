@@ -25,7 +25,7 @@ const { Service } = require('./service.cjs')
 const { messagePreview } = require('./preview.cjs')
 const { createAgentServer } = require('../agents/index.cjs')
 const { verify } = require('./update.cjs')
-const appid = 'io.pingvela.desktop'
+const appid = 'io.glom.desktop'
 function verifyMAX(parent, url) {
   const link = challenge(url)
   return new Promise((resolve, reject) => {
@@ -253,7 +253,7 @@ async function boot({
     if (name === 'profiles') {
       let n = 0
       for (const p of val) for (const c of p.chats) if (!c.pref.muted) n += Number(c.unread || 0)
-      tray?.setToolTip(n ? 'PingVela · Непрочитанных ' + n : 'PingVela')
+      tray?.setToolTip(n ? 'Glom · Непрочитанных ' + n : 'Glom')
       if (process.platform === 'win32' && win && !win.isDestroyed())
         win.setOverlayIcon(n ? badge(n) : null, n ? String(n) : '')
     }
@@ -276,6 +276,7 @@ async function boot({
     return nativeImage.createFromBitmap(b, { width: 32, height: 32 })
   }
   function notify(p, c, m, reminder = false) {
+    if (!reminder) send('messagePulse', { slot: p.slot })
     if (
       !settings.notify ||
       !Notification.isSupported() ||
@@ -284,7 +285,7 @@ async function boot({
       return
     if (!reminder) send('incoming', { key: c.key, slot: p.slot })
     const note = new Notification({
-      title: settings.preview ? c.title : 'PingVela',
+      title: settings.preview ? c.title : 'Glom',
       body: reminder
         ? 'Задачи · Пора вернуться к переписке'
         : settings.preview
@@ -344,7 +345,7 @@ async function boot({
   function menu() {
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Открыть PingVela', click: () => show() },
+        { label: 'Открыть Glom', click: () => show() },
         {
           label: 'Уведомления',
           type: 'checkbox',
@@ -363,7 +364,7 @@ async function boot({
           },
         },
         { type: 'separator' },
-        { label: 'Выйти из PingVela', click: () => app.quit() },
+        { label: 'Выйти из Glom', click: () => app.quit() },
       ])
     )
   }
@@ -379,7 +380,7 @@ async function boot({
       roundedCorners: true,
       hasShadow: true,
       icon,
-      title: 'PingVela',
+      title: 'Glom',
       backgroundColor: '#000000',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
@@ -447,18 +448,18 @@ async function boot({
       'Windows',
       'Start Menu',
       'Programs',
-      'PingVela.lnk'
+      'Glom.lnk'
     )
     shell.writeShortcutLink(file, 'create', {
       target: process.execPath,
-      description: 'PingVela',
+      description: 'Glom',
       appUserModelId: appid,
       icon: process.execPath,
       iconIndex: 0,
     })
   }
   tray = new Tray(icon.resize({ width: 32, height: 32 }))
-  tray.setToolTip('PingVela')
+  tray.setToolTip('Glom')
   tray.on('click', () => show())
   menu()
   app.on('activate', () => show())
@@ -625,7 +626,7 @@ async function boot({
         if (p.key === 'outlineColor') check(/^#[a-f0-9]{6}$/.test(p.value))
         if (options[p.key]) check(options[p.key].includes(p.value))
         if (p.key === 'startup')
-          app.setLoginItemSettings({ openAtLogin: p.value, name: 'PingVela', args: ['--tray'] })
+          app.setLoginItemSettings({ openAtLogin: p.value, name: 'Glom', args: ['--tray'] })
         settings[p.key] = p.value
         if (['cacheDays', 'cacheLimit'].includes(p.key)) await maintain('auto')
         vault.save()
@@ -722,19 +723,19 @@ async function boot({
       case 'upgrade': {
         check(!installing && !update, 'BUSY')
         const result = await dialog.showOpenDialog(win, {
-          title: 'Установить обновление PingVela',
-          filters: [{ name: 'Установщик PingVela', extensions: ['exe'] }],
+          title: 'Установить обновление Glom',
+          filters: [{ name: 'Установщик Glom', extensions: ['exe'] }],
           properties: ['openFile'],
         })
         if (result.canceled) return
         const src = result.filePaths[0],
-          dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'PingVela-'))
+          dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'Glom-'))
         const dest = path.join(dir, path.basename(src))
         try {
           for (const ext of ['', '.json']) await fs.promises.copyFile(src + ext, dest + ext)
           const info = await verify(dest, app.getVersion())
           const yes = await dialog.showMessageBox(win, {
-            message: 'Установить PingVela ' + info.version + '?',
+            message: 'Установить Glom ' + info.version + '?',
             detail: 'Приложение закроется. Ваши профили и история сохранятся.',
             buttons: ['Установить', 'Отмена'],
             cancelId: 1,
@@ -755,7 +756,7 @@ async function boot({
         throw Error('INVALID_OPERATION')
     }
   }
-  ipcMain.handle('pingvela', async (event, name, p) => {
+  ipcMain.handle('glom', async (event, name, p) => {
     try {
       if (viewer && event.sender === viewer.child.webContents) {
         check(
@@ -804,8 +805,8 @@ async function boot({
         })
         child.once('error', () =>
           dialog.showErrorBox(
-            'PingVela',
-            'Не удалось запустить установщик. Откройте PingVela и повторите обновление.'
+            'Glom',
+            'Не удалось запустить установщик. Откройте Glom и повторите обновление.'
           )
         )
         child.unref()
@@ -849,7 +850,7 @@ function launch(devResources) {
       .then(() => boot({ resources: app.isPackaged ? process.resourcesPath : devResources }))
       .catch((err) => {
         dialog.showErrorBox(
-          'PingVela',
+          'Glom',
           'Не удалось открыть приложение. Проверьте доступ к локальному профилю Windows. Данные сохранены. (' +
             safeCode(err) +
             ')'

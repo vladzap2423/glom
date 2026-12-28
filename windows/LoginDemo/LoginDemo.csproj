@@ -6,11 +6,11 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>PingVelaLogin</AssemblyName>
+    <AssemblyName>GlomLogin</AssemblyName>
     <RestoreAdditionalProjectSources>$(MSBuildThisFileDirectory)../packages</RestoreAdditionalProjectSources>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="PingVela" Version="1.0.0-rc.2" />
+    <PackageReference Include="Glom" Version="1.0.0-rc.2" />
     <None Update="host.mjs" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 
 // data_version sees adapter-process commits, total_changes sees this connection.
 // The nonce invalidates cursors on reopen. Only active subscribers incur polling.
@@ -21,7 +21,7 @@ function createFeed(core) {
   return ({ since, waitMs = 0 }, signal) => {
     const current = cursor();
     if (since !== current || !waitMs) return { cursor: current, changed: since !== current };
-    if (pending.size >= 128) throw new PingVelaError("TOO_MANY_WAITERS", 429);
+    if (pending.size >= 128) throw new GlomError("TOO_MANY_WAITERS", 429);
     return new Promise((resolve, reject) => {
       const abort = () => finish(undefined);
       const timeout = setTimeout(() => check(), waitMs);
@@ -31,7 +31,7 @@ function createFeed(core) {
         signal?.removeEventListener("abort", abort);
         clearTimeout(timeout);
         if (!pending.size) { clearInterval(interval); interval = undefined; }
-        if (!next) reject(new PingVelaError("WATCH_CLOSED", 409));
+        if (!next) reject(new GlomError("WATCH_CLOSED", 409));
         else resolve({ cursor: next, changed: next !== since });
       }
       function listener(next) {

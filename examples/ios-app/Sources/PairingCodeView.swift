@@ -43,7 +43,7 @@ struct PairingCodeView: View {
             }
             .onChange(of: code) { _ in copied = false }
 
-            Text("Вставьте или введите код в WhatsApp и вернитесь в PingVela для завершения привязки.")
+            Text("Вставьте или введите код в WhatsApp и вернитесь в Glom для завершения привязки.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         }

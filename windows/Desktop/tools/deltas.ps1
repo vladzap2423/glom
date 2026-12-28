@@ -8,7 +8,7 @@ try {
   $bases=Get-Content tools/delta-bases.json -Raw | ConvertFrom-Json -AsHashtable
   $versionOf = {
     param([string]$dir)
-    $v=(Get-Item -LiteralPath (Join-Path $dir 'PingVela.exe')).VersionInfo.ProductVersion
+    $v=(Get-Item -LiteralPath (Join-Path $dir 'Glom.exe')).VersionInfo.ProductVersion
     $app=node -e "console.log(JSON.parse(require('@electron/asar').extractFile(process.argv[1],'package.json')).version)" (Join-Path $dir 'resources/app.asar')
     if($LASTEXITCODE -or $app -ne $v){throw "Inconsistent build: $dir"}
     return $v
@@ -22,7 +22,7 @@ try {
   foreach($from in $bases.Keys){
     if([version]$from -ge [version]$version){continue}
     $dir=Join-Path 'out' $bases[$from]
-    $file="../../releases/PingVela-$from-to-$version-Delta-x64.exe"
+    $file="../../releases/Glom-$from-to-$version-Delta-x64.exe"
     if(Test-Path -LiteralPath "$file.json"){throw "Already signed: $file"}
     node tools/delta.mjs $from $version $dir $targetDir
     if($LASTEXITCODE){throw "Delta build failed: $from"}

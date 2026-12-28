@@ -7,7 +7,7 @@ const { createHash } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
 
 const target = path.resolve(__dirname, '../../../releases/WinTelegram')
-const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'pingvela-td-'))
+const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'glom-td-'))
 function fetchFile(name, url, hash) {
   const file = path.join(stage, name)
   execFileSync('curl', ['-fsSL', '--retry', '3', '--max-time', '180', '-o', file, url])

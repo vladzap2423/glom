@@ -10,7 +10,7 @@ test("push transports send only a wake-up hint to fixed provider hosts",async()=
   await fcmWake({project:"test",registration:"device",accessToken:async()=>"access",fetch:async(url,options)=>{
     assert.equal(url,"https://fcm.googleapis.com/v1/projects/test/messages:send");
     assert.equal(options.redirect,"error");
-    assert.deepEqual(JSON.parse(options.body).message.data,{pingvela:"sync"});
+    assert.deepEqual(JSON.parse(options.body).message.data,{glom:"sync"});
     return {ok:true};
   }})(signal);
   let closed = false;

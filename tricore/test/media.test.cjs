@@ -9,7 +9,7 @@ const assets = require("../adapters/assets.cjs");
 const { wa, telegram } = require("../content.cjs");
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pingvela-media-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "glom-media-"));
   const d = openStore("live", false, dir, { plaintextFixture: true });
   const core = new TriCore(d);
   t.after(async () => { await core.close(); fs.rmSync(dir, { recursive: true, force: true }); });

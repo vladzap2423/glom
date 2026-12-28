@@ -9,7 +9,7 @@ import { createHost } from "./host.mjs";
 import { openRuntime } from "./index.mjs";
 
 function fixture(t, currentRuntime) {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-runtime-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-runtime-"));
   t.after(async () => {
     await currentRuntime()?.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });

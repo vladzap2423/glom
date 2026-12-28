@@ -14,16 +14,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const out = path.join(root, 'out')
 const releases = path.resolve(root, '../../releases')
 const dir = path.join(out, 'windows')
-const icon = path.join(out, 'PingVela.ico')
+const icon = path.join(out, 'Glom.ico')
 const { version, name, productName, description, main, devDependencies } = JSON.parse(
   await readFile(path.join(root, 'package.json'), 'utf8')
 )
 if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Неверная версия приложения')
-const output = path.join(releases, 'PingVela-' + version + '-Setup-x64.exe')
+const output = path.join(releases, 'Glom-' + version + '-Setup-x64.exe')
 
 async function brand(folder) {
   const electron = path.join(folder, 'electron.exe')
-  const target = path.join(folder, 'PingVela.exe')
+  const target = path.join(folder, 'Glom.exe')
   const exe = NtExecutable.from(await readFile(electron), { ignoreCert: true })
   const res = NtExecutableResource.from(exe)
   const icons = Data.IconFile.from(await readFile(icon)).icons.map((item) => item.data)
@@ -40,7 +40,7 @@ async function brand(folder) {
       entry.setStringValues(locale, {
         FileDescription: description,
         ProductName: productName,
-        OriginalFilename: 'PingVela.exe',
+        OriginalFilename: 'Glom.exe',
         InternalName: productName,
         CompanyName: productName,
         FileVersion: version,
@@ -93,7 +93,7 @@ async function archive(source, resources) {
   for (const entry of await readdir(ui, { withFileTypes: true })) {
     if (
       !entry.isFile() ||
-      !/^(?:index\.html|(?:icon|coast)\.png|(?:max|whatsapp|telegram)\.svg|opus\.js|bundle\.(?:js|css)(?:\.LEGAL\.txt)?)$/.test(
+      !/^(?:index\.html|icon\.png|(?:max|whatsapp|telegram)\.svg|opus\.js|bundle\.(?:js|css)(?:\.LEGAL\.txt)?)$/.test(
         entry.name
       )
     ) {
@@ -156,8 +156,8 @@ async function stage() {
     for (const name of Object.keys(ru))
       await cp(path.join(releases, 'WinVoiceRu', name), path.join(resources, 'voice-ru', name))
     await cp(
-      path.join(releases, 'WinDirect/pingvela-direct.exe'),
-      path.join(resources, 'pingvela-direct.exe')
+      path.join(releases, 'WinDirect/glom-direct.exe'),
+      path.join(resources, 'glom-direct.exe')
     )
     const component=await import('../app/component.cjs')
     component.default.verifyCore(resources)
@@ -194,7 +194,7 @@ if (!stageOnly) {
     'bundle.css',
     'bundle.js',
     'opus.js',
-    'coast.png',
+    'icon.png',
     'max.svg',
     'whatsapp.svg',
     'telegram.svg',

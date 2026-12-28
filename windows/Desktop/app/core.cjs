@@ -10,7 +10,7 @@ const defaults = {
   theme: 'system',
   density: 'normal',
   chatWidth: 'min',
-  outlineColor: '#b36aff',
+  outlineColor: '#c1fa45',
   outlineGlow: true,
   incomingColor: 'default',
   outgoingColor: 'default',

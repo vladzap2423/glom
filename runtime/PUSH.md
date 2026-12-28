@@ -5,7 +5,7 @@
 Встраиваемый сервер подключает наблюдатель к выданному устройству. Пример использует [FCM HTTP v1](https://firebase.google.com/docs/cloud-messaging/send/v1-api) и [фоновые уведомления APNs](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app). Функции выдачи актуальных токенов провайдеров передаёт хост.
 
 ```ts
-import { fcmWake, apnsWake, watchDevice } from "@pingvela/runtime";
+import { fcmWake, apnsWake, watchDevice } from "@glom/runtime";
 
 const wake = platform === "ios"
   ? apnsWake({ topic: bundleId, registration, providerToken: getAppleJWT, sandbox: false })

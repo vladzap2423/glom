@@ -1,4 +1,4 @@
-name: PingVela native storage
+name: Glom native storage
 
 on:
   push:
@@ -6,14 +6,14 @@ on:
       - 'core-rust/**'
       - 'android/local/storage.c'
       - 'android/secure/**'
-      - 'android/local/src/io/pingvela/storage/**'
+      - 'android/local/src/io/glom/storage/**'
       - '.github/workflows/native.yml'
   pull_request:
     paths:
       - 'core-rust/**'
       - 'android/local/storage.c'
       - 'android/secure/**'
-      - 'android/local/src/io/pingvela/storage/**'
+      - 'android/local/src/io/glom/storage/**'
       - '.github/workflows/native.yml'
   workflow_dispatch:
 
@@ -44,7 +44,7 @@ jobs:
           core-rust/scripts/build-android.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: pingvela-storage-android
+          name: glom-storage-android
           path: core-rust/target/android-release
           if-no-files-found: error
 
@@ -61,7 +61,7 @@ jobs:
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
       - uses: actions/download-artifact@v4
         with:
-          name: pingvela-storage-android
+          name: glom-storage-android
           path: core-rust/target/android-release
       - run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -98,13 +98,13 @@ jobs:
         run: |
           $native = (Resolve-Path 'target/windows-release').Path
           $env:PATH = "$native;$env:PATH"
-          cl.exe /nologo /utf-8 /Iinclude /Fotarget/smoke.obj /Fetarget/smoke.exe tests/smoke.c "$native/pingvela_core.dll.lib"
+          cl.exe /nologo /utf-8 /Iinclude /Fotarget/smoke.obj /Fetarget/smoke.exe tests/smoke.c "$native/glom_core.dll.lib"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $database = Join-Path $env:RUNNER_TEMP ("pingvela-" + [Guid]::NewGuid().ToString() + ".db")
+          $database = Join-Path $env:RUNNER_TEMP ("glom-" + [Guid]::NewGuid().ToString() + ".db")
           & '.\target\smoke.exe' $database
       - uses: actions/upload-artifact@v4
         with:
-          name: pingvela-storage-windows-x64
+          name: glom-storage-windows-x64
           path: core-rust/target/windows-release
           if-no-files-found: error
 
@@ -123,12 +123,12 @@ jobs:
       - working-directory: core-rust
         run: |
           device="$(xcrun simctl list -j devices available | python3 -c 'import json,sys; print(next(device["udid"] for runtime, devices in json.load(sys.stdin)["devices"].items() if ".iOS-" in runtime for device in devices if device["name"].startswith("iPhone")))' )"
-          xcodebuild -scheme PingVelaStorage -destination "id=$device" \
+          xcodebuild -scheme GlomStorage -destination "id=$device" \
             -parallel-testing-enabled NO -derivedDataPath target/xcode-tests CODE_SIGNING_ALLOWED=NO test
       - working-directory: core-rust
-        run: ditto -c -k --keepParent target/PingVelaCore.xcframework target/PingVelaCore.xcframework.zip
+        run: ditto -c -k --keepParent target/GlomCore.xcframework target/GlomCore.xcframework.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: pingvela-storage-apple
-          path: core-rust/target/PingVelaCore.xcframework.zip
+          name: glom-storage-apple
+          path: core-rust/target/GlomCore.xcframework.zip
           if-no-files-found: error

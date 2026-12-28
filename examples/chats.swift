@@ -29,9 +29,9 @@ func unreadChats(baseURL: URL, token: String) async throws -> [Chat] {
 }
 
 let env = ProcessInfo.processInfo.environment
-guard let token = env["PINGVELA_TOKEN"],
-      let url = URL(string: env["PINGVELA_URL"] ?? "http://127.0.0.1:8787") else {
-    fatalError("Set PINGVELA_TOKEN and check PINGVELA_URL")
+guard let token = env["GLOM_TOKEN"],
+      let url = URL(string: env["GLOM_URL"] ?? "http://127.0.0.1:8787") else {
+    fatalError("Set GLOM_TOKEN and check GLOM_URL")
 }
 for chat in try await unreadChats(baseURL: url, token: token) {
     print(chat.source, chat.title, chat.unread ?? 0)

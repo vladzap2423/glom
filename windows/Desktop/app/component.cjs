@@ -3,12 +3,12 @@ const path = require('node:path')
 const { createHash } = require('node:crypto')
 // The version identifies the exact Direct binary built from mobile/ at this revision.
 const core = {
-  version: '1.0.3',
-  revision: 'ed2e99f',
-  sha256: '53bdc5f618cb560eca0597574f586e129d6c30b0c0ba31da413557dcaacdb61b',
+  version: '1.0.4',
+  revision: '0b5d691',
+  sha256: '4c6aaf0a63dc380bc937e620990c13bca8f6b98b3f934c2a517c25faae90f07c',
 }
 function verifyCore(dir) {
-  const bytes = fs.readFileSync(path.join(dir, 'pingvela-direct.exe'))
+  const bytes = fs.readFileSync(path.join(dir, 'glom-direct.exe'))
   if (createHash('sha256').update(bytes).digest('hex') !== core.sha256) throw Error('CORE_MISMATCH')
   return core
 }

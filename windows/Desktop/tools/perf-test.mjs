@@ -4,7 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
-const dir = await mkdtemp(path.join(os.tmpdir(), 'pingvela-test-'))
+const dir = await mkdtemp(path.join(os.tmpdir(), 'glom-test-'))
 const start = performance.now()
 let app
 try {

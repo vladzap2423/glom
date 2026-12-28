@@ -1,6 +1,6 @@
 import { proposals, decide } from "./proposals.mjs";
 import { watchRequest } from "./changes.mjs";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 import { z } from "zod";
 import { localTransport, protectedServer } from "./index.mjs";
 
@@ -26,7 +26,7 @@ const auth = z.strictObject({
 
 function parse(schema, value) {
   const result = schema.safeParse(value);
-  if (!result.success) throw new PingVelaError("INVALID_INPUT", 400);
+  if (!result.success) throw new GlomError("INVALID_INPUT", 400);
   return result.data;
 }
 
@@ -44,8 +44,8 @@ export function accountTransport(runtime, { allowSend = false } = {}) {
     if (!id && op === "issueDevice") {
       const grant = parse(z.strictObject({name:z.string().trim().min(1).max(100),account:z.uuid(),
         writable:z.boolean().default(false),expires:z.int().min(Date.now()+1000).max(Date.now()+90*86400000)}),input);
-      if (allowSend !== true) throw new PingVelaError("READ_ONLY",403);
-      if (!runtime.get(grant.account)) throw new PingVelaError("ACCOUNT_NOT_FOUND",404);
+      if (allowSend !== true) throw new GlomError("READ_ONLY",403);
+      if (!runtime.get(grant.account)) throw new GlomError("ACCOUNT_NOT_FOUND",404);
       return runtime.devices.issue(grant);
     }
     if (!id && op === "revokeDevice") {
@@ -53,7 +53,7 @@ export function accountTransport(runtime, { allowSend = false } = {}) {
       return {ok:true};
     }
     if (!id && ["savePerson","removePerson","decide"].includes(op) && allowSend !== true)
-      throw new PingVelaError("READ_ONLY",403);
+      throw new GlomError("READ_ONLY",403);
     if (!id && op === "proposals") {
       parse(empty,input);
       return proposals(runtime);
@@ -74,17 +74,17 @@ export function accountTransport(runtime, { allowSend = false } = {}) {
       const value = parse(person,input);
       for (const {account,key} of value.channels) {
         if (exclusive.has(account) || !runtime.get(account)?.chats({onlyKey:key,take:1}).length)
-          throw new PingVelaError("UNKNOWN_CHAT",404);
+          throw new GlomError("UNKNOWN_CHAT",404);
       }
       try { return runtime.people.save(value); }
-      catch { throw new PingVelaError("CONTACT_CONFLICT",409); }
+      catch { throw new GlomError("CONTACT_CONFLICT",409); }
     }
     if (!id && op === "timeline") {
       const {id:personId,take,before} = parse(page,input);
       const entry = runtime.people.get(personId);
-      if (!entry) throw new PingVelaError("UNKNOWN_PERSON",404);
+      if (!entry) throw new GlomError("UNKNOWN_PERSON",404);
       const pages = await Promise.all(entry.channels.map(async ({account,key},channel)=>{
-        if (exclusive.has(account)) throw new PingVelaError("BUSY",409);
+        if (exclusive.has(account)) throw new GlomError("BUSY",409);
         const core = runtime.get(account);
         if (!core?.chats({onlyKey:key,take:1}).length) return [];
         // Sort by timestamp descending, channel ascending, then SQLite row descending.
@@ -103,9 +103,9 @@ export function accountTransport(runtime, { allowSend = false } = {}) {
       const { source } = parse(create, input);
       return runtime.create(source);
     }
-    if (!id || !runtime.get(id)) throw new PingVelaError("ACCOUNT_NOT_FOUND", 404);
+    if (!id || !runtime.get(id)) throw new GlomError("ACCOUNT_NOT_FOUND", 404);
     const changing = op === "auth" || op === "remove";
-    if (exclusive.has(id) || (changing && active.has(id))) throw new PingVelaError("BUSY", 409);
+    if (exclusive.has(id) || (changing && active.has(id))) throw new GlomError("BUSY", 409);
     if (op === "changes") return localTransport(runtime.get(id))(op, input, signal);
     if (changing) exclusive.add(id);
     active.set(id, (active.get(id) ?? 0) + 1);
@@ -121,7 +121,7 @@ export function accountTransport(runtime, { allowSend = false } = {}) {
           const source = runtime.list().find(slot => slot.id === id)?.source;
           const valid = source === "MAX" ? fields.password : source === "Telegram" &&
             (fields.value || fields.method || (fields.apiId && fields.apiHash && Number(fields.apiId) <= 2147483647));
-          if (!valid) throw new PingVelaError("INVALID_INPUT", 400);
+          if (!valid) throw new GlomError("INVALID_INPUT", 400);
         }
         return await runtime.auth(id, action, fields);
       }
@@ -139,7 +139,7 @@ export function createAccountGateway(runtime, { token, allowSend = false } = {})
   const request = accountTransport(runtime, { allowSend });
   return protectedServer(token, async (req, res, body, device) => {
     const route = /^\/v1\/accounts\/(?:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/([a-zA-Z]+)|(list|create|devices|issueDevice|revokeDevice|people|savePerson|removePerson|timeline|proposals|decide))$/.exec(req.url);
-    if (!route) throw new PingVelaError("NOT_FOUND", 404);
+    if (!route) throw new GlomError("NOT_FOUND", 404);
     const input = await body(req);
     const op = route[2] ?? route[3];
     if (device) {
@@ -147,7 +147,7 @@ export function createAccountGateway(runtime, { token, allowSend = false } = {})
       const write = ["send","react","upload","markRead"];
       if (!runtime.devices.list().some(item=>item.id===device.id) || route[1] !== device.account ||
           !(read.includes(op) || (device.writable && write.includes(op))))
-        throw new PingVelaError("FORBIDDEN",403);
+        throw new GlomError("FORBIDDEN",403);
       if (op === "capabilities") return res.end(JSON.stringify({data:[]}));
     }
     const data = await watchRequest(res, signal => request(op, input, route[1], signal));

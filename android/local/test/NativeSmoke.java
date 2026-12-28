@@ -1,4 +1,4 @@
-package io.pingvela.local;
+package io.glom.local;
 import java.util.Collections;
 public final class NativeSmoke {
     public static void main(String[] args) throws Exception {

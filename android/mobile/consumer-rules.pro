@@ -1,6 +1,6 @@
 # GoBridgeTransport locates the generated gomobile API by reflection.
--keep class io.pingvela.bridge.Bridge { public *; }
--keep class io.pingvela.bridge.Client { public *; }
+-keep class io.glom.bridge.Bridge { public *; }
+-keep class io.glom.bridge.Client { public *; }
 -keep class go.** { *; }
--keep class io.pingvela.bridge.** { *; }
+-keep class io.glom.bridge.** { *; }
 -keepclasseswithmembernames class * { native <methods>; }

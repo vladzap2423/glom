@@ -1,6 +1,6 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class BeaconTests: XCTestCase {
   private let now = Date(timeIntervalSinceReferenceDate: 123456)
@@ -110,7 +110,7 @@ final class BeaconTests: XCTestCase {
       func record() { count += 1 }
     }
     let requests = Counter()
-    let api = PingVela(transport: LocalTransport { path, body in
+    let api = Glom(transport: LocalTransport { path, body in
       await requests.record()
       XCTAssertEqual(path, "v1/messages")
       let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])

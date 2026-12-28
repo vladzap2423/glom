@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "PingVelaStorage",
+    name: "GlomStorage",
     platforms: [.macOS(.v12), .iOS(.v15)],
-    products: [.library(name: "PingVelaStorage", targets: ["PingVelaStorage"])],
+    products: [.library(name: "GlomStorage", targets: ["GlomStorage"])],
     targets: [
-        .binaryTarget(name: "CPingVelaCore", path: "target/PingVelaCore.xcframework"),
+        .binaryTarget(name: "CGlomCore", path: "target/GlomCore.xcframework"),
         .target(
-            name: "PingVelaStorage",
-            dependencies: ["CPingVelaCore"],
+            name: "GlomStorage",
+            dependencies: ["CGlomCore"],
             linkerSettings: [.linkedLibrary("iconv")]
         ),
         .testTarget(
-            name: "PingVelaStorageTests",
-            dependencies: ["PingVelaStorage"],
-            path: "tests/PingVelaStorageTests"
+            name: "GlomStorageTests",
+            dependencies: ["GlomStorage"],
+            path: "tests/GlomStorageTests"
         )
     ]
 )

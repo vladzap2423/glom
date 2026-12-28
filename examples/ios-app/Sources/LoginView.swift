@@ -88,7 +88,7 @@ struct ProfileView: View {
         .overlay {
             if scenePhase != .active {
                 backdrop.ignoresSafeArea().overlay {
-                    Label("PingVela", systemImage: "lock.fill").font(.title2.bold()).foregroundStyle(accent)
+                    Label("Glom", systemImage: "lock.fill").font(.title2.bold()).foregroundStyle(accent)
                 }
             }
         }

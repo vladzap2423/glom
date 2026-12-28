@@ -1,13 +1,13 @@
 #if DEBUG
   import SwiftUI
-  import PingVela
+  import Glom
 
   @MainActor func renderPreview(_ dir: String, hub: Hub) {
     Task {
       do {
         try await Task.sleep(for: .milliseconds(800))
         guard
-          let window = NSApp.windows.first(where: { $0.title == "PingVela" }) ?? NSApp.mainWindow,
+          let window = NSApp.windows.first(where: { $0.title == "Glom" }) ?? NSApp.mainWindow,
           window.contentView != nil
         else { exit(1) }
         @MainActor func save(_ name: String) throws {
@@ -17,7 +17,7 @@
             to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
         }
         let run = ProcessInfo.processInfo.environment["PV_PREVIEW_RESTART"].flatMap(UUID.init(uuidString:))
-        let suite = "io.pingvela.preview." + (run ?? UUID()).uuidString
+        let suite = "io.glom.preview." + (run ?? UUID()).uuidString
         guard let preferencesStore = UserDefaults(suiteName: suite) else { exit(4) }
         hub.beacon = BeaconStore(defaults: preferencesStore)
         hub.folders = FolderStore(defaults: preferencesStore)
@@ -74,7 +74,7 @@
           ]
         }
         let payload = try JSONSerialization.data(withJSONObject: messages)
-        let api = PingVela(
+        let api = Glom(
           transport: LocalTransport { path, body in
             if path.hasSuffix("markRead") || path.hasSuffix("send") {
               try body.write(to: URL(fileURLWithPath: dir + "/DemoRead.json"))
@@ -104,7 +104,7 @@
               guard input?["text"] as? String == "Увидимся завтра!" else { exit(22) }
             }
             if path.hasSuffix("raft") { return Data(#"{"text":"Увидимся завтра!"}"#.utf8) }
-            throw PingVelaError("PREVIEW")
+            throw GlomError("PREVIEW")
           })
         for (index, item) in [demo, work, team].enumerated() {
           try item.preparePreview(api: api, number: "+1202555010\(index)")

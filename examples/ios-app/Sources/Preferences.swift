@@ -37,7 +37,7 @@ struct Preferences: View {
                 Text("Ключи аккаунтов находятся в Связке ключей. История каждого профиля хранится отдельно. Синхронизация возобновляется при открытии приложения.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } footer: {
-                Text("PingVela  ·  Сборка " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))
+                Text("Glom  ·  Сборка " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))
             }
         }.navigationTitle("Настройки")
     }
@@ -54,7 +54,7 @@ struct Preferences: View {
             DispatchQueue.main.async {
                 awaiting = false
                 autoTranscribe = status == .authorized
-                if !autoTranscribe { speechProblem = "Разрешите распознавание речи для PingVela в настройках iOS." }
+                if !autoTranscribe { speechProblem = "Разрешите распознавание речи для Glom в настройках iOS." }
             }
         }
     }

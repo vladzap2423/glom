@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createInterface } from "node:readline";
-import { createAccountGateway, openRuntime } from "@pingvela/runtime";
+import { createAccountGateway, openRuntime } from "@glom/runtime";
 
 const lines = createInterface({input: process.stdin});
 const [config] = await once(lines, "line");
@@ -11,7 +11,7 @@ const stopped = new Promise(resolve => {
   lines.once("close", resolve);
   if (process.stdin.readableEnded) resolve();
 });
-const runtime = await openRuntime({dir, masterKey:Buffer.from(key,"hex"), pythonPath:process.env.PINGVELA_PYTHON});
+const runtime = await openRuntime({dir, masterKey:Buffer.from(key,"hex"), pythonPath:process.env.GLOM_PYTHON});
 const server = createAccountGateway(runtime, {token, allowSend:false});
 try {
   server.listen(0, "127.0.0.1");

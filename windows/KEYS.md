@@ -20,5 +20,5 @@ user environment and may be inaccessible after a profile reset or migration.
 Delete the encrypted history before calling `Delete(profileId)`. There is no
 automatic key rotation or recovery.
 
-Run `dotnet run --project windows/PingVela.KeyTests` on Windows for the DPAPI
+Run `dotnet run --project windows/Glom.KeyTests` on Windows for the DPAPI
 round trip. Other operating systems skip this test.

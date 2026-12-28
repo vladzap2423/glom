@@ -1,9 +1,9 @@
 import Foundation
 import MCPWire
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 private actor AgentReadGate {
   private var continuation: CheckedContinuation<Void, Never>?
@@ -115,7 +115,7 @@ private final class AgentFixture: @unchecked Sendable {
     case "v1/markRead":
       recordMarkRead()
       return Data(#"{"ok":true}"#.utf8)
-    default: throw PingVelaError("UNEXPECTED_OPERATION")
+    default: throw GlomError("UNEXPECTED_OPERATION")
     }
   }
 
@@ -160,7 +160,7 @@ private final class AgentFixture: @unchecked Sendable {
       attributes: [.posixPermissions: 0o700])
     let socket = directory.appendingPathComponent("sock").path
     let fixture = AgentFixture(gate: gate)
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { path, data in try await fixture.request(path: path, body: data) })
     let access = AgentAccess(path: socket, persist: { _ in }, authenticate: authenticate)
     let profileID = profile
@@ -215,7 +215,7 @@ private final class AgentFixture: @unchecked Sendable {
       access.stop()
       try? FileManager.default.removeItem(atPath: directory)
     }
-    let api = PingVela(transport: LocalTransport { path, data in
+    let api = Glom(transport: LocalTransport { path, data in
       guard path == "v1/messages",
         let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
         fields["localOnly"] as? Bool == true
@@ -479,7 +479,7 @@ private final class AgentFixture: @unchecked Sendable {
 extension AgentAccessTests {
   func testSignedHelperWithMCPClient() async throws {
     guard let command = ProcessInfo.processInfo.environment["PV_MCP_TEST_COMMAND"] else {
-      throw XCTSkip("Set PV_MCP_TEST_COMMAND to the signed PingVelaMCP executable.")
+      throw XCTSkip("Set PV_MCP_TEST_COMMAND to the signed GlomMCP executable.")
     }
     let (access, fixture, directory) = try await setup(group: true)
     defer {
@@ -826,10 +826,10 @@ extension AgentAccessTests {
     let id = try XCTUnwrap(access.policy.clients.first?.id)
     await access.setDirectSend(id: id, enabled: true)
     let calls = AgentSendCounter()
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { _, _ in
         await calls.add()
-        throw PingVelaError("NETWORK")
+        throw GlomError("NETWORK")
       })
     access.resolve = { _ in AgentRoute(api: api, service: .max, chat: nil, online: true) }
     let requestID = UUID().uuidString
@@ -951,7 +951,7 @@ extension AgentAccessTests {
     var prompts = 0
     var authenticated = true
     let fixture = AgentFixture()
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { path, data in try await fixture.request(path: path, body: data) })
     func newController() -> AgentAccess {
       let controller = AgentAccess(

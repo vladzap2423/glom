@@ -27,7 +27,6 @@ import {
   ArrowRight,
   ArrowUpCircle,
   ChevronLeft,
-  Sailboat,
   Check,
   LockKeyhole,
 } from 'lucide-react'
@@ -54,6 +53,7 @@ import { useIncoming } from './Media'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import './ui.css'
+import { GlomOrbit } from './GlomOrbit'
 function Contact({ profiles, slot, close, choose }) {
   const [id, pick] = useState(slot || profiles[0].slot),
     [phone, set] = useState(''),
@@ -154,7 +154,7 @@ function Rename({ chat, close }) {
   const [name, set] = useState(chatTitle(chat)),
     [err, error] = useState('')
   return (
-    <Dialog title="Имя в PingVela" close={close}>
+    <Dialog title="Имя в Glom" close={close}>
       <form
         className="fields"
         onSubmit={async (e) => {
@@ -806,13 +806,12 @@ function App() {
             />
           ) : (
             <div className="start">
-              <div className="startImage" />
-              <Sailboat />
+              <GlomOrbit slot={account?.slot} enabled={!config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat} />
               <h2>Выберите чат</h2>
               <p>
                 {account
                   ? 'Начните диалог или откройте переписку слева.'
-                  : 'Здесь собраны чаты всех ваших аккаунтов.'}
+                  : 'Все ваши мессенджеры в одном окне'}
               </p>
               <button className="primary" onClick={() => add(true)}>
                 <SquarePen />

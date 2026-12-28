@@ -12,7 +12,7 @@ import { createMcpGateway } from "./index.mjs";
 import tricore from "../tricore/index.cjs";
 
 test("MCP Streamable HTTP limits reads and writes to explicit, revocable grants", async t => {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-mcp-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-mcp-"));
   const store = tricore.openStore("live", false, dir, { plaintextFixture: true });
   const core = new tricore.TriCore(store);
   const sent = [];
@@ -88,7 +88,7 @@ test("MCP Streamable HTTP limits reads and writes to explicit, revocable grants"
 });
 
 test("optional MCP tools enforce per-chat flags and only share bounded local input", async t => {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-mcp-local-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-mcp-local-"));
   const store = tricore.openStore("live", false, dir, { plaintextFixture: true });
   const core = new tricore.TriCore(store);
   const first = store.chat("Test", "1", "1", "Granted chat");

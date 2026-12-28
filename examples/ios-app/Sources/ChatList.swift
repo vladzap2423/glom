@@ -1,5 +1,5 @@
 import SwiftUI
-import PingVela
+import Glom
 
 struct ChatList: View {
     @EnvironmentObject private var inbox: Inbox
@@ -249,7 +249,7 @@ private struct NewChat: View {
             }
             open(InboxItem(profile: s.profile, chat: chat, client: api))
         } catch {
-            switch (error as? PingVelaError)?.code {
+            switch (error as? GlomError)?.code {
             case "INVALID_PHONE": self.error = "Проверьте номер и код страны."
             case "CONTACT_LIMIT": self.error = "Сервис ограничил поиск. Повторите позже."
             case "CONTACT_OFFLINE": self.error = "Подождите восстановления связи."

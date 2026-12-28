@@ -1,7 +1,7 @@
 import WebKit
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class MAXVerificationTests: XCTestCase {
   private let link = "https://id.vk.ru/not_robot_captcha?domain=web.max.ru&session_token=example"

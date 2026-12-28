@@ -2,18 +2,18 @@
 import PackageDescription
 
 let package = Package(
-  name: "PingVelaMac", platforms: [.macOS(.v14)],
-  dependencies: [.package(path: "../releases/PingVelaMacSDK")],
+  name: "GlomMac", platforms: [.macOS(.v14)],
+  dependencies: [.package(path: "../releases/GlomMacSDK")],
   targets: [
     .target(name: "MCPWire", path: "MCPWire"),
-    .executableTarget(name: "PingVelaMCP", dependencies: ["MCPWire"], path: "MCPBridge"),
+    .executableTarget(name: "GlomMCP", dependencies: ["MCPWire"], path: "MCPBridge"),
     .executableTarget(
-      name: "PingVelaMac",
+      name: "GlomMac",
       dependencies: [
         "MCPWire",
-        .product(name: "PingVela", package: "PingVelaMacSDK"),
-        .product(name: "PingVelaTelegram", package: "PingVelaMacSDK"),
-        .product(name: "PingVelaDirect", package: "PingVelaMacSDK"),
+        .product(name: "Glom", package: "GlomMacSDK"),
+        .product(name: "GlomTelegram", package: "GlomMacSDK"),
+        .product(name: "GlomDirect", package: "GlomMacSDK"),
       ], path: "Sources"),
-    .testTarget(name: "MacTests", dependencies: ["PingVelaMac", "MCPWire"], path: "Tests"),
+    .testTarget(name: "MacTests", dependencies: ["GlomMac", "MCPWire"], path: "Tests"),
   ])

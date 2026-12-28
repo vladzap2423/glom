@@ -1,13 +1,13 @@
-# PingVela для .NET 8
+# Glom для .NET 8
 
-Библиотека для Windows-приложений обращается к HTTP-шлюзу PingVela. В ней есть типизированные запросы для управления аккаунтами, входа, списка чатов, поиска, отправки, реакций и передачи медиа. Для сборки нужен .NET 8 SDK. Внешних пакетов NuGet нет.
+Библиотека для Windows-приложений обращается к HTTP-шлюзу Glom. В ней есть типизированные запросы для управления аккаунтами, входа, списка чатов, поиска, отправки, реакций и передачи медиа. Для сборки нужен .NET 8 SDK. Внешних пакетов NuGet нет.
 
 ```csharp
-using PingVela;
+using Glom;
 
-using var client = new PingVelaClient(
+using var client = new GlomClient(
     "http://127.0.0.1:8787",
-    Environment.GetEnvironmentVariable("PINGVELA_TOKEN")!);
+    Environment.GetEnvironmentVariable("GLOM_TOKEN")!);
 
 foreach (var entry in await client.ListAsync())
 {
@@ -21,18 +21,18 @@ foreach (var entry in await client.ListAsync())
 
 `AvatarAsync` и `DownloadAsync` возвращают объект MediaResult со строкой Base64. Для `UploadAsync` передайте имя и строку Base64, например из `Convert.ToBase64String(bytes)`. Максимальный размер исходного файла для загрузки составляет 24 МиБ.
 
-Каждый запрос принимает `CancellationToken`. Стандартный тайм-аут составляет 30 секунд. `PingVelaException` содержит код ошибки и HTTP-статус, если шлюз вернул ответ. По умолчанию разрешены HTTPS и HTTP на loopback-адресе. Стандартный HTTP-обработчик не следует перенаправлениям и не хранит cookies.
+Каждый запрос принимает `CancellationToken`. Стандартный тайм-аут составляет 30 секунд. `GlomException` содержит код ошибки и HTTP-статус, если шлюз вернул ответ. По умолчанию разрешены HTTPS и HTTP на loopback-адресе. Стандартный HTTP-обработчик не следует перенаправлениям и не хранит cookies.
 
 ## Сборка и тесты
 
 Выполните из корня репозитория.
 
 ```powershell
-dotnet run --project windows/PingVela.Tests/PingVela.Tests.csproj
-dotnet pack windows/PingVela/PingVela.csproj --configuration Release
+dotnet run --project windows/Glom.Tests/Glom.Tests.csproj
+dotnet pack windows/Glom/Glom.csproj --configuration Release
 ```
 
-Первый вызов запускает офлайн-тесты через подставной `HttpMessageHandler`. Второй создаёт пакет NuGet в `windows/PingVela/bin/Release`. Для подключения исходного проекта используйте ссылку на `windows/PingVela/PingVela.csproj`.
+Первый вызов запускает офлайн-тесты через подставной `HttpMessageHandler`. Второй создаёт пакет NuGet в `windows/Glom/bin/Release`. Для подключения исходного проекта используйте ссылку на `windows/Glom/Glom.csproj`.
 
 ## Новые сообщения и вложения
 
@@ -42,4 +42,4 @@ dotnet pack windows/PingVela/PingVela.csproj --configuration Release
 
 ## Окно входа Windows x64
 
-Для сборки из репозитория подготовьте выпуски NuGet и runtime 1.0.0-rc.2 в releases. В PowerShell из каталога windows запустите `./prepare-demo.ps1`, затем `./Start.cmd`. Нужны SDK .NET 8, Node.js x64 22.13+ с npm и Python 3.12 x64 с py launcher. Готовый комплект PingVela-Windows-Android.zip уже содержит App, packages и wheels. В нём начните со Start.cmd. Отправка сообщений в примере отключена.
+Для сборки из репозитория подготовьте выпуски NuGet и runtime 1.0.0-rc.2 в releases. В PowerShell из каталога windows запустите `./prepare-demo.ps1`, затем `./Start.cmd`. Нужны SDK .NET 8, Node.js x64 22.13+ с npm и Python 3.12 x64 с py launcher. Готовый комплект Glom-Windows-Android.zip уже содержит App, packages и wheels. В нём начните со Start.cmd. Отправка сообщений в примере отключена.

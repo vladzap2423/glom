@@ -1,8 +1,8 @@
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 @MainActor final class VoiceInboxTests: XCTestCase {
   func testAutomaticIncomingAndOutgoingWithCacheAndNoRead() async throws {
@@ -34,7 +34,7 @@ import XCTest
     let audio = try VoiceCodec.encode(Data(repeating: 0, count: 9600))
     let bin = try JSONSerialization.data(withJSONObject: ["base64": audio.base64EncodedString()])
     var downloads = [String]()
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { path, body in
         if path == "v1/messages" { return rows }
         if path == "v1/download" {
@@ -44,7 +44,7 @@ import XCTest
           return bin
         }
         XCTFail("Unexpected operation")
-        throw PingVelaError("TEST")
+        throw GlomError("TEST")
       })
     var calls = 0
     let inbox = VoiceInbox(slot, store: store) { wav, _ in
@@ -75,10 +75,10 @@ import XCTest
       return ""
     }
     let message = try JSONDecoder().decode([Message].self, from: rows)[0]
-    let cachedOnly = PingVela(
+    let cachedOnly = Glom(
       transport: LocalTransport { _, _ in
         XCTFail("Unexpected network access")
-        throw PingVelaError("TEST")
+        throw GlomError("TEST")
       })
     reopened.enqueue(
       message, message.files[0], api: cachedOnly,

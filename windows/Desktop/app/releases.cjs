@@ -2,7 +2,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { newer, verify, validSignature } = require('./update.cjs')
-const repo = 'vladzap2423/pingvela-releases'
+const repo = 'vladzap2423/glom-releases'
 const latest = 'https://api.github.com/repos/' + repo + '/releases/latest'
 const maxBytes = 1024 ** 3
 
@@ -10,7 +10,7 @@ function candidate(data, current) {
   if (data.draft || data.prerelease || !/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(data.tag_name)) return null
   const version = data.tag_name.slice(1)
   if (!newer(version, current)) return null
-  const name = 'PingVela-' + version + '-Setup-x64.exe'
+  const name = 'Glom-' + version + '-Setup-x64.exe'
   const base = 'https://github.com/' + repo + '/releases/download/v' + version + '/' + name
   function size(suffix, limit) {
     const item = data.assets.find((a) => a.name === name + suffix && a.state === 'uploaded')
@@ -23,7 +23,7 @@ function candidate(data, current) {
     item.bytes = size('', maxBytes)
     item.meta = size('.json', 4096)
   }
-  const patch = 'PingVela-' + current + '-to-' + version + '-Delta-x64.exe'
+  const patch = 'Glom-' + current + '-to-' + version + '-Delta-x64.exe'
   const asset = (n) => data.assets.find((a) => a.name === n && a.state === 'uploaded')?.size
   const bytes = asset(patch),
     meta = asset(patch + '.json')
@@ -149,7 +149,7 @@ async function clean(root) {
     if (!d.isDirectory() || !/^pv-[a-zA-Z0-9]{6}$/.test(d.name)) continue
     const dir = path.join(root, d.name)
     for (const name of await fs.readdir(dir)) {
-      if (/^PingVela-[0-9.]+-(?:Setup|to-[0-9.]+-Delta)-x64\.exe(\.json)?$/.test(name))
+      if (/^Glom-[0-9.]+-(?:Setup|to-[0-9.]+-Delta)-x64\.exe(\.json)?$/.test(name))
         await fs.unlink(path.join(dir, name)).catch(() => {})
     }
     await fs.rmdir(dir).catch(() => {})

@@ -1,5 +1,5 @@
 {
-  "name": "pingvela",
+  "name": "glom",
   "version": "1.0.0-rc.2",
   "private": true,
   "main": "tricore/index.cjs",
@@ -14,7 +14,7 @@
     "build": "npm run build --workspace sdk",
     "demo": "npm run build && node gateway/demo.mjs",
     "gateway": "npm run build && node gateway/serve.mjs",
-    "host": "npm run build && node --env-file-if-exists=.env.pingvela gateway/host.mjs",
+    "host": "npm run build && node --env-file-if-exists=.env.glom gateway/host.mjs",
     "pack:sdk": "npm run build && node scripts/pack-runtime.mjs && npm pack --workspace sdk --pack-destination releases",
     "setup": "node scripts/init.mjs"
   },

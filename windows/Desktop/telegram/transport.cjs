@@ -205,7 +205,7 @@ function createTransport(invoke, config) {
     if (!preferences.has(chat.id)) {
       let data
       try { data = JSON.parse(chat.client_data || '{}') } catch {}
-      preferences.set(chat.id, data?.pingvela || {})
+      preferences.set(chat.id, data?.glom || data?.pingvela || {})
     }
     return preferences.get(chat.id)
   }
@@ -214,7 +214,7 @@ function createTransport(invoke, config) {
       const current = local(await invoke('getChat', { chat_id }))
       const next = { ...current, ...patch }
       if (JSON.stringify(next) !== JSON.stringify(current)) {
-        await invoke('setChatClientData', { chat_id, client_data: JSON.stringify({ pingvela: next }) })
+        await invoke('setChatClientData', { chat_id, client_data: JSON.stringify({ glom: next }) })
         preferences.set(chat_id, next)
         signal()
       }
@@ -289,7 +289,7 @@ function createTransport(invoke, config) {
       database_directory: database, files_directory: files, database_encryption_key: key,
       use_file_database: true, use_chat_info_database: true, use_message_database: true,
       use_secret_chats: false, api_id: apiId, api_hash: apiHash, system_language_code: 'ru',
-      device_model: 'PingVela Desktop', system_version: 'Windows ' + release(), application_version: '1.0'
+      device_model: 'Glom Desktop', system_version: 'Windows ' + release(), application_version: '1.0'
     })
     authState = await invoke('getAuthorizationState')
   }

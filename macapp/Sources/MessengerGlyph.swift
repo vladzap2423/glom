@@ -1,7 +1,7 @@
 import AppKit
 
 // White vector marks from https://trace-logos.ru/collections/messengers-social/
-// The gradient belongs to the local PingVela profile. No remote resources at runtime.
+// The gradient belongs to the local Glom profile. No remote resources at runtime.
 enum MessengerGlyph {
   static func image(for service: Service) -> NSImage? {
     switch service {

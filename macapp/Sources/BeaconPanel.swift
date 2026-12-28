@@ -1,5 +1,5 @@
 import SwiftUI
-import PingVela
+import Glom
 
 struct BeaconShortcut: View {
   @EnvironmentObject private var hub: Hub
@@ -151,7 +151,7 @@ struct BeaconPanel: View {
             BeaconDetail(item: active).id(active.id)
           } else {
             ContentUnavailableView(search.isEmpty ? (scope == .focus ? "Всё разобрано" : "Здесь пока пусто") : "Ничего не найдено",
-              systemImage: search.isEmpty ? "sailboat.fill" : "magnifyingglass",
+              systemImage: search.isEmpty ? "bubble.left.and.bubble.right.fill" : "magnifyingglass",
               description: Text(search.isEmpty ? "Нажмите на часы в переписке, чтобы вернуться к ней позже." : "Попробуйте другую фразу."))
               .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
@@ -180,8 +180,8 @@ struct BeaconPanel: View {
           .background(.black.opacity(0.24), in: Circle())
       }.keyboardShortcut(.cancelAction).accessibilityLabel("Закрыть")
     }.foregroundStyle(.white).padding(.horizontal, 21).frame(height: 86)
-      .background(alignment: .trailing) { BeaconCoast().frame(width: 272).padding(.trailing, 33) }
-      .background(LinearGradient(colors: [Color(rgb: 0x0d2931), Color(rgb: 0x14515a)], startPoint: .leading, endPoint: .trailing))
+      .background(alignment: .trailing) { Image("GlomMark").resizable().scaledToFit().frame(width: 66, height: 66).padding(.trailing, 64) }
+      .background(Color.black)
   }
 
   private func rowButton(_ item: BeaconStore.Item, chosen: Bool) -> some View {

@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron')
-contextBridge.exposeInMainWorld('pingvela', {
-  invoke: (name, payload) => ipcRenderer.invoke('pingvela', name, payload),
+contextBridge.exposeInMainWorld('glom', {
+  invoke: (name, payload) => ipcRenderer.invoke('glom', name, payload),
   subscribe: (callback) => {
     const handler = (_, name, payload) => callback(name, payload)
     ipcRenderer.on('state', handler)

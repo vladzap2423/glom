@@ -1,4 +1,4 @@
-name: PingVela SDK
+name: Glom SDK
 on: [push, pull_request]
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: |
           ./android/build.ps1 -Test
-          dotnet run --project windows/PingVela.KeyTests
+          dotnet run --project windows/Glom.KeyTests
       - if: runner.os != 'Windows'
         run: node scripts/interop.mjs android
       - if: runner.os == 'macOS'
@@ -55,10 +55,10 @@ jobs:
           sh android/local/smoke-mac.sh
           sh apple/scripts/keychain-simulator-smoke.sh
           cd apple
-          xcodebuild -scheme PingVelaTelegram -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -scheme GlomTelegram -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - if: runner.os == 'Linux'
         run: |
           sh scripts/test-package.sh
-          image="pingvela:ci-$GITHUB_SHA"
+          image="glom:ci-$GITHUB_SHA"
           docker build -f deploy/Dockerfile -t "$image" .
           sh scripts/test-container.sh "$image"

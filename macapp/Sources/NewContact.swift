@@ -1,17 +1,17 @@
-import PingVela
+import Glom
 import SwiftUI
 
 extension Session {
   /// Contacts without messages may sort after every active conversation.
   func openContactChat(_ key: String) async throws {
-    guard let bridge = transport, let api else { throw PingVelaError("CONTACT_OFFLINE") }
+    guard let bridge = transport, let api else { throw GlomError("CONTACT_OFFLINE") }
     var list = [Chat]()
     var seen = Set<String>()
     var offset = 0
     while true {
       let page = try await api.chats(.init(take: 100, offset: offset))
       try Task.checkCancellation()
-      guard transport === bridge else { throw PingVelaError("CONTACT_OFFLINE") }
+      guard transport === bridge else { throw GlomError("CONTACT_OFFLINE") }
       let before = list.count
       list.append(contentsOf: page.filter { seen.insert($0.key).inserted })
       offset += page.count
@@ -19,14 +19,14 @@ extension Session {
         limit = max(limit, ((offset + 99) / 100) * 100)
         chats = visibleChats(list)
         guard chats.contains(where: { $0.key == key }) else {
-          throw PingVelaError("CHAT_REMOVED_LOCALLY")
+          throw GlomError("CHAT_REMOVED_LOCALLY")
         }
         more = page.count == 100
         selected = key
         revision += 1
         return
       }
-      guard page.count == 100, list.count > before else { throw PingVelaError("CONTACT_STORAGE") }
+      guard page.count == 100, list.count > before else { throw GlomError("CONTACT_STORAGE") }
     }
   }
 }
@@ -70,10 +70,10 @@ struct NewContact: View {
           }
         }.padding(12).background(.primary.opacity(0.055), in: .rect(cornerRadius: 10))
         if saved == nil {
-          TextField("Имя в PingVela (необязательно)", text: $name).controlSize(.large)
+          TextField("Имя в Glom (необязательно)", text: $name).controlSize(.large)
           Text(s.profile.service == .max
-            ? "Контакт будет добавлен в MAX. Указанное имя сохранится только в этом профиле PingVela."
-            : "Контакт сохранится только в этом профиле PingVela. Адресная книга не изменится.")
+            ? "Контакт будет добавлен в MAX. Указанное имя сохранится только в этом профиле Glom."
+            : "Контакт сохранится только в этом профиле Glom. Адресная книга не изменится.")
             .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
       } else {
@@ -103,7 +103,7 @@ struct NewContact: View {
     Task { @MainActor in
       defer { busy = false }
       do {
-        guard let api = s.api else { throw PingVelaError("CONTACT_OFFLINE") }
+        guard let api = s.api else { throw GlomError("CONTACT_OFFLINE") }
         guard let match else {
           self.match = try await api.lookupContact(phone: phone)
           return
@@ -115,14 +115,14 @@ struct NewContact: View {
         try await s.openContactChat(saved.key)
         onOpened()
         dismiss()
-      } catch let error as PingVelaError where error.code == "CHAT_REMOVED_LOCALLY" {
+      } catch let error as GlomError where error.code == "CHAT_REMOVED_LOCALLY" {
         self.error = "Чат удалён с этого Mac. Он появится снова после нового сообщения."
       } catch {
         if saved != nil {
           self.error = "Контакт сохранён. Не удалось открыть чат. Повторите открытие."
           return
         }
-        switch (error as? PingVelaError)?.code {
+        switch (error as? GlomError)?.code {
         case "INVALID_PHONE": self.error = "Проверьте номер и код страны."
         case "INVALID_NAME": self.error = "Введите имя до 80 символов без переносов строк."
         case "CONTACT_CHANGED":

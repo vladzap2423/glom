@@ -8,7 +8,7 @@ import openStore from "../tricore/store.cjs";
 import { exportHistory, restoreHistory } from "./backup.mjs";
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), "pingvela-backup-"));
+  const dir = mkdtempSync(join(tmpdir(), "glom-backup-"));
   const origin = openStore("live", false, join(dir, "origin"), { plaintextFixture: true });
   const destination = openStore("live", false, join(dir, "destination"), { plaintextFixture: true });
   t.after(() => {

@@ -1,9 +1,10 @@
+import mark from './brand/lime.svg'
 import { Viewer } from './Viewer'
 import { useEffect, useRef, useState } from 'react'
-import { X, Minus, Square, Copy, Check, LoaderCircle, Sailboat } from 'lucide-react'
-export const { subscribe } = window.pingvela
+import { X, Minus, Square, Copy, Check, LoaderCircle } from 'lucide-react'
+export const { subscribe } = window.glom
 export async function invoke(name, payload) {
-  const { result, error } = await window.pingvela.invoke(name, payload)
+  const { result, error } = await window.glom.invoke(name, payload)
   if (error) throw Error(error)
   return result
 }
@@ -104,8 +105,8 @@ export function Logo({ p, size = 40 }) {
 export function Brand() {
   return (
     <span className="brand">
-      <Sailboat />
-      PingVela
+      <img src={mark} alt="" />
+      Glom
     </span>
   )
 }

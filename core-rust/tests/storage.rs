@@ -1,4 +1,4 @@
-use pingvela_core::{pv_core_call, pv_core_close, pv_core_free, pv_core_open, PvCore};
+use glom_core::{pv_core_call, pv_core_close, pv_core_free, pv_core_open, PvCore};
 use serde_json::{json, Value};
 use std::ffi::{CStr, CString};
 use std::path::PathBuf;
@@ -14,7 +14,7 @@ impl TestDatabase {
             .unwrap()
             .as_nanos();
         let directory =
-            std::env::temp_dir().join(format!("pingvela-{}-{nonce}", std::process::id()));
+            std::env::temp_dir().join(format!("glom-{}-{nonce}", std::process::id()));
         std::fs::create_dir(&directory).unwrap();
         Self(directory)
     }

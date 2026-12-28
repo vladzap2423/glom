@@ -9,10 +9,10 @@ function credentials(token) {
   if (key.length !== 32 || key.toString('base64') !== token) throw Error('MCP_TOKEN')
   const label = crypto
     .createHmac('sha256', key)
-    .update('io.pingvela.mcp.pipe.v1')
+    .update('io.glom.mcp.pipe.v1')
     .digest('hex')
     .slice(0, 32)
-  const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\pingvela-' + label : '/tmp/pv-' + label
+  const endpoint = process.platform === 'win32' ? '\\\\.\\pipe\\glom-' + label : '/tmp/pv-' + label
   return { key, endpoint }
 }
 
@@ -75,8 +75,8 @@ async function request({ endpoint, key }, data) {
 }
 
 async function run() {
-  const auth = credentials(process.env.PINGVELA_MCP_TOKEN)
-  delete process.env.PINGVELA_MCP_TOKEN
+  const auth = credentials(process.env.GLOM_MCP_TOKEN)
+  delete process.env.GLOM_MCP_TOKEN
   let pending = Buffer.alloc(0)
   for await (const chunk of process.stdin) {
     pending = Buffer.concat([pending, chunk])
@@ -99,7 +99,7 @@ async function run() {
           id,
           error: {
             code: -32000,
-            message: 'Open PingVela and check local MCP access. Do not retry sends automatically.',
+            message: 'Open Glom and check local MCP access. Do not retry sends automatically.',
           },
         })
       }

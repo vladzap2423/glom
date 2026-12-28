@@ -1,4 +1,4 @@
-# PingVela 1.0.0-rc.2
+# Glom 1.0.0-rc.2
 
 Кандидат в релиз для интеграции и испытаний. [Мобильные адаптеры](mobile/README.md) включены в AAR и iOS-пакет. Используйте отдельный тестовый профиль. Перед обновлением сделайте резервную копию закрытого каталога данных вместе с отдельно хранимым ключом. При первом открытии старой базы строится поисковый индекс. На большой истории это может занять время и дополнительное место.
 
@@ -7,8 +7,8 @@
 В комплект входят клиентские библиотеки для [Android](android/README.md), [Apple](apple/README.md), [Windows](windows/README.md) и [TypeScript](sdk/README.md). [Встраиваемый Node.js](runtime/README.md) запускает адаптеры и API владельца. Полный интерфейс доступен через него. [Облачный MCP](deploy/README.md) получает отдельные разрешения.
 
 ```ts
-import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
-const accounts = new PingVelaAccounts(httpTransport({ baseUrl, token, timeoutMs: 95000 }));
+import { GlomAccounts, httpTransport } from "@glom/sdk";
+const accounts = new GlomAccounts(httpTransport({ baseUrl, token, timeoutMs: 95000 }));
 const profile = accounts.account(accountId);
 const [chat] = await profile.chats({ take: 1 });
 if (chat) {
@@ -33,12 +33,12 @@ if (chat) {
 
 Удаление запрашивает отзыв сообщения у всех участников. В WhatsApp закрепление запрашивается на сутки. Альбом содержит от двух до десяти файлов с name и base64, общим объёмом до 24 МиБ. При сбое возможна частичная отправка. Для стикера используйте статический WebP без подписи. Для анимации нужен подготовленный MP4. SDK проверяет заголовки контейнеров, перекодирование выполняет приложение. Полученные анимации имеют тип video. Для фильтрации есть fileKind со значениями any, photo, audio, video, document, voice и sticker.
 
-`saveDraft(key,text)` сохраняет черновик в профиле. Пустая строка удаляет его. Для [очереди](runtime/OUTBOX.md) нужны `allowQueuedSend: true` в openRuntime и `allowSend: true` в accountTransport. Команда npm run host включает оба флага при PINGVELA_WRITE=1. Сформируйте и сохраните requestId до первого вызова `enqueue({requestId,key,text})`. При повторном запросе используйте тот же идентификатор и текст. В состоянии uncertain сначала проверьте историю. `resolveQueued(requestId,delivered)` только фиксирует решение. Поле receipt со значениями submitted или accepted отражает стадию отправки. Доставку или прочтение собеседником оно не подтверждает.
+`saveDraft(key,text)` сохраняет черновик в профиле. Пустая строка удаляет его. Для [очереди](runtime/OUTBOX.md) нужны `allowQueuedSend: true` в openRuntime и `allowSend: true` в accountTransport. Команда npm run host включает оба флага при GLOM_WRITE=1. Сформируйте и сохраните requestId до первого вызова `enqueue({requestId,key,text})`. При повторном запросе используйте тот же идентификатор и текст. В состоянии uncertain сначала проверьте историю. `resolveQueued(requestId,delivered)` только фиксирует решение. Поле receipt со значениями submitted или accepted отражает стадию отправки. Доставку или прочтение собеседником оно не подтверждает.
 
 ## Доступ и хранение
 
 - `issueDevice({name,account,writable:false,expires})` выдаёт отдельный токен один раз. expires задаётся в миллисекундах Unix, срок до 90 дней. Устройство обращается сразу к account(UUID). Доступ ограничен чтением одного профиля. writable разрешает также send, upload, react и markRead, если разрешена запись сервера. Для просмотра и отзыва служат devices и revokeDevice. Отзыв блокирует новые запросы. Уже начатый запрос может завершиться.
-- [Защищённое хранилище Rust](core-rust/README.md) использует SQLCipher. На Apple добавьте отдельный Swift Package PingVelaStorage с готовым XCFramework. В Java используется io.pingvela.storage.EncryptedHistory, в .NET — PingVela.EncryptedHistory. Для них нужны собранные нативные библиотеки соответствующей платформы. Методы call и Call принимают JSON из описания C ABI. Хранилище подключается приложением явным образом. Автоматического переноса данных из Node.js нет.
+- [Защищённое хранилище Rust](core-rust/README.md) использует SQLCipher. На Apple добавьте отдельный Swift Package GlomStorage с готовым XCFramework. В Java используется io.glom.storage.EncryptedHistory, в .NET — Glom.EncryptedHistory. Для них нужны собранные нативные библиотеки соответствующей платформы. Методы call и Call принимают JSON из описания C ABI. Хранилище подключается приложением явным образом. Автоматического переноса данных из Node.js нет.
 - Управление ключами описано для [Keychain](apple/KEYS.md), [Keystore](android/secure/README.md) и [DPAPI](windows/KEYS.md). В Node.js [базы истории, контактов, очереди и индекса шифруются](runtime/ENCRYPTION.md). Для сервера требуется защищённый том. [Файловый экспорт Node.js](runtime/BACKUP.md) и [резервные копии Android и iOS](mobile/BACKUP.md) включают сохранённые вложения. Экспорт истории в Buffer по-прежнему ограничен 128 МиБ.
 - [APNs и FCM](runtime/PUSH.md) требуют регистрации приложения. [Статистика, расшифровка и подсказки MCP](mcp/README.md) включаются отдельно. Генератор текста и распознаватель речи подключает владелец.
 
@@ -52,10 +52,10 @@ if (chat) {
 
 ## Проверка тестовых профилей
 
-После входа в выделенные тестовые аккаунты запустите в терминале владельца следующую команду. Хост и скрипт должны использовать один PINGVELA_TOKEN. В этом примере он загружается из локального файла окружения.
+После входа в выделенные тестовые аккаунты запустите в терминале владельца следующую команду. Хост и скрипт должны использовать один GLOM_TOKEN. В этом примере он загружается из локального файла окружения.
 
 ```sh
-PINGVELA_TEST_URL=http://127.0.0.1:8787 node --env-file=.env.pingvela scripts/check-profiles.mjs
+GLOM_TEST_URL=http://127.0.0.1:8787 node --env-file=.env.glom scripts/check-profiles.mjs
 ```
 
 Скрипт читает локальную историю, проверяет границы страниц и курсор изменений. Названия чатов и сообщения в журнал не выводятся. Отправки и подтверждения прочтения нет. Профиль без истории не проходит эту проверку. Для проверки реальной доставки нужны входящие события из мессенджера.

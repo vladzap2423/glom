@@ -1,7 +1,7 @@
 import { media } from "./cache.mjs";
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 
 import { changes, watchRequest } from "./changes.mjs";
 import { z } from "zod";
@@ -53,11 +53,11 @@ const required = {
   enqueue: ["requestId","key","text"], outbox: [], cancelQueued: ["requestId"], resolveQueued: ["requestId","delivered"], changes: [], upload: ["key", "name", "base64"], avatar: ["key"], download: ["key", "id"], markRead: ["key", "lastId"], react: ["key", "id", "emoji"], chats: [], messages: ["key"], search: ["query"], status: [], send: ["key", "text"] };
 
 function validate(op, input) {
-  if (!Object.hasOwn(schemas, op)) throw new PingVelaError("NOT_FOUND", 404);
+  if (!Object.hasOwn(schemas, op)) throw new GlomError("NOT_FOUND", 404);
   const schema = schemas[op];
   if (!object(input) || !required[op].every(k => Object.hasOwn(input, k)) ||
       !Object.entries(input).every(([k, v]) => Object.hasOwn(schema, k) && schema[k](v)))
-    throw new PingVelaError("INVALID_INPUT", 400);
+    throw new GlomError("INVALID_INPUT", 400);
 }
 
 function message({ k, id, t, author, body }) {
@@ -68,19 +68,19 @@ export function localTransport(core, { allowSend = false } = {}) {
   return async (op, input, signal) => {
     validate(op, input);
     if (["send", "react", "markRead", "upload", "saveDraft", "command", "enqueue", "cancelQueued", "resolveQueued"].includes(op) && (allowSend !== true || core.readOnly))
-      throw new PingVelaError("READ_ONLY", 403);
+      throw new GlomError("READ_ONLY", 403);
     try {
       switch (op) {
         case "capabilities": return allowSend === true ? core.capabilities(input.key) : [];
         case "command": {
           const request = command.parse(input.request);
-          if (!core.capabilities(input.key).includes(request.op)) throw new PingVelaError("UNSUPPORTED", 422);
+          if (!core.capabilities(input.key).includes(request.op)) throw new GlomError("UNSUPPORTED", 422);
           return request.op === "sendAlbum" ? await album(core, input.key, request.files)
             : await core.command(input.key, request);
         }
         case "draft":
         case "saveDraft": {
-          if (!core.chats({onlyKey:input.key,take:1}).length) throw new PingVelaError("UNKNOWN_CHAT",404);
+          if (!core.chats({onlyKey:input.key,take:1}).length) throw new GlomError("UNKNOWN_CHAT",404);
           const db = core.store.db;
           if (op === "saveDraft") {
             if (input.text) db.prepare("insert or replace into drafts values(?,?)").run(input.key,input.text);
@@ -92,13 +92,13 @@ export function localTransport(core, { allowSend = false } = {}) {
         case "outbox":
         case "cancelQueued":
         case "resolveQueued": {
-          if (!core.outbox) throw new PingVelaError("QUEUE_DISABLED",403);
+          if (!core.outbox) throw new GlomError("QUEUE_DISABLED",403);
           if (op === "outbox") return core.outbox.list();
           if (op === "cancelQueued") return core.outbox.cancel(input.requestId);
           if (op === "resolveQueued") return core.outbox.resolve(input.requestId,input.delivered);
           if (!core.chats({onlyKey:input.key,take:1}).length ||
               (input.reply && !core.store.all("select 1 from msgs where k=? and id=?",input.key,input.reply).length))
-            throw new PingVelaError("INVALID_TARGET",400);
+            throw new GlomError("INVALID_TARGET",400);
           return core.outbox.enqueue(input);
         }
         case "changes": return await changes(core, input, signal);
@@ -138,30 +138,30 @@ export function localTransport(core, { allowSend = false } = {}) {
         }
       }
     } catch (error) {
-      if (error instanceof PingVelaError) throw error;
-      if (["Request ID conflict","Request is not uncertain","Busy"].includes(error.message)) throw new PingVelaError("CONFLICT",409);
-      if (error.message === "Unknown request") throw new PingVelaError("UNKNOWN_REQUEST",404);
-      if (op === "markRead" && error.message === "Changed chat") throw new PingVelaError("CHANGED_CHAT", 409);
-      throw new PingVelaError(op === "send" ? "SEND_FAILED" : "CORE_ERROR", 502);
+      if (error instanceof GlomError) throw error;
+      if (["Request ID conflict","Request is not uncertain","Busy"].includes(error.message)) throw new GlomError("CONFLICT",409);
+      if (error.message === "Unknown request") throw new GlomError("UNKNOWN_REQUEST",404);
+      if (op === "markRead" && error.message === "Changed chat") throw new GlomError("CHANGED_CHAT", 409);
+      throw new GlomError(op === "send" ? "SEND_FAILED" : "CORE_ERROR", 502);
     }
   };
 }
 
 async function body(req) {
   if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json")
-    throw new PingVelaError("JSON_REQUIRED", 415);
+    throw new GlomError("JSON_REQUIRED", 415);
   const limit = (req.url.endsWith("/upload") || req.url.endsWith("/command")) ? uploadLimit : 65536;
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > limit) throw new PingVelaError("TOO_LARGE", 413);
+    if (size > limit) throw new GlomError("TOO_LARGE", 413);
     chunks.push(chunk);
   }
   try {
     return JSON.parse(Buffer.concat(chunks).toString());
   } catch {
-    throw new PingVelaError("INVALID_JSON", 400);
+    throw new GlomError("INVALID_JSON", 400);
   }
 }
 
@@ -169,7 +169,7 @@ export function createGateway(core, { token, allowSend = false } = {}) {
   const request = localTransport(core, { allowSend });
   return protectedServer(token, async (req, res) => {
     const route = /^\/v1\/([a-zA-Z]+)$/.exec(req.url);
-    if (!route || !Object.hasOwn(schemas, route[1])) throw new PingVelaError("NOT_FOUND", 404);
+    if (!route || !Object.hasOwn(schemas, route[1])) throw new GlomError("NOT_FOUND", 404);
     const input = await body(req);
     const data = await watchRequest(res, signal => request(route[1], input, signal));
     res.end(JSON.stringify({ data }));
@@ -189,13 +189,13 @@ export function protectedServer(token, handler, identify) {
       if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
         const match = /^Bearer ([\w-]{43})$/.exec(req.headers.authorization ?? "");
         device = match && identify?.(match[1]);
-        if (!device) throw new PingVelaError("UNAUTHORIZED", 401);
+        if (!device) throw new GlomError("UNAUTHORIZED", 401);
       }
-      if (req.method !== "POST") throw new PingVelaError("POST_REQUIRED", 405);
+      if (req.method !== "POST") throw new GlomError("POST_REQUIRED", 405);
       await handler(req, res, body, device);
     } catch (error) {
       if (res.headersSent) return res.destroy();
-      const known = error instanceof PingVelaError;
+      const known = error instanceof GlomError;
       if (!req.complete) res.setHeader("Connection", "close");
       res.statusCode = known ? error.status : 500;
       res.end(JSON.stringify({ error: known ? error.code : "INTERNAL_ERROR" }));

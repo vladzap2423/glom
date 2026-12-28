@@ -1,7 +1,7 @@
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class NotificationFeedTests: XCTestCase {
   private let profile = UUID(uuidString: "11111111-1111-4111-8111-111111111111")!
@@ -170,16 +170,16 @@ final class NotificationFeedTests: XCTestCase {
 
 extension NotificationFeedTests {
   @MainActor func testMuteAndBadgeAreAccountScopedAndPreserveSettings() throws {
-    let suite = "io.pingvela.tests.\(UUID().uuidString)"
+    let suite = "io.glom.tests.\(UUID().uuidString)"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let alerts = MessageAlerts(defaults: defaults)
     let first = Profile(id: profile, service: .max, name: "One")
     let second = Profile(id: otherProfile, service: .max, name: "Two")
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { _, _ in
         XCTFail("No network calls for an offline snapshot")
-        throw PingVelaError("UNEXPECTED")
+        throw GlomError("UNEXPECTED")
       })
     let key = UnifiedChatID(profile: profile, key: "sensitive@example")
     let a = try chat(key.key, unread: 2)
@@ -269,9 +269,9 @@ extension NotificationFeedTests {
     let first = Profile(id: profile, service: .max, name: "First")
     let other = Profile(id: otherProfile, service: .max, name: "Second")
     let chatID = UnifiedChatID(profile: profile, key: "room")
-    let api = PingVela(transport: LocalTransport { _, _ in
+    let api = Glom(transport: LocalTransport { _, _ in
       XCTFail("No provider traffic, receipts or notification requests expected.")
-      throw PingVelaError("FIXTURE")
+      throw GlomError("FIXTURE")
     })
     alerts.update(profile: first, chats: [try chat(unread: 2)], complete: true, live: false, api: api)
     alerts.update(profile: other, chats: [try chat(unread: 5)], complete: true, live: false, api: api)

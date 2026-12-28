@@ -8,9 +8,11 @@ function defaultDir() {
     return path.join(process.env.LOCALAPPDATA, "TriChata");
   if (process.platform === "win32")
     return path.join(home, "AppData", "Local", "TriChata");
-  if (process.platform === "darwin")
-    return path.join(home, "Library", "Application Support", "PingVela");
-  return path.join(process.env.XDG_DATA_HOME || path.join(home, ".local", "share"), "pingvela");
+  const mac = process.platform === "darwin";
+  const base = mac ? path.join(home, "Library", "Application Support")
+    : process.env.XDG_DATA_HOME || path.join(home, ".local", "share");
+  const legacy = path.join(base, mac ? "PingVela" : "pingvela");
+  return fs.existsSync(legacy) ? legacy : path.join(base, mac ? "Glom" : "glom");
 }
 module.exports = function (
   mode,

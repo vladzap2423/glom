@@ -1,6 +1,6 @@
 import AVFoundation
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import Speech
 import SwiftUI
 import UniformTypeIdentifiers
@@ -40,17 +40,17 @@ final class ThreadMedia: ObservableObject {
     private var player: AVAudioPlayer?
     private var pending = [ThreadPart]()
 
-    nonisolated private static func load(_ part: ThreadPart, key: String, client: PingVela, audio: Bool) async throws -> Data {
+    nonisolated private static func load(_ part: ThreadPart, key: String, client: Glom, audio: Bool) async throws -> Data {
         let payload = try await client.download(key: key, id: part.id, index: part.index)
         try Task.checkCancellation()
         guard payload.base64.utf8.count <= 34_000_000, let data = payload.data, !data.isEmpty else {
-            throw PingVelaError("INVALID_MEDIA")
+            throw GlomError("INVALID_MEDIA")
         }
         if audio && data.starts(with: "OggS".utf8) { return try VoiceCodec.decode(data) }
         return data
     }
 
-    func open(_ file: Attachment, part: ThreadPart, key: String, client: PingVela) {
+    func open(_ file: Attachment, part: ThreadPart, key: String, client: Glom) {
         if playing == part || loading == part { stopPlayback(); return }
         stopPlayback()
         error = nil
@@ -62,11 +62,11 @@ final class ThreadMedia: ObservableObject {
                 try Task.checkCancellation()
                 switch file.kind {
                 case .photo:
-                    guard let photo = UIImage(data: data) else { throw PingVelaError("INVALID_PHOTO") }
+                    guard let photo = UIImage(data: data) else { throw GlomError("INVALID_PHOTO") }
                     image = photo
                 case .audio, .voice:
                     let audio = try AVAudioPlayer(data: data)
-                    guard audio.play() else { throw PingVelaError("PLAYBACK") }
+                    guard audio.play() else { throw GlomError("PLAYBACK") }
                     player = audio
                     playing = part
                     while audio.isPlaying { try await Task.sleep(for: .milliseconds(300)) }
@@ -83,7 +83,7 @@ final class ThreadMedia: ObservableObject {
         }
     }
 
-    func transcribe(_ part: ThreadPart, key: String, client: PingVela, automatic: Bool = false) {
+    func transcribe(_ part: ThreadPart, key: String, client: Glom, automatic: Bool = false) {
         guard transcripts[part] == nil else { return }
         if automatic {
             guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
@@ -141,7 +141,7 @@ final class ThreadMedia: ObservableObject {
                 }
                 for try await text in results {
                     try Task.checkCancellation()
-                    guard !text.isEmpty else { throw PingVelaError("EMPTY_SPEECH") }
+                    guard !text.isEmpty else { throw GlomError("EMPTY_SPEECH") }
                     transcripts[part] = text
                 }
             } catch {

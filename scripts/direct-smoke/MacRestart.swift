@@ -1,13 +1,13 @@
 // Copied only into the isolated test bundle, never into the shipping app.
 // All accounts, files and TDLib replies in this program are synthetic.
 import AppKit
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 @MainActor func macRestartProbe() {
   Task {
     do {
-      guard Bundle.main.bundleIdentifier == "io.pingvela.restart-test",
+      guard Bundle.main.bundleIdentifier == "io.glom.restart-test",
         let path = ProcessInfo.processInfo.environment["PV_MAC_PROBE"],
         let phase = ProcessInfo.processInfo.environment["PV_MAC_PHASE"],
         let frameworks = Bundle.main.privateFrameworksURL
@@ -82,7 +82,7 @@ import PingVelaDirect
         do {
           try await shelf.act(job, via: client, url: wrong)
           exit(14)
-        } catch let error as PingVelaError where error.code == "TRANSFER_PREFIX_MISMATCH" {}
+        } catch let error as GlomError where error.code == "TRANSFER_PREFIX_MISMATCH" {}
         try await shelf.act(job, via: client, url: file)
         guard shelf.jobs.isEmpty else { exit(15) }
         await session.stop(erase: false).value
@@ -108,7 +108,7 @@ import PingVelaDirect
         do {
           try await shelf.act(job, via: client, url: file)
           exit(21)
-        } catch let error as PingVelaError where error.code == "TRANSFER_STATE" {}
+        } catch let error as GlomError where error.code == "TRANSFER_STATE" {}
         try await shelf.act(job, via: client, url: nil)
         guard try await client.listTransfers().isEmpty else { exit(22) }
         try marker("done")
@@ -117,7 +117,7 @@ import PingVelaDirect
       default: exit(23)
       }
     } catch {
-      print("PROBE_ERROR", (error as? PingVelaError)?.code ?? "LOCAL_FAILURE")
+      print("PROBE_ERROR", (error as? GlomError)?.code ?? "LOCAL_FAILURE")
       exit(24)
     }
   }

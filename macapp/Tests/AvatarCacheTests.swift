@@ -1,8 +1,8 @@
 import AppKit
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 private final class AvatarRequestCounter: @unchecked Sendable {
   private let lock = NSLock()
@@ -21,9 +21,9 @@ private final class KeyRequestCounter: @unchecked Sendable {
 @MainActor final class AvatarCacheTests: XCTestCase {
   private let png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lS8AAAAASUVORK5CYII="
-  private func api(counter: AvatarRequestCounter, response: String? = nil) -> PingVela {
+  private func api(counter: AvatarRequestCounter, response: String? = nil) -> Glom {
     let defaultResponse = "{\"base64\":\"\(png)\"}"
-    return PingVela(
+    return Glom(
       transport: LocalTransport { _, _ in
         counter.increment()
         try await Task.sleep(for: .milliseconds(30))

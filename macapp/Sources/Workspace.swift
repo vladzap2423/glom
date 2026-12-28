@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 
 func date(_ ms: Int64) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }
@@ -32,7 +32,7 @@ struct MessageStamp: View {
 
 struct Portrait: View {
   let chat: Chat
-  let api: PingVela
+  let api: Glom
   let profile: Profile
   var showMark = false
   var opensAvatar = false
@@ -124,7 +124,7 @@ struct SearchBox: View {
 
 struct Workspace: View {
   @ObservedObject var s: Session
-  let api: PingVela
+  let api: Glom
   @EnvironmentObject var hub: Hub
   @Environment(\.accessibilityReduceMotion) private var reduced
   @AppStorage("chatWidth") private var width = ChatWidth.min
@@ -171,7 +171,7 @@ struct Workspace: View {
       let session = hub.session(for: id.profile)
       let title = session?.chats.first { $0.key == id.key }?.visibleTitle ?? "Чат"
       let account = session?.profile.attribution(phone: session?.accountPhone, multiple: true) ?? ""
-      Text("PingVela скроет чат «\(title)» (\(account)) и его историю на этом Mac. Когда появится новое сообщение, чат вернётся в список. Поиск и агенты увидят только новые сообщения. Оригиналы останутся в мессенджере и локальном хранилище.")
+      Text("Glom скроет чат «\(title)» (\(account)) и его историю на этом Mac. Когда появится новое сообщение, чат вернётся в список. Поиск и агенты увидят только новые сообщения. Оригиналы останутся в мессенджере и локальном хранилище.")
     }
     .alert("Имя чата на этом Mac", isPresented: $editingLocalName, presenting: editedChat) { chat in
       TextField("Имя", text: $localName)
@@ -181,7 +181,7 @@ struct Workspace: View {
         .disabled(chat.nickname == nil)
       Button("Отмена", role: .cancel) {}
     } message: { _ in
-      Text("Это имя отображается только в PingVela на этом Mac.")
+      Text("Это имя отображается только в Glom на этом Mac.")
     }
     .alert("Не удалось изменить имя чата", isPresented: $nameSaveFailed) {
       Button("OK", role: .cancel) {}
@@ -197,9 +197,9 @@ struct Workspace: View {
         .id(UnifiedChatID(profile: s.profile.id, key: chat.key))
     } else {
       VStack(spacing: 13) {
-        Image(systemName: "sailboat.fill").font(.system(size: 48)).foregroundStyle(Color.sea)
+        Image("GlomMark").resizable().scaledToFit().frame(width: 132, height: 140)
         Text("Выберите чат").font(.title2.bold())
-        Text(hub.unified ? "Выберите переписку из любого аккаунта" : "Здесь появятся сообщения из \(s.profile.service.rawValue)")
+        Text(hub.unified ? "Все ваши мессенджеры в одном окне" : "Здесь появятся сообщения из \(s.profile.service.rawValue)")
           .foregroundStyle(.secondary)
         Button { hub.showingBeacon = true } label: {
           Label("Открыть Маяк   ⌘K", systemImage: "light.beacon.max.fill").font(.body.weight(.medium))
@@ -239,7 +239,7 @@ struct Workspace: View {
 struct ThreadView: View {
   @ObservedObject var s: Session
   @EnvironmentObject private var hub: Hub
-  let api: PingVela
+  let api: Glom
   let chat: Chat
   let editName: () -> Void
   @StateObject var voice = VoiceController()
@@ -534,12 +534,12 @@ struct ThreadView: View {
         localOnly: s.offline ? true : nil)
       try Task.checkCancellation()
       if rows.isEmpty && search.isEmpty && s.offline {
-        throw PingVelaError("offline")
+        throw GlomError("offline")
       }
       if wa && rows.isEmpty {
         historyHint = "Запрашиваем историю с телефона…"
         do { try await api.requestHistory(key: chat.key, lastId: first.id) }
-        catch let e as PingVelaError where e.code == "cooldown" { }
+        catch let e as GlomError where e.code == "cooldown" { }
         for _ in 0..<10 {
           try await Task.sleep(for: .seconds(1))
           rows = try await api.messages(key: chat.key, before: first.cursor, take: HistoryPaging.size)
@@ -567,7 +567,7 @@ struct ThreadView: View {
     } catch {
       guard !Task.isCancelled else { return }
       pagingError = true
-      historyHint = (error as? PingVelaError)?.code == "offline"
+      historyHint = (error as? GlomError)?.code == "offline"
         ? "Показана локальная история. Для продолжения нужна связь."
         : "Не удалось загрузить предыдущие сообщения."
     }

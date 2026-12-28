@@ -1,18 +1,18 @@
-using PingVela;
-using PingVela.Direct;
+using Glom;
+using Glom.Direct;
 using System.Security.Cryptography;
 using System.Diagnostics;
 var data = RandomNumberGenerator.GetBytes(25 * 1024 * 1024 + 79);
 var root = Path.GetFullPath("./temp");
 var slot = Guid.NewGuid();
 var key = RandomNumberGenerator.GetBytes(32);
-var helper = Path.GetFullPath("../pingvela-direct");
+var helper = Path.GetFullPath("../glom-direct");
 var mock = Path.GetFullPath("./mock.dylib");
 Task<DirectClient> Open() => DirectClient.OpenTelegramAsync(helper, root, slot, key, mock, 1, new string('a', 32));
 await using (var api = await Open())
 {
     if ((await api.AuthAsync()).Step != "ready") throw new Exception("authorization");
-    try { await using var b = await Open(); throw new Exception("duplicate open"); } catch (PingVelaException e) when (e.Code == "BUSY") { }
+    try { await using var b = await Open(); throw new Exception("duplicate open"); } catch (GlomException e) when (e.Code == "BUSY") { }
     var cursor = await api.ChangesAsync();
     var chat = (await api.ChatsAsync()).Single();
     if (chat.Title != "Fixture") throw new Exception("chats");
@@ -42,7 +42,7 @@ await using (var reopened = await Open())
     if (staged.Bytes != 34321 || staged.State != "staging") throw new Exception("staging checkpoint");
     using var changed = new MemoryStream(new byte[data.Length]);
     try { await reopened.ResumeUploadAsync(staged.TransferId, changed); throw new Exception("source changed"); }
-    catch (PingVelaException e) when (e.Code is "TRANSFER_OFFSET" or "TRANSFER_PREFIX_MISMATCH" or "ATTACHMENT_CHANGED") { }
+    catch (GlomException e) when (e.Code is "TRANSFER_OFFSET" or "TRANSFER_PREFIX_MISMATCH" or "ATTACHMENT_CHANGED") { }
     var sent = await reopened.ResumeUploadAsync(staged.TransferId, new MemoryStream(data));
     if (sent.Receipt != "accepted") throw new Exception("resume upload");
     var job = await reopened.CallAsync<TransferInfo>("downloadStart", new { key = staged.Key, id = sent.Id });

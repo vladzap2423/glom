@@ -7,7 +7,7 @@ import update from '../app/update.cjs'
 // Provisioned once, outside the source and build trees. A missing key must
 // fail the build: creating a replacement would break existing installations.
 export async function sign({ file, version }) {
-  const dir = path.join(homedir(), 'Library/Application Support/PingVela-build')
+  const dir = path.join(homedir(), 'Library/Application Support/Glom-build')
   const key = path.join(dir, 'windows-setup-ed25519.pem')
   for (const entry of [dir, key]) {
     const stat = await lstat(entry)
@@ -16,7 +16,7 @@ export async function sign({ file, version }) {
       stat.mode & 0o077 ||
       (entry === dir ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1)
     ) {
-      throw new Error('Проверьте владельца и права доступа к ключу подписи PingVela.')
+      throw new Error('Проверьте владельца и права доступа к ключу подписи Glom.')
     }
   }
   const bytes = await readFile(key)
@@ -26,11 +26,11 @@ export async function sign({ file, version }) {
   } finally {
     bytes.fill(0)
   }
-  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Неверный тип ключа PingVela.')
+  if (privateKey.asymmetricKeyType !== 'ed25519') throw new Error('Неверный тип ключа Glom.')
   const content = update.payload(version, await update.digest(file))
   const signature = signBytes(null, content, privateKey)
   if (!verify(null, content, update.publisher, signature))
-    throw new Error('Ключ подписи PingVela не совпадает.')
+    throw new Error('Ключ подписи Glom не совпадает.')
   const json = { ...JSON.parse(content), signature: signature.toString('base64') }
   const tmp = file + '.json.' + process.pid
   await writeFile(tmp, JSON.stringify(json, null, 2) + '\n', { flag: 'wx' })

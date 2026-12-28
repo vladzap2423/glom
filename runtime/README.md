@@ -3,11 +3,11 @@
 `openRuntime` запускает отдельный процесс адаптера для каждого аккаунта Telegram (TDLib), WhatsApp (Baileys) или MAX (Python). Electron не требуется. Нужен Node.js 22.13+ и установленные зависимости репозитория.
 
 ```js
-import { openRuntime } from "@pingvela/runtime";
+import { openRuntime } from "@glom/runtime";
 
 const runtime = await openRuntime({
-  dir: "./data/pingvela",
-  masterKey: Buffer.from(process.env.PINGVELA_MASTER_KEY, "hex"),
+  dir: "./data/glom",
+  masterKey: Buffer.from(process.env.GLOM_MASTER_KEY, "hex"),
   // pythonPath: "/absolute/path/to/.max-env/bin/python",
 });
 

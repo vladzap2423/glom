@@ -1,21 +1,21 @@
-# PingVela для Apple
+# Glom для Apple
 
-Swift Package для iOS 15+ и macOS 12+. Продукт `PingVela` предоставляет типизированный async SDK для HTTP и локальных транспортов. Продукт `PingVelaTelegram` добавляет локальный TDLib.
+Swift Package для iOS 15+ и macOS 12+. Продукт `Glom` предоставляет типизированный async SDK для HTTP и локальных транспортов. Продукт `GlomTelegram` добавляет локальный TDLib.
 
-[Пакет iOS для прямой работы с MAX и WhatsApp](mobile/README.md) добавляет продукт PingVelaDirect.
+[Пакет iOS для прямой работы с MAX и WhatsApp](mobile/README.md) добавляет продукт GlomDirect.
 
 ## HTTP
 
-Добавьте каталог `apple` как локальный Swift Package в Xcode и подключите продукт `PingVela`.
+Добавьте каталог `apple` как локальный Swift Package в Xcode и подключите продукт `Glom`.
 
 ```swift
-import PingVela
+import Glom
 
 let transport = try HTTPTransport(
     baseURL: URL(string: "https://gateway.example.org")!,
     token: tokenFromKeychain
 )
-let api = PingVela(transport: transport)
+let api = Glom(transport: transport)
 let accounts = try await api.accounts()
 let accountAPI = api.scoped(to: UUID(uuidString: accounts[0].id)!)
 let chats = try await accountAPI.chats(.init(take: 30))
@@ -24,17 +24,17 @@ if let chat = chats.first {
 }
 ```
 
-Адрес указывается без `/v1`. HTTP разрешён только для loopback. Перенаправления отключены, cookies и кэш отключены. Токен храните в Keychain. Методы записи требуют разрешения шлюза. Для загрузки файла действует предел 24 МиБ. `avatar` и `download` возвращают `BinaryPayload` с полями `base64` и `data`. Ошибки шлюза представлены `PingVelaError` с кодом и HTTP-статусом.
+Адрес указывается без `/v1`. HTTP разрешён только для loopback. Перенаправления отключены, cookies и кэш отключены. Токен храните в Keychain. Методы записи требуют разрешения шлюза. Для загрузки файла действует предел 24 МиБ. `avatar` и `download` возвращают `BinaryPayload` с полями `base64` и `data`. Ошибки шлюза представлены `GlomError` с кодом и HTTP-статусом.
 
 Создание и удаление аккаунта доступны через `createAccount` и `removeAccount`. Для авторизации вызывайте `auth(account:op:fields:)` с операциями `begin`, `answer`, `poll`, `forget`. Отображайте поля из `AuthState.fields`, QR из `qr` и повторяйте `poll` при `wait == true`.
 
 ## Локальный Telegram
 
-Подключите продукт `PingVelaTelegram`. TDLib необходимо собрать и включить в приложение отдельно. Для macOS можно передать путь к `libtdjson.dylib`. На iOS используйте подписанный встроенный framework или статически связанные символы с доступом через `dlopen(nil, ...)`. Бинарники TDLib в пакет не входят. Символы должны быть доступны через `dlsym`.
+Подключите продукт `GlomTelegram`. TDLib необходимо собрать и включить в приложение отдельно. Для macOS можно передать путь к `libtdjson.dylib`. На iOS используйте подписанный встроенный framework или статически связанные символы с доступом через `dlopen(nil, ...)`. Бинарники TDLib в пакет не входят. Символы должны быть доступны через `dlsym`.
 
 ```swift
-import PingVela
-import PingVelaTelegram
+import Glom
+import GlomTelegram
 
 let accountID = UUID() // Сохраните и используйте при следующих запусках.
 let config = try TelegramConfiguration(
@@ -47,7 +47,7 @@ let config = try TelegramConfiguration(
 )
 let td = try NativeTDJSONClient() // macOS: NativeTDJSONClient(libraryPath: path)
 let local = TelegramTransport(client: td, configuration: config)
-let api = PingVela(transport: local).scoped(to: accountID)
+let api = Glom(transport: local).scoped(to: accountID)
 let state = try await api.auth(account: accountID, op: .begin)
 // Ответы содержат phone, code, password, email или code для email.
 // Для QR передайте fields: ["method": "qr"] и опрашивайте состояние.
@@ -61,10 +61,10 @@ await local.close()
 ```sh
 cd apple
 swift test
-xcodebuild -scheme PingVelaTelegram -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -scheme GlomTelegram -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-Тесты используют URLProtocol и имитацию TDLib. Для проверки загрузки настоящей библиотеки задайте `PINGVELA_TDLIB_PATH` перед `swift test`. Тест выполняет только `getAuthorizationState` и не входит в аккаунт.
+Тесты используют URLProtocol и имитацию TDLib. Для проверки загрузки настоящей библиотеки задайте `GLOM_TDLIB_PATH` перед `swift test`. Тест выполняет только `getAuthorizationState` и не входит в аккаунт.
 
 ## Вложения и обновления
 

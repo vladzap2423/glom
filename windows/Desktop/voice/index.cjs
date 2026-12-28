@@ -52,7 +52,7 @@ async function verify(resources, name, signal, expected = checksums[name]) {
   } catch {
     if (signal?.aborted) throw cancelled()
   }
-  throw new Error('Файлы распознавания речи отсутствуют или повреждены. Переустановите PingVela.')
+  throw new Error('Файлы распознавания речи отсутствуют или повреждены. Переустановите Glom.')
 }
 
 async function transcribe(wavBuffer, { resources, language = 'auto', signal } = {}) {

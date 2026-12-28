@@ -14,7 +14,7 @@ async function fixture(t) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-обновление '))
   t.after(() => fs.rm(tmp, { recursive: true, force: true }))
   const keys = generateKeyPairSync('ed25519')
-  const dir = path.join(tmp, 'Library/Application Support/PingVela-build')
+  const dir = path.join(tmp, 'Library/Application Support/Glom-build')
   const key = path.join(dir, 'windows-setup-ed25519.pem')
   const file = path.join(tmp, 'Установщик 1.exe')
   await fs.mkdir(dir, { recursive: true, mode: 0o700 })

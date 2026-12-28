@@ -1,12 +1,12 @@
 import SwiftUI
-import PingVela
+import Glom
 
 // Isolated UI smoke test. Never loads the profile index or opens a provider.
 @MainActor func historyCheck(_ hub: Hub) {
   Task {
     do {
       try await Task.sleep(for: .milliseconds(500))
-      guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.title == "PingVela" }) else { exit(2) }
+      guard let window = NSApp.mainWindow ?? NSApp.windows.first(where: { $0.title == "Glom" }) else { exit(2) }
       let profile = Profile(id: UUID(), service: .max, name: "Тест")
       let session = Session(profile, fresh: false)
       let chat = #"{"key":"fixture","id":"1","source":"MAX","account":"fixture","title":"Тест истории","hasGap":false,"unread":0,"lastId":"99","lastTime":99}"#
@@ -18,7 +18,7 @@ import PingVela
       }
       let recent = try JSONSerialization.data(withJSONObject: Array(rows.suffix(50)))
       let older = try JSONSerialization.data(withJSONObject: Array(rows.prefix(51)))
-      let api = PingVela(transport: LocalTransport { path, data in
+      let api = Glom(transport: LocalTransport { path, data in
         if path.hasSuffix("messages") {
           let input = try JSONSerialization.jsonObject(with: data) as? [String:Any]
           if let cursor = input?["before"] as? [String:Int] {
@@ -30,7 +30,7 @@ import PingVela
         }
         if path.hasSuffix("raft") { return Data(#"{"text":""}"#.utf8) }
         if path.hasSuffix("markRead") || path.hasSuffix("send") { exit(6) }
-        throw PingVelaError("FIXTURE")
+        throw GlomError("FIXTURE")
       })
       final class Probe { var top = -1; var offset: CGFloat = 0 }
       let probe = Probe()

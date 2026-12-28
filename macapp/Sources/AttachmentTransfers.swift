@@ -1,5 +1,5 @@
 import AppKit
-import PingVela
+import Glom
 import SwiftUI
 
 enum AttachmentTransfer {
@@ -13,12 +13,12 @@ enum AttachmentTransfer {
     defer { try? fm.removeItem(at: dir) }
     let partial = dir.appendingPathComponent("attachment")
     guard fm.createFile(atPath: partial.path, contents: nil, attributes: [.posixPermissions: 0o600])
-    else { throw PingVelaError("TRANSFER_STORAGE") }
+    else { throw GlomError("TRANSFER_STORAGE") }
     let file = try FileHandle(forUpdating: partial)
     do {
       let count = try await write(file)
       guard count > 0, try file.seekToEnd() == UInt64(count) else {
-        throw PingVelaError("TRANSFER_INCOMPLETE")
+        throw GlomError("TRANSFER_INCOMPLETE")
       }
       try file.synchronize()
       try file.close()
@@ -39,8 +39,8 @@ enum AttachmentTransfer {
     let file = try FileHandle(forReadingFrom: url)
     defer { try? file.close() }
     let size = try file.seekToEnd()
-    guard size > 0 else { throw PingVelaError("EMPTY_FILE") }
-    guard size <= 256 << 20 else { throw PingVelaError("TOO_LARGE") }
+    guard size > 0 else { throw GlomError("EMPTY_FILE") }
+    guard size <= 256 << 20 else { throw GlomError("TOO_LARGE") }
     try file.seek(toOffset: 0)
     _ = try await direct.uploadStream(key: key, name: url.lastPathComponent, source: file,
       size: Int64(size), caption: caption, reply: reply, kind: kind)
@@ -94,7 +94,7 @@ enum AttachmentTransfer {
       try await AttachmentTransfer.save(to: url) {
         try await direct.downloadStream(key: key, id: id, destination: $0, index: index)
       }
-    } catch let error as PingVelaError where error.code == "DOWNLOAD_INTERRUPTED" {
+    } catch let error as GlomError where error.code == "DOWNLOAD_INTERRUPTED" {
       if let list = try? await direct.listTransfers(), client === direct, stamp == generation {
         for item in list where item.direction == "download" && item.state == "paused"
           && item.key == key && item.id == id && (item.index ?? 0) == index
@@ -109,21 +109,21 @@ enum AttachmentTransfer {
   func act(_ job: TransferStatus, via direct: GoBridgeTransport, url: URL?) async throws {
     let id = job.transferId
     guard client === direct, let job = jobs.first(where: { $0.transferId == id && $0.key == job.key }),
-      busy.insert(id).inserted else { throw PingVelaError("TRANSFER_BUSY") }
+      busy.insert(id).inserted else { throw GlomError("TRANSFER_BUSY") }
     let stamp = generation
     defer { if stamp == generation { busy.remove(id) } }
     if let url {
-      guard !unconfirmed.contains(id) else { throw PingVelaError("SEND_UNCONFIRMED") }
+      guard !unconfirmed.contains(id) else { throw GlomError("SEND_UNCONFIRMED") }
       switch (job.direction, job.state) {
       case ("upload", "staging"):
-        guard job.name == url.lastPathComponent else { throw PingVelaError("TRANSFER_PREFIX_MISMATCH") }
+        guard job.name == url.lastPathComponent else { throw GlomError("TRANSFER_PREFIX_MISMATCH") }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         do {
           _ = try await direct.resumeUpload(transferId: id, source: file)
-        } catch let error as PingVelaError where error.code == "SEND_UNCONFIRMED" {
+        } catch let error as GlomError where error.code == "SEND_UNCONFIRMED" {
           // A receipt may have been lost. Do not offer a second send.
           if client === direct, stamp == generation { unconfirmed.insert(id) }
           throw error
@@ -132,7 +132,7 @@ enum AttachmentTransfer {
         try await AttachmentTransfer.save(to: url) {
           try await direct.resumeDownload(transferId: id, destination: $0)
         }
-      default: throw PingVelaError("TRANSFER_STATE")
+      default: throw GlomError("TRANSFER_STATE")
       }
     } else {
       try await direct.discardTransfer(transferId: id)
@@ -206,9 +206,9 @@ struct RecoveredAttachments: View {
       do {
         try await shelf.act(job, via: direct, url: url)
         if url != nil && job.direction == "upload" { refresh() }
-      } catch let error as PingVelaError where ["TRANSFER_PREFIX_MISMATCH", "TRANSFER_INCOMPLETE"].contains(error.code) {
+      } catch let error as GlomError where ["TRANSFER_PREFIX_MISMATCH", "TRANSFER_INCOMPLETE"].contains(error.code) {
         problem = "Файл изменился. Выберите исходный файл."
-      } catch let error as PingVelaError where error.code == "SEND_UNCONFIRMED" {
+      } catch let error as GlomError where error.code == "SEND_UNCONFIRMED" {
         problem = nil
       } catch {
         problem = "Не удалось завершить передачу. Проверьте файл и подключение."

@@ -94,7 +94,7 @@ struct AgentSettings: View {
             })
         )
         .disabled(access.authorizing)
-        Toggle("Запускать MCP при открытии PingVela", isOn: Binding(
+        Toggle("Запускать MCP при открытии Glom", isOn: Binding(
           get: { access.policy.autoStart },
           set: { value in Task { await access.setAutoStart(value) } }))
           .disabled(access.authorizing || (!access.policy.autoStart &&
@@ -235,10 +235,10 @@ struct AgentSettings: View {
     guard access.enabled else { return }
     Task {
       guard let token = await access.export(id: client.id) else { return }
-      let path = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/PingVelaMCP").path
+      let path = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/GlomMCP").path
       let object: [String: Any] = [
         "mcpServers": [
-          "pingvela": ["command": path, "env": ["PINGVELA_MCP_TOKEN": token.base64EncodedString()]]
+          "glom": ["command": path, "env": ["GLOM_MCP_TOKEN": token.base64EncodedString()]]
         ]
       ]
       guard

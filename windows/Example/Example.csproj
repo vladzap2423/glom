@@ -7,7 +7,7 @@
     <RestoreSources>$(MSBuildThisFileDirectory)../packages</RestoreSources>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="PingVela" Version="1.0.0-rc.2" />
+    <PackageReference Include="Glom" Version="1.0.0-rc.2" />
     <None Include="host.mjs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

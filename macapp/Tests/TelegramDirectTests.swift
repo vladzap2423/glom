@@ -1,8 +1,8 @@
 import AppKit
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class TelegramDirectTests: XCTestCase {
   func testRouteIsPerProfileAndPreservesLegacyDatabase() throws {
@@ -92,7 +92,7 @@ private struct RejectedLogin: MobileBridgeClient {
   let reason: String
 
   func call(_ operation: String, inputJSON: String) throws -> String {
-    guard operation == "auth" else { throw PingVelaError("UNEXPECTED_CALL") }
+    guard operation == "auth" else { throw GlomError("UNEXPECTED_CALL") }
     return #"{"step":"\#(step)","error":"\#(reason)","note":"private-text"}"#
   }
   func close() {}

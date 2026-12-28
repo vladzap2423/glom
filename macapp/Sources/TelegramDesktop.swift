@@ -1,8 +1,8 @@
 import CoreImage.CIFilterBuiltins
 import ImageIO
-import PingVela
-import PingVelaDirect
-import PingVelaTelegram
+import Glom
+import GlomDirect
+import GlomTelegram
 import Security
 import SwiftUI
 
@@ -47,7 +47,7 @@ enum TelegramDesktop {
     if status == errSecDuplicateItem {
       status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
     }
-    guard status == errSecSuccess else { throw PingVelaError("TELEGRAM_KEYCHAIN") }
+    guard status == errSecSuccess else { throw GlomError("TELEGRAM_KEYCHAIN") }
   }
 
   enum Connection {
@@ -61,7 +61,7 @@ enum TelegramDesktop {
     do {
       let info = try db.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
       guard info.isDirectory == true, info.isSymbolicLink != true else {
-        throw PingVelaError("TELEGRAM_STORAGE")
+        throw GlomError("TELEGRAM_STORAGE")
       }
       return true
     } catch let error as NSError where error.domain == NSCocoaErrorDomain &&
@@ -72,7 +72,7 @@ enum TelegramDesktop {
 
   static func open(profileID: UUID, root: URL, key: Data) throws -> Connection {
     guard supported, let frameworks = Bundle.main.privateFrameworksURL else {
-      throw PingVelaError("TELEGRAM_PLATFORM")
+      throw GlomError("TELEGRAM_PLATFORM")
     }
     var request = query
     request[kSecReturnData as String] = true
@@ -80,11 +80,11 @@ enum TelegramDesktop {
     guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
       let data = result as? Data,
       let credentials = try? JSONDecoder().decode(Credentials.self, from: data)
-    else { throw PingVelaError("TELEGRAM_KEYCHAIN") }
+    else { throw GlomError("TELEGRAM_KEYCHAIN") }
     let profile = root.appendingPathComponent(profileID.uuidString.lowercased())
     let library = frameworks.appendingPathComponent("libtdjson.dylib")
     if try !usesLegacyDatabase(profile) {
-      guard let id = Int32(exactly: credentials.id) else { throw PingVelaError("TELEGRAM_API_INVALID") }
+      guard let id = Int32(exactly: credentials.id) else { throw GlomError("TELEGRAM_API_INVALID") }
       return .direct(try .openTelegram(directory: root, slot: profileID, key: key,
         library: library, apiID: id, apiHash: credentials.hash))
     }

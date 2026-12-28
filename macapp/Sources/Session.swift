@@ -1,8 +1,8 @@
 import OSLog
 import Combine
-import PingVelaTelegram
-import PingVela
-import PingVelaDirect
+import GlomTelegram
+import Glom
+import GlomDirect
 import SwiftUI
 
 enum Service: String, Codable, CaseIterable {
@@ -19,9 +19,14 @@ struct Profile: Identifiable, Codable, Equatable {
   var userNamed: Bool? = nil
 }
 enum Local {
-  static let root = FileManager.default.urls(
-    for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(
-      "io.pingvela.mac", isDirectory: true)
+  static let root: URL = {
+    let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    let legacy = base.appendingPathComponent("io.pingvela.mac", isDirectory: true)
+    if FileManager.default.fileExists(atPath: legacy.appendingPathComponent("profiles.json").path) {
+      return legacy
+    }
+    return base.appendingPathComponent("io.glom.mac", isDirectory: true)
+  }()
   static let index = root.appendingPathComponent("profiles.json")
   static func keys() throws -> KeychainMasterKey {
     try KeychainMasterKey(service: "io.pingvela.mac.profiles.v1")
@@ -34,9 +39,9 @@ enum Local {
     try prepare()
     let store = try keys()
     guard let key = try (new ? store.loadOrCreate(profile.id) : store.load(profile.id)) else {
-      throw PingVelaError("KEY_MISSING")
+      throw GlomError("KEY_MISSING")
     }
-    guard let provider = profile.service.provider else { throw PingVelaError("INVALID_PROVIDER") }
+    guard let provider = profile.service.provider else { throw GlomError("INVALID_PROVIDER") }
     return try .openMobile(
       provider: provider, directory: root, slot: profile.id, key: key)
   }
@@ -44,7 +49,7 @@ enum Local {
     try prepare()
     let store = try keys()
     guard let key = try (new ? store.loadOrCreate(profile.id) : store.load(profile.id)) else {
-      throw PingVelaError("KEY_MISSING")
+      throw GlomError("KEY_MISSING")
     }
     return try TelegramDesktop.open(profileID: profile.id, root: root, key: key)
   }
@@ -341,7 +346,7 @@ enum Local {
 
   // Read only the identity of this SDK slot. Neither form input nor contact
   // numbers are trusted as account metadata. Never write it into profiles.json.
-  private func loadAccountPhone(_ api: PingVela) {
+  private func loadAccountPhone(_ api: Glom) {
     guard !fresh, !closed, !needsLink else { return }
     phoneLookup?.cancel()
     let stamp = generation
@@ -362,14 +367,14 @@ enum Local {
   var accepted: (() -> Void)?
   var disconnected: ((UUID) -> Void)?
   var reauthorize: ((UUID) -> Void)?
-  var snapshot: (([Chat], Bool, Bool, PingVela) -> Void)?
+  var snapshot: (([Chat], Bool, Bool, Glom) -> Void)?
   var fresh: Bool
   let transfers = TransferShelf()
   var transport: GoBridgeTransport?
   var telegram: TelegramTransport?
   #if DEBUG
-  var previewAPI: PingVela?
-  func preparePreview(api: PingVela, number: String) throws {
+  var previewAPI: Glom?
+  func preparePreview(api: Glom, number: String) throws {
     previewAPI = api
     voiceInbox.stop()
     auth = try JSONDecoder().decode(AuthState.self, from: Data(#"{"step":"ready"}"#.utf8))
@@ -377,12 +382,12 @@ enum Local {
     confirmedOnline = true
   }
   #endif
-  var api: PingVela? {
+  var api: Glom? {
     #if DEBUG
     if let previewAPI { return previewAPI }
     #endif
-    if let telegram { return PingVela(transport: telegram).scoped(to: profile.id) }
-    return transport.map { PingVela(transport: $0).scoped(to: profile.id) }
+    if let telegram { return Glom(transport: telegram).scoped(to: profile.id) }
+    return transport.map { Glom(transport: $0).scoped(to: profile.id) }
   }
   @Published private var restoring = false
   @Published private var cachedMAX = false
@@ -419,7 +424,7 @@ enum Local {
       let state = (connected ? (heartbeat == true ? "ONLINE_CONFIRMED" : "ONLINE") : "OFFLINE") + (code.map { " last=" + $0 } ?? "")
       if lastConnection != state {
         lastConnection = state
-        Logger(subsystem: "io.pingvela.mac", category: "Connection").notice(
+        Logger(subsystem: "io.glom.mac", category: "Connection").notice(
           "MAX state: \(state, privacy: .public)")
       }
       return
@@ -441,7 +446,7 @@ enum Local {
     if lastConnection != label {
       lastConnection = label
       let code = states[label] == nil ? "UNKNOWN" : label
-      Logger(subsystem: "io.pingvela.mac", category: "Connection").notice(
+      Logger(subsystem: "io.glom.mac", category: "Connection").notice(
         "WhatsApp status: \(code,privacy:.public)")
     }
   }
@@ -623,7 +628,7 @@ enum Local {
       } catch {
         guard !Task.isCancelled else { return }
         if op == .answer { auth = previous }
-        let reason = (error as? PingVelaError)?.code
+        let reason = (error as? GlomError)?.code
         if profile.service == .tg {
           self.error = TelegramDesktop.loginError(reason)
           return
@@ -748,7 +753,7 @@ enum Local {
   }
   // Patch only known rows. New chats, page boundaries and gaps require a new snapshot.
   // Never reuse a response if an explicit refresh or local removal overtook the read.
-  func applyUpdates(_ batch: ChangeBatch, api: PingVela) async -> Bool {
+  func applyUpdates(_ batch: ChangeBatch, api: Glom) async -> Bool {
     guard !closed, !fresh, ready, !offline, !needsLink, profile.service != .tg,
           activeReload == nil, !Task.isCancelled,
           let keys = batch.affectedChatKeys, !keys.isEmpty else { return false }
@@ -772,7 +777,7 @@ enum Local {
     return true
   }
 
-  func sync(_ api: PingVela) {
+  func sync(_ api: Glom) {
     watch?.cancel()
     watch = Task { [weak self] in
       var cursor: String?

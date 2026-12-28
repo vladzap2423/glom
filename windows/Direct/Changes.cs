@@ -1,4 +1,4 @@
-namespace PingVela.Direct;
+namespace Glom.Direct;
 
 public sealed record ChangeEvent(string Kind, string? Key);
 public sealed record ChangeBatch(string Cursor, bool Changed, bool Reset, ChangeEvent[] Events)
@@ -37,10 +37,10 @@ public sealed partial class DirectClient
     public async Task<ChangeBatch> ChangeBatchAsync(string? since = null, int waitMs = 0,
         CancellationToken cancellationToken = default)
     {
-        if (waitMs is < 0 or > 20000) throw new PingVelaException("INVALID_INPUT");
+        if (waitMs is < 0 or > 20000) throw new GlomException("INVALID_INPUT");
         var batch = await CallAsync<BatchResponse>("changes", new { since, waitMs, details = true },
             cancellationToken).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(batch.Cursor)) throw new PingVelaException("INVALID_RESPONSE");
+        if (string.IsNullOrWhiteSpace(batch.Cursor)) throw new GlomException("INVALID_RESPONSE");
         if (!batch.Changed) return new ChangeBatch(batch.Cursor, false, batch.Reset == true, []);
         if (batch.Reset != false || batch.Events is not { Length: > 0 and <= ChangeBatch.MaxEvents } ||
             !batch.Events.All(IsKnownChange))
@@ -59,17 +59,17 @@ public sealed partial class DirectClient
     public async Task<Chat[]> ChatsByKeysAsync(IReadOnlyCollection<string> keys,
         CancellationToken cancellationToken = default)
     {
-        if (keys is null || keys.Count is < 1 or > ChangeBatch.MaxChatKeys) throw new PingVelaException("INVALID_INPUT");
+        if (keys is null || keys.Count is < 1 or > ChangeBatch.MaxChatKeys) throw new GlomException("INVALID_INPUT");
         var requested = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in keys)
             if (string.IsNullOrWhiteSpace(key) || System.Text.Encoding.UTF8.GetByteCount(key) > 2048 || !requested.Add(key))
-                throw new PingVelaException("INVALID_INPUT");
+                throw new GlomException("INVALID_INPUT");
 
         var chats = await CallAsync<Chat[]>("chats", new { keys = requested, take = requested.Count },
             cancellationToken).ConfigureAwait(false);
         foreach (var chat in chats)
             if (chat == null || !requested.Remove(chat.Key))
-                throw new PingVelaException("INVALID_RESPONSE");
+                throw new GlomException("INVALID_RESPONSE");
         return chats;
     }
 }

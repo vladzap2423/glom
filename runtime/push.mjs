@@ -7,8 +7,8 @@ export function fcmWake({ project, registration, accessToken, fetch: post = glob
     throw TypeError("Invalid FCM config");
   const url = "https://fcm.googleapis.com/v1/projects/"+project+"/messages:send";
   const body = JSON.stringify({ message: { token: registration,
-    android: { collapse_key: "pingvela", priority:"NORMAL", ttl:"300s" },
-    data: { pingvela:"sync" } } });
+    android: { collapse_key: "glom", priority:"NORMAL", ttl:"300s" },
+    data: { glom:"sync" } } });
   return async signal => {
     const token = await accessToken();
     signal.throwIfAborted();
@@ -33,7 +33,7 @@ export function apnsWake({ topic, registration, providerToken, sandbox = false }
         const req = client.request({
           ":method":"POST",":path":"/3/device/"+registration,
           authorization, "apns-topic":topic, "apns-push-type":"background",
-          "apns-priority":"5", "apns-collapse-id":"pingvela",
+          "apns-priority":"5", "apns-collapse-id":"glom",
         },{signal});
         req.once("error",reject);
         req.once("response",headers=>{

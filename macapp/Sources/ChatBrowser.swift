@@ -1,10 +1,10 @@
-import PingVela
+import Glom
 import SwiftUI
 
 struct ChatBrowser: View {
   @EnvironmentObject private var hub: Hub
   @ObservedObject var s: Session
-  let api: PingVela
+  let api: Glom
   @Binding var width: ChatWidth
   let icons: Bool
   let editName: (Chat) -> Void

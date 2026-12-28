@@ -49,7 +49,7 @@ async function removalList(dir, prefix = '$RemoveFrom') {
 }
 
 export async function installer({ dir, version, output, icon, omittedLocales = [], delta }) {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Недопустимая версия PingVela')
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Недопустимая версия Glom')
   for (const file of [dir, icon, output]) {
     if (!path.isAbsolute(file) || /[\r\n"$]/.test(file)) throw new Error('Недопустимый путь NSIS')
   }
@@ -61,7 +61,7 @@ export async function installer({ dir, version, output, icon, omittedLocales = [
     process.env.NSIS_PLUGINSDIR ||
     path.join(await cached('nsis-resources-', 'plugins/x86-unicode/nsProcess.dll'), 'plugins/x86-unicode')
   await Promise.all([
-    access(path.join(dir, 'PingVela.exe')),
+    access(path.join(dir, 'Glom.exe')),
     access(icon),
     access(path.join(plugins, 'nsProcess.dll')),
   ])

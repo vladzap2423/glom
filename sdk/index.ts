@@ -114,7 +114,7 @@ export type Transport = <K extends keyof Operations>(
   operation: K, input: Operations[K]["input"], accountId?: string
 ) => Promise<Operations[K]["output"]>;
 
-export class PingVelaAccounts {
+export class GlomAccounts {
   constructor(private readonly request: Transport) {}
   devices() { return this.request("devices", {}); }
   issueDevice(options: Operations["issueDevice"]["input"]) { return this.request("issueDevice", options); }
@@ -129,12 +129,12 @@ export class PingVelaAccounts {
   create(source: Source) { return this.request("create", { source }); }
   account(id: string) {
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
-      throw new PingVelaError("INVALID_ACCOUNT");
-    return new PingVela((op, input) => this.request(op, input, id.toLowerCase()));
+      throw new GlomError("INVALID_ACCOUNT");
+    return new Glom((op, input) => this.request(op, input, id.toLowerCase()));
   }
 }
 
-export class PingVela {
+export class Glom {
   constructor(private readonly request: Transport) {}
   capabilities(key: string) { return this.request("capabilities", { key }); }
   command(key: string, request: Command) { return this.request("command", { key, request }); }
@@ -171,10 +171,10 @@ export class PingVela {
   send(message: Operations["send"]["input"]) { return this.request("send", message); }
 }
 
-export class PingVelaError extends Error {
+export class GlomError extends Error {
   constructor(readonly code: string, readonly status = 0) {
     super(code);
-    this.name = "PingVelaError";
+    this.name = "GlomError";
   }
 }
 
@@ -193,7 +193,7 @@ export function httpTransport({ baseUrl, token, fetch: fetcher = globalThis.fetc
       url.username || url.password || url.search || url.hash ||
       !token.trim() || !Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 ||
       timeoutMs > 2147483647) {
-    throw new PingVelaError("INVALID_CONFIG");
+    throw new GlomError("INVALID_CONFIG");
   }
   const base = url.href.replace(/\/+$/, "");
   return async (operation, input, accountId) => {
@@ -212,7 +212,7 @@ export function httpTransport({ baseUrl, token, fetch: fetcher = globalThis.fetc
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new PingVelaError(typeof result?.error === "string" ? result.error : "HTTP_ERROR", response.status);
+        throw new GlomError(typeof result?.error === "string" ? result.error : "HTTP_ERROR", response.status);
       }
       const value = result?.data;
       const valid = operation === "changes" ? typeof value?.cursor === "string" && typeof value.changed === "boolean"
@@ -228,12 +228,12 @@ export function httpTransport({ baseUrl, token, fetch: fetcher = globalThis.fetc
         : operation === "auth" ? !!value && typeof value === "object" && !Array.isArray(value)
         : Array.isArray(value);
       if (!valid)
-        throw new PingVelaError("INVALID_RESPONSE", response.status);
+        throw new GlomError("INVALID_RESPONSE", response.status);
       return result.data;
     } catch (error) {
-      if (controller.signal.aborted) throw new PingVelaError("TIMEOUT");
-      if (error instanceof PingVelaError) throw error;
-      throw new PingVelaError("NETWORK_ERROR");
+      if (controller.signal.aborted) throw new GlomError("TIMEOUT");
+      if (error instanceof GlomError) throw error;
+      throw new GlomError("NETWORK_ERROR");
     } finally {
       clearTimeout(timer);
     }
@@ -250,7 +250,7 @@ export function mediaBytes({ base64 }: { base64: string }): Uint8Array {
 }
 
 export function mediaBase64(bytes: Uint8Array): string {
-  if (bytes.length > 24 * 1024 * 1024) throw new PingVelaError("TOO_LARGE", 413);
+  if (bytes.length > 24 * 1024 * 1024) throw new GlomError("TOO_LARGE", 413);
   const parts: string[] = [];
   for (let i = 0; i < bytes.length; i += 16384)
     parts.push(String.fromCharCode(...bytes.subarray(i, i + 16384)));

@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 import formats from "../tricore/media.cjs";
 import content from "../tricore/content.cjs";
 
@@ -14,18 +14,18 @@ export function fileName(name) {
 }
 
 export async function upload(core, { key, name, base64, caption, reply, kind, duration }) {
-  if (base64.length > uploadLimit - 65536) throw new PingVelaError("TOO_LARGE", 413);
+  if (base64.length > uploadLimit - 65536) throw new GlomError("TOO_LARGE", 413);
   const bytes = Buffer.from(base64, "base64");
-  if (!bytes.length || bytes.toString("base64") !== base64) throw new PingVelaError("INVALID_INPUT", 400);
+  if (!bytes.length || bytes.toString("base64") !== base64) throw new GlomError("INVALID_INPUT", 400);
   let info;
   try { info = formats.media(name, kind, duration); }
-  catch { throw new PingVelaError("INVALID_MEDIA", 400); }
-  if (info.kind === "voice" && !formats.checkVoice(bytes)) throw new PingVelaError("INVALID_VOICE", 400);
+  catch { throw new GlomError("INVALID_MEDIA", 400); }
+  if (info.kind === "voice" && !formats.checkVoice(bytes)) throw new GlomError("INVALID_VOICE", 400);
   if (["sticker","animation"].includes(info.kind)) {
     try { formats.validateUpload(bytes,info.kind,caption ?? ""); }
-    catch { throw new PingVelaError("INVALID_MEDIA",400); }
+    catch { throw new GlomError("INVALID_MEDIA",400); }
   }
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-upload-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-upload-"));
   try {
     const file = join(dir, name);
     await writeFile(file, bytes, { mode: 0o600, flag: "wx" });
@@ -37,16 +37,16 @@ export async function upload(core, { key, name, base64, caption, reply, kind, du
 }
 
 export async function album(core, key, files) {
-  const dir = await mkdtemp(join(tmpdir(), "pingvela-album-"));
+  const dir = await mkdtemp(join(tmpdir(), "glom-album-"));
   try {
     let total = 0;
     const paths = [];
     for (const { name, base64 } of files) {
-      if (!fileName(name) || base64.length > uploadLimit - 65536) throw new PingVelaError("INVALID_INPUT",400);
+      if (!fileName(name) || base64.length > uploadLimit - 65536) throw new GlomError("INVALID_INPUT",400);
       const bytes = Buffer.from(base64,"base64");
-      if (!bytes.length || bytes.toString("base64") !== base64) throw new PingVelaError("INVALID_INPUT",400);
+      if (!bytes.length || bytes.toString("base64") !== base64) throw new GlomError("INVALID_INPUT",400);
       total += bytes.length;
-      if (total > content.maxBytes) throw new PingVelaError("TOO_LARGE",413);
+      if (total > content.maxBytes) throw new GlomError("TOO_LARGE",413);
       const path = join(dir, paths.length + "-" + name);
       await writeFile(path,bytes,{mode:0o600,flag:"wx"});
       paths.push(path);

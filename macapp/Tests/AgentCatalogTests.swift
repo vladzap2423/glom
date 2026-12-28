@@ -1,8 +1,8 @@
 import Foundation
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 private final class CatalogFixture: @unchecked Sendable {
   private let chats: [[String: Any]]
@@ -17,7 +17,7 @@ private final class CatalogFixture: @unchecked Sendable {
   func request(path: String, body: Data) async throws -> Data {
     guard path == "v1/chats",
       let input = try JSONSerialization.jsonObject(with: body) as? [String: Int]
-    else { throw PingVelaError("UNEXPECTED_OPERATION") }
+    else { throw GlomError("UNEXPECTED_OPERATION") }
     let offset = input["offset"] ?? 0
     let take = input["take"] ?? 100
     return try JSONSerialization.data(withJSONObject: Array(chats.dropFirst(offset).prefix(take)))
@@ -27,7 +27,7 @@ private final class CatalogFixture: @unchecked Sendable {
 @MainActor final class AgentCatalogTests: XCTestCase {
   func testRefreshReadsBeyondOneHundredAndUsesProfileScopedAliases() async throws {
     let fixture = CatalogFixture(count: 205)
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { path, body in
         try await fixture.request(path: path, body: body)
       })
@@ -50,7 +50,7 @@ private final class CatalogFixture: @unchecked Sendable {
 
   func testRevocationAfterNetworkReadThrowsRevoked() async throws {
     let fixture = CatalogFixture(count: 1)
-    let api = PingVela(
+    let api = Glom(
       transport: LocalTransport { path, body in
         try await fixture.request(path: path, body: body)
       })

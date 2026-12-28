@@ -3,13 +3,13 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 releases="$root/releases"
-base="$releases/PingVela-SDK-Windows-Android-Agent.zip"
-destination="$releases/PingVela-SDK-Windows-Android-macOS-Agent.zip"
-macos="$releases/PingVelaMacSDK"
+base="$releases/Glom-SDK-Windows-Android-Agent.zip"
+destination="$releases/Glom-SDK-Windows-Android-macOS-Agent.zip"
+macos="$releases/GlomMacSDK"
 windows="$releases/WinDirect"
 
-for input in "$base" "$macos/Package.swift" "$macos/PingVelaMobile.xcframework/Info.plist" \
-  "$windows/PingVela.Direct.dll" "$windows/pingvela-direct.exe"; do
+for input in "$base" "$macos/Package.swift" "$macos/GlomMobile.xcframework/Info.plist" \
+  "$windows/Glom.Direct.dll" "$windows/glom-direct.exe"; do
   if [[ ! -f "$input" ]]; then
     echo "Missing required archive input: $input" >&2
     exit 1
@@ -20,11 +20,11 @@ work="$(mktemp -d "$releases/.agent-sdk.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/staging"
 unzip -q "$base" -d "$work/staging"
-cp "$releases/AndroidDirect/pingvela-mobile-lab.aar" "$work/staging/Android/"
+cp "$releases/AndroidDirect/glom-mobile-lab.aar" "$work/staging/Android/"
 cp "$root/scripts/agent-kit-AGENTS.md" "$work/staging/AGENTS.md"
 mkdir -p "$work/staging/macOS" "$work/staging/Windows/Direct"
 cp -R -P "$macos" "$work/staging/macOS/"
-for file in PingVela.Direct.dll PingVela.Direct.deps.json PingVela.Direct.pdb pingvela-direct.exe; do
+for file in Glom.Direct.dll Glom.Direct.deps.json Glom.Direct.pdb glom-direct.exe; do
   cp "$windows/$file" "$work/staging/Windows/Direct/"
 done
 cp "$root/mobile/NOTICES.txt" "$work/staging/Windows/Direct/NOTICES.txt"

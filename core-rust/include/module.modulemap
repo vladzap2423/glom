@@ -1,4 +1,4 @@
-module CPingVelaCore {
-    header "pingvela_core.h"
+module CGlomCore {
+    header "glom_core.h"
     export *
 }

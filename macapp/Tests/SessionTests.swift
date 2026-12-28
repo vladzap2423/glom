@@ -1,8 +1,8 @@
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class Stub: MobileBridgeClient, @unchecked Sendable {
   private let lock = NSLock()
@@ -11,7 +11,7 @@ final class Stub: MobileBridgeClient, @unchecked Sendable {
   func call(_ op: String, inputJSON: String) throws -> String {
     lock.lock()
     defer { lock.unlock() }
-    guard op == "auth", !steps.isEmpty else { throw PingVelaError("STUB") }
+    guard op == "auth", !steps.isEmpty else { throw GlomError("STUB") }
     let input = try JSONSerialization.jsonObject(with: Data(inputJSON.utf8)) as! [String: Any]
     let command = input["op"] as! String
     let fields = input["fields"] as! [String: String]

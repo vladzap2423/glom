@@ -287,7 +287,7 @@ pub extern "C" fn pv_core_abi_version() -> u32 {
 }
 
 /// # Safety
-/// See the pointer, lifetime and threading contract in pingvela_core.h.
+/// See the pointer, lifetime and threading contract in glom_core.h.
 #[no_mangle]
 pub unsafe extern "C" fn pv_core_open(
     path: *const c_char,
@@ -328,7 +328,7 @@ pub unsafe extern "C" fn pv_core_open(
 }
 
 /// # Safety
-/// See the pointer, lifetime and threading contract in pingvela_core.h.
+/// See the pointer, lifetime and threading contract in glom_core.h.
 #[no_mangle]
 pub unsafe extern "C" fn pv_core_call(core: *mut PvCore, request: *const c_char) -> *mut c_char {
     if core.is_null() || request.is_null() {

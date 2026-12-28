@@ -1,6 +1,6 @@
-import PingVela
+import Glom
 import XCTest
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class ChatBrowserTests: XCTestCase {
   private func chat(_ key: String, _ unread: Int, _ last: Int) throws -> Chat {
@@ -98,9 +98,9 @@ final class ChatBrowserTests: XCTestCase {
       }
       if path.hasSuffix("status") { return Data(#"[{"label":"Online","connected":true}]"#.utf8) }
       XCTFail("No message downloads, reads or sends expected")
-      throw PingVelaError("FIXTURE")
+      throw GlomError("FIXTURE")
     }
-    try session.preparePreview(api: PingVela(transport: transport), number: "+12025550100")
+    try session.preparePreview(api: Glom(transport: transport), number: "+12025550100")
     hub.previewSessions([session])
     hub.current = session
     hub.unified = false

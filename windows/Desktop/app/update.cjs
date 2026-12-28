@@ -10,8 +10,8 @@ MCowBQYDK2VwAyEAIrR3WTtnJONKn8SABY1oxCXh3mmMpWGRHsW9NDeOLhw=
 const releaseKey = createPublicKey(`-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA0w7sOtXmsfPDAE/JcONrAo3mvPl2h+Enz0tl9uhy/fQ=
 -----END PUBLIC KEY-----`)
-const product = 'PingVela-Windows-x64'
-const invalid = () => new Error('Не удалось проверить подлинность обновления PingVela.')
+const product = 'Glom-Windows-x64'
+const invalid = () => new Error('Не удалось проверить подлинность обновления Glom.')
 
 function versionParts(version) {
   if (typeof version !== 'string' || !/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(version))
@@ -78,7 +78,7 @@ async function verify(file, currentVersion, online = false, from) {
   } catch {
     throw invalid()
   }
-  throw new Error('Выберите более новую версию PingVela.')
+  throw new Error('Выберите более новую версию Glom.')
 }
 
 module.exports = { verify, digest, payload, publisher, releaseKey, newer, validSignature }

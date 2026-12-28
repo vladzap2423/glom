@@ -5,7 +5,7 @@ const entry = fileURLToPath(new URL("./adapter-process.cjs", import.meta.url));
 
 export function launchAdapter(config) {
   const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("PINGVELA_")),
+    Object.entries(process.env).filter(([name]) => !/^(GLOM|PINGVELA)_/i.test(name)),
   );
   const child = fork(entry, [], {
     env,

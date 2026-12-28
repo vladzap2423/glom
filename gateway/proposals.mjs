@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PingVelaError } from "@pingvela/sdk";
+import { GlomError } from "@glom/sdk";
 
 const pending = new WeakMap();
 function current(runtime) {
@@ -24,11 +24,11 @@ export function proposals(runtime) {
 export async function decide(runtime,id,approve,send) {
   const items = current(runtime);
   const item = items.get(id);
-  if (!item) throw new PingVelaError("UNKNOWN_PROPOSAL",404);
+  if (!item) throw new GlomError("UNKNOWN_PROPOSAL",404);
   // Consume before any await, including policy reads. An uncertain send is never retried.
   items.delete(id);
   if (!approve) return {note:"Отклонено"};
   const {account,key,text,reply,expires} = item.data;
-  if (!await item.authorize() || Date.now() >= expires) throw new PingVelaError("REVOKED",403);
+  if (!await item.authorize() || Date.now() >= expires) throw new GlomError("REVOKED",403);
   return send("send",{key,text,...(reply && {reply})},account);
 }

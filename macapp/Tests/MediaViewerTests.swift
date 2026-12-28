@@ -1,7 +1,7 @@
-import PingVela
+import Glom
 import XCTest
 
-@testable import PingVelaMac
+@testable import GlomMac
 
 final class MediaViewerTests: XCTestCase {
   func testPreviewOnlyForSmallNonTransientVideosWithKnownSize() throws {

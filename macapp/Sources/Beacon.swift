@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import PingVela
+import Glom
 
 /// A follow-up belongs to one account and one head of a conversation.
 /// No messages, names or raw provider identifiers are copied to preferences.
@@ -101,7 +101,7 @@ struct BeaconStore {
 }
 
 struct BeaconPreview {
-  static func load(_ api: PingVela, key: String, after cutoff: Int64?) async throws -> [Message] {
+  static func load(_ api: Glom, key: String, after cutoff: Int64?) async throws -> [Message] {
     let messages = try await api.messages(key: key, take: 6, localOnly: true)
     try Task.checkCancellation()
     return messages.filter { $0.key == key && $0.time > (cutoff ?? Int64.min) }

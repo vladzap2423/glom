@@ -1,6 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import Foundation
-import PingVela
+import Glom
 
 /// Drives the same login sheet and SDK transport as production, with no
 /// network or real credentials. Never included in a signed device build.
@@ -14,10 +14,10 @@ actor LoginFixture {
 
     private init(profile: Profile) { self.profile = profile }
 
-    static func client(for profile: Profile) -> PingVela? {
+    static func client(for profile: Profile) -> Glom? {
         guard ProcessInfo.processInfo.arguments.contains("--login-fixtures") else { return nil }
         let fixture = LoginFixture(profile: profile)
-        return PingVela(transport: LocalTransport { path, input in
+        return Glom(transport: LocalTransport { path, input in
             try await fixture.reply(path, input: input)
         }).scoped(to: profile.id)
     }
@@ -27,14 +27,14 @@ actor LoginFixture {
         case "changes": return Data(#"{"cursor":"a","changed":false}"#.utf8)
         case "chats", "status": return Data("[]".utf8)
         case "auth": break
-        default: throw PingVelaError("TEST_READ_ONLY")
+        default: throw GlomError("TEST_READ_ONLY")
         }
         let request = try JSONSerialization.jsonObject(with: input) as? [String:Any]
         let fields = request?["fields"] as? [String:String]
         if request?["op"] as? String == "begin" {
             if fields?["method"] == "cancel" { active = false }
             else if fields?["phone"] != nil {
-                guard !active else { throw PingVelaError("DUPLICATE_REQUEST") }
+                guard !active else { throw GlomError("DUPLICATE_REQUEST") }
                 active = true
                 verified = false
                 resent = false
@@ -42,7 +42,7 @@ actor LoginFixture {
             }
         } else if request?["op"] as? String == "poll" {
             polls += 1
-            if polls == 2 { throw PingVelaError("TRANSIENT") }
+            if polls == 2 { throw GlomError("TRANSIENT") }
             if polls >= 3 && ProcessInfo.processInfo.arguments.contains("--finish-pairing") {
                 return Data(#"{"step":"ready"}"#.utf8)
             }
@@ -50,7 +50,7 @@ actor LoginFixture {
         guard active else { return Data(#"{"step":"phone","canQr":true}"#.utf8) }
         if profile.service == .max {
             if fields?["captchaToken"] == "local-fixture" {
-                guard !verified else { throw PingVelaError("DUPLICATE_VERIFICATION") }
+                guard !verified else { throw GlomError("DUPLICATE_VERIFICATION") }
                 if ProcessInfo.processInfo.arguments.contains("--verification-rejected") {
                     active = false
                     return Data(#"{"step":"phone","error":"MAX_VERIFY"}"#.utf8)
@@ -58,13 +58,13 @@ actor LoginFixture {
                 verified = true
                 // The provider accepted the request but the bridge response was lost.
                 // One status check must recover it without issuing a second request.
-                throw PingVelaError("RESPONSE_LOST")
+                throw GlomError("RESPONSE_LOST")
             }
             guard verified else {
                 return Data(#"{"step":"max-verify","verificationUrl":"fixture://max-login"}"#.utf8)
             }
             if fields?["resend"] == "true" {
-                guard !resent, fields?.count == 1 else { throw PingVelaError("DUPLICATE_REQUEST") }
+                guard !resent, fields?.count == 1 else { throw GlomError("DUPLICATE_REQUEST") }
                 resent = true
             }
             if resent && fields?["code"] == "023456" { needsPassword = true }

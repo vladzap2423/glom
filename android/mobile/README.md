@@ -1,10 +1,10 @@
-# PingVela Direct для Android API 26+
+# Glom Direct для Android API 26+
 
-Положите pingvela-mobile-*.aar в app/libs. Архив включает Java SDK, KeystoreMasterKey и нативный модуль Go для arm64-v8a и x86_64. Дополнительный JAR PingVela не нужен. В app/build.gradle.kts подключите `implementation(files("libs/pingvela-mobile-1.0.0-rc.2.aar"))`. В манифесте укажите `android.permission.INTERNET`. Для Telegram через Go-мост дополнительно упакуйте TDLib в приложение.
+Положите glom-mobile-*.aar в app/libs. Архив включает Java SDK, KeystoreMasterKey и нативный модуль Go для arm64-v8a и x86_64. Дополнительный JAR Glom не нужен. В app/build.gradle.kts подключите `implementation(files("libs/glom-mobile-1.0.0-rc.2.aar"))`. В манифесте укажите `android.permission.INTERNET`. Для Telegram через Go-мост дополнительно упакуйте TDLib в приложение.
 
 ```java
 UUID slot = UUID.fromString(savedSlot);
-byte[] key = new io.pingvela.secure.KeystoreMasterKey(context).loadOrCreate(slot);
+byte[] key = new io.glom.secure.KeystoreMasterKey(context).loadOrCreate(slot);
 GoBridgeTransport transport;
 try {
     transport = GoBridgeTransport.open("MAX", context.getNoBackupFilesDir(), slot, key);
@@ -12,8 +12,8 @@ try {
     Arrays.fill(key, (byte) 0);
 }
 try {
-    PingVela api = new PingVela(transport).account(slot);
-    Models.AuthState state = api.auth(slot, PingVela.AuthOp.BEGIN, Collections.emptyMap());
+    Glom api = new Glom(transport).account(slot);
+    Models.AuthState state = api.auth(slot, Glom.AuthOp.BEGIN, Collections.emptyMap());
     // Здесь выполняются опрос состояния входа и работа с чатами.
 } finally {
     transport.close();
@@ -26,7 +26,7 @@ try {
 
 ## Telegram через Direct
 
-Добавьте доверенную `libtdjson.so` и её зависимости для каждой целевой ABI в `app/src/main/jniLibs/<abi>/`. При упаковке включите извлечение нативных библиотек через `android { packaging { jniLibs { useLegacyPackaging = true } } }` в Gradle. Go-мост загружает библиотеку из файла на диске. Для сборок с R8 сохраните классы и методы `io.pingvela.bridge.**`, которые вызываются через reflection.
+Добавьте доверенную `libtdjson.so` и её зависимости для каждой целевой ABI в `app/src/main/jniLibs/<abi>/`. При упаковке включите извлечение нативных библиотек через `android { packaging { jniLibs { useLegacyPackaging = true } } }` в Gradle. Go-мост загружает библиотеку из файла на диске. Для сборок с R8 сохраните классы и методы `io.glom.bridge.**`, которые вызываются через reflection.
 
 В примере выше замените вызов `GoBridgeTransport.open` следующим кодом.
 

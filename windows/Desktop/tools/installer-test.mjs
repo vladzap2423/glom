@@ -18,21 +18,21 @@ import update from '../app/update.cjs'
 assert.equal(process.platform, 'win32')
 assert.equal(process.arch, 'x64')
 const { version } = JSON.parse(await readFile('package.json'))
-const setup = path.resolve('../../releases/PingVela-' + version + '-Setup-x64.exe')
+const setup = path.resolve('../../releases/Glom-' + version + '-Setup-x64.exe')
 const old = path.resolve('out/windows-clean-0938')
-const target = path.resolve(process.env.LOCALAPPDATA, 'Programs/PingVela-Installer-Smoke')
+const target = path.resolve(process.env.LOCALAPPDATA, 'Programs/Glom-Installer-Smoke')
 const marker = path.join(target, 'smoke-install.txt')
 const source = path.resolve('out/windows')
-const direct = 'resources/pingvela-direct.exe'
+const direct = 'resources/glom-direct.exe'
 assert.equal((await update.verify(setup, '0.9.38', true)).version, version)
 assert.equal(
   await digest(path.join(source, direct)),
-  await digest('../../releases/WinDirect/pingvela-direct.exe')
+  await digest('../../releases/WinDirect/glom-direct.exe')
 )
 await assert.rejects(stat(target), { code: 'ENOENT' })
 await stat(path.join(old, 'resources/app.asar'))
 const scratch = await mkdtemp(path.resolve('out/qa-'))
-const profile = await mkdtemp(path.join(os.tmpdir(), 'pingvela-setup-test-'))
+const profile = await mkdtemp(path.join(os.tmpdir(), 'glom-setup-test-'))
 async function install() {
   await promisify(execFile)(setup, ['/S', '/PVSMOKE'], { windowsHide: true, timeout: 240000 })
   assert.equal(await readFile(marker, 'utf8'), version)
@@ -58,13 +58,13 @@ async function launch(expected, seed = false) {
     await w.locator('.login').waitFor({ timeout: 10000 })
     if (seed) {
       await w.evaluate(async () => {
-        await window.pingvela.invoke('create', { name: 'Fixture', source: 'MAX' })
-        await window.pingvela.invoke('setting', { key: 'density', value: 'compact' })
+        await window.glom.invoke('create', { name: 'Fixture', source: 'MAX' })
+        await window.glom.invoke('setting', { key: 'density', value: 'compact' })
       })
     }
     return await w
       .evaluate(async () => {
-        const state = (await window.pingvela.invoke('get')).result
+        const state = (await window.glom.invoke('get')).result
         return (
           state.profiles.length === 1 &&
           state.profiles[0].name === 'Fixture' &&

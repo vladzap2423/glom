@@ -1,5 +1,5 @@
 import CryptoKit
-import PingVela
+import Glom
 import SwiftUI
 
 private enum BeaconScope: String, CaseIterable {

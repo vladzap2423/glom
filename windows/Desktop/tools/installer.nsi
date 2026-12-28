@@ -7,21 +7,21 @@ AllowSkipFiles off
 !include FileFunc.nsh
 !include x64.nsh
 !addplugindir /x86-unicode "${PLUGINS}"
-!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\PingVela"
-!define TARGET "$LOCALAPPDATA\Programs\PingVela"
-Name "PingVela"
+!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Glom"
+!define TARGET "$LOCALAPPDATA\Programs\Glom"
+Name "Glom"
 OutFile "${OUTPUT}"
 InstallDir "${TARGET}"
 VIProductVersion "${VERSION}.0"
-VIAddVersionKey "ProductName" "PingVela"
+VIAddVersionKey "ProductName" "Glom"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "FileDescription" "Установка PingVela для Windows x64"
-VIAddVersionKey "LegalCopyright" "PingVela"
+VIAddVersionKey "FileDescription" "Установка Glom для Windows x64"
+VIAddVersionKey "LegalCopyright" "Glom"
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$INSTDIR\PingVela.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Glom.exe"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -33,7 +33,7 @@ VIAddVersionKey "LegalCopyright" "PingVela"
   retry:
   StrCpy $2 20
   wait_process:
-  nsProcess::_FindProcess "PingVela.exe"
+  nsProcess::_FindProcess "Glom.exe"
   Pop $0
   nsProcess::_Unload
   ; nsProcess code 603 means the process was not found. On any other
@@ -43,7 +43,7 @@ VIAddVersionKey "LegalCopyright" "PingVela"
   IntOp $2 $2 - 1
   IntCmp $2 0 prompt prompt wait_process
   prompt:
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте PingVela, включая значок в области уведомлений, и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте Glom, включая значок в области уведомлений, и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
   SetErrorLevel 2
   ${cancelAction}
   done:
@@ -61,11 +61,11 @@ Var RemoveFrom
 !macro Init
   SetShellVarContext current
   StrCpy $INSTDIR "${TARGET}"
-  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\PingVela.Setup") p .r0 ?e'
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\Glom.Setup") p .r0 ?e'
   Pop $1
   ${If} $0 == 0
   ${OrIf} $1 == 183
-    MessageBox MB_OK|MB_ICONSTOP "Другой установщик PingVela уже запущен." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Другой установщик Glom уже запущен." /SD IDOK
     Abort
   ${EndIf}
 !macroend
@@ -80,11 +80,11 @@ Function .onInit
   ${GetOptions} $0 "/PVSMOKE" $1
   IfErrors normal
   StrCpy $Smoke 1
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\PingVela-Installer-Smoke"
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Glom-Installer-Smoke"
   normal:
   ClearErrors
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "PingVela требует 64-разрядную версию Windows." /SD IDOK
+    MessageBox MB_OK|MB_ICONSTOP "Glom требует 64-разрядную версию Windows." /SD IDOK
     Abort
   ${EndIf}
 FunctionEnd
@@ -95,7 +95,7 @@ FunctionEnd
 
 Var Stage
 Var Backup
-Section "PingVela"
+Section "Glom"
   StrCmp $Smoke 1 +2
   Call EnsureClosed
   IfErrors failed
@@ -125,7 +125,7 @@ Section "PingVela"
   StrCmp $0 0 delta_ok
   delta_failed:
   StrCmp $Smoke 1 failed
-  Exec '"$INSTDIR\PingVela.exe" --pv-full-update'
+  Exec '"$INSTDIR\Glom.exe" --pv-full-update'
   Goto failed
   delta_ok:
 !else
@@ -150,7 +150,7 @@ Section "PingVela"
   IfFileExists "$INSTDIR\smoke-install.txt" validated foreign
   registered:
   IfFileExists "$INSTDIR\Uninstall.exe" 0 foreign
-  IfFileExists "$INSTDIR\PingVela.exe" 0 foreign
+  IfFileExists "$INSTDIR\Glom.exe" 0 foreign
   ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
   StrCmp $0 "$INSTDIR" 0 foreign
   validated:
@@ -168,7 +168,7 @@ Section "PingVela"
   ; Check the new executable, renderer and pinned Direct binary before committing.
   InitPluginsDir
   ClearErrors
-  ExecWait '"$INSTDIR\PingVela.exe" --pv-health --user-data-dir="$PLUGINSDIR\probe"' $0
+  ExecWait '"$INSTDIR\Glom.exe" --pv-health --user-data-dir="$PLUGINSDIR\probe"' $0
   IfErrors unhealthy
   StrCmp $0 0 healthy
   unhealthy:
@@ -191,13 +191,13 @@ Section "PingVela"
   shortcuts:
   StrCmp $Smoke 1 smoke_done
   SetOutPath "$INSTDIR"
-  CreateShortcut "$SMPROGRAMS\PingVela.lnk" "$INSTDIR\PingVela.exe"
-  CreateShortcut "$DESKTOP\PingVela.lnk" "$INSTDIR\PingVela.exe"
-  WriteRegStr HKCU "${ARP}" "DisplayName" "PingVela"
-  WriteRegStr HKCU "${ARP}" "Publisher" "PingVela"
+  CreateShortcut "$SMPROGRAMS\Glom.lnk" "$INSTDIR\Glom.exe"
+  CreateShortcut "$DESKTOP\Glom.lnk" "$INSTDIR\Glom.exe"
+  WriteRegStr HKCU "${ARP}" "DisplayName" "Glom"
+  WriteRegStr HKCU "${ARP}" "Publisher" "Glom"
   WriteRegStr HKCU "${ARP}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${ARP}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\PingVela.exe"
+  WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\Glom.exe"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${ARP}" "NoModify" 1
   WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
@@ -209,16 +209,16 @@ Section "PingVela"
   IfErrors recovery_failed
   StrCmp $Smoke 1 failed
   IfSilent 0 failed
-  Exec '"$INSTDIR\PingVela.exe"'
+  Exec '"$INSTDIR\Glom.exe"'
   Goto failed
   foreign:
-  MessageBox MB_OK|MB_ICONSTOP "Папка PingVela занята. Проверьте её содержимое перед установкой." /SD IDOK
+  MessageBox MB_OK|MB_ICONSTOP "Папка Glom занята. Проверьте её содержимое перед установкой." /SD IDOK
   failed:
   SetOutPath "$TEMP"
   StrCmp $Stage "" +2
   RMDir /r "$Stage"
   SetErrorLevel 3
-  Abort "Ошибка установки PingVela. Проверьте свободное место и доступ к папке приложения."
+  Abort "Ошибка установки Glom. Проверьте свободное место и доступ к папке приложения."
   finish:
   IfSilent 0 done_update
   ${GetParameters} $0
@@ -228,10 +228,10 @@ Section "PingVela"
   ClearErrors
   ${GetOptions} $0 "/PVTRAY" $1
   IfErrors foreground
-  Exec '"$INSTDIR\PingVela.exe" --tray'
+  Exec '"$INSTDIR\Glom.exe" --tray'
   Goto done_update
   foreground:
-  Exec '"$INSTDIR\PingVela.exe"'
+  Exec '"$INSTDIR\Glom.exe"'
   done_update:
   smoke_done:
 SectionEnd
@@ -246,11 +246,11 @@ Section "Uninstall"
   StrCmp $0 "$INSTDIR" +2
   Abort
   SetOutPath "$TEMP"
-  Delete "$SMPROGRAMS\PingVela.lnk"
-  Delete "$DESKTOP\PingVela.lnk"
-  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PingVela"
-  StrCmp $0 '"$INSTDIR\PingVela.exe" --tray' 0 +2
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PingVela"
+  Delete "$SMPROGRAMS\Glom.lnk"
+  Delete "$DESKTOP\Glom.lnk"
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Glom"
+  StrCmp $0 '"$INSTDIR\Glom.exe" --tray' 0 +2
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Glom"
   DeleteRegKey HKCU "${ARP}"
   !insertmacro RemovePackage "$INSTDIR"
 SectionEnd

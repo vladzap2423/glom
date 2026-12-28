@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 d=$(mktemp -d)
-pkg=io.pingvela.check
+pkg=io.glom.check
 installed=false
 cleanup(){
  if [ "$installed" = true ]; then adb uninstall "$pkg" >/dev/null || true; fi
@@ -13,16 +13,16 @@ tools="$ANDROID_HOME/build-tools/35.0.0"
 platform="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p "$d/classes" "$d/dex"
 cat > "$d/AndroidManifest.xml" <<'XML'
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.pingvela.check">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.glom.check">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <application android:debuggable="true" android:extractNativeLibs="true" android:allowBackup="false" />
-  <instrumentation android:name="io.pingvela.check.MobileCheck" android:targetPackage="io.pingvela.check"/>
+  <instrumentation android:name="io.glom.check.MobileCheck" android:targetPackage="io.glom.check"/>
 </manifest>
 XML
-unzip -q releases/pingvela-mobile.aar -d "$d/aar"
+unzip -q releases/glom-mobile.aar -d "$d/aar"
 javac --release 8 -encoding UTF-8 -cp "$platform:$d/aar/classes.jar" -d "$d/classes" \
- android/secure/src/androidTest/java/io/pingvela/secure/KeystoreMasterKeySmoke.java android/mobile/MobileCheck.java
+ android/secure/src/androidTest/java/io/glom/secure/KeystoreMasterKeySmoke.java android/mobile/MobileCheck.java
 jar cf "$d/test.jar" -C "$d/classes" .
 "$tools/d8" --min-api 26 --lib "$platform" --output "$d/dex" "$d/test.jar" "$d/aar/classes.jar"
 "$tools/aapt2" link -I "$platform" --manifest "$d/AndroidManifest.xml" -o "$d/base.apk"
@@ -37,6 +37,6 @@ adb install "$d/app.apk"
 installed=true
 qr=0
 [[ "${1:-}" = --qr ]] && qr=1
-adb shell am instrument -w -e qr "$qr" "$pkg/io.pingvela.check.MobileCheck" | tee "$d/log"
-grep -q 'result=PINGVELA_.*_PASS' "$d/log"
+adb shell am instrument -w -e qr "$qr" "$pkg/io.glom.check.MobileCheck" | tee "$d/log"
+grep -q 'result=GLOM_.*_PASS' "$d/log"
 grep -q 'INSTRUMENTATION_CODE: -1' "$d/log"

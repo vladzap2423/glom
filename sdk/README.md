@@ -1,12 +1,12 @@
-# @pingvela/sdk
+# @glom/sdk
 
-Клиент PingVela для JavaScript и TypeScript. Пакет ESM без зависимостей. HTTP-транспорт использует fetch, URL и AbortController. В приложении можно передать собственный Transport, например для IPC.
+Клиент Glom для JavaScript и TypeScript. Пакет ESM без зависимостей. HTTP-транспорт использует fetch, URL и AbortController. В приложении можно передать собственный Transport, например для IPC.
 
 ```ts
-import { PingVela, httpTransport } from "@pingvela/sdk";
+import { Glom, httpTransport } from "@glom/sdk";
 
 export async function inbox(baseUrl: string, token: string) {
-  const client = new PingVela(httpTransport({ baseUrl, token }));
+  const client = new Glom(httpTransport({ baseUrl, token }));
   const [chat] = await client.chats({ unread: true });
   if (!chat) return [];
   return client.messages(chat.key, { take: 30 });
@@ -21,14 +21,14 @@ export async function inbox(baseUrl: string, token: string) {
 - `status()` возвращает последние сохранённые статусы источников.
 - `send({ key, text, reply })` принимает до 4000 символов. Необязательный reply содержит ID сообщения из этого же чата. Нужен шлюз с включённой отправкой и активным адаптером. Ответ note не гарантирует доставку.
 
-Параметры выборки необязательны, take от 1 до 250. Время указано в миллисекундах Unix. При ошибке HTTP-транспорт выбрасывает PingVelaError с полями code и status. При сетевой ошибке status равен 0. Тайм-аут по умолчанию 30 секунд. После тайм-аута результат отправки неизвестен, проверьте историю перед повтором.
+Параметры выборки необязательны, take от 1 до 250. Время указано в миллисекундах Unix. При ошибке HTTP-транспорт выбрасывает GlomError с полями code и status. При сетевой ошибке status равен 0. Тайм-аут по умолчанию 30 секунд. После тайм-аута результат отправки неизвестен, проверьте историю перед повтором.
 
 ## Несколько аккаунтов
 
 ```ts
-import { PingVelaAccounts, httpTransport } from "@pingvela/sdk";
+import { GlomAccounts, httpTransport } from "@glom/sdk";
 
-const profiles = new PingVelaAccounts(httpTransport({ baseUrl, token }));
+const profiles = new GlomAccounts(httpTransport({ baseUrl, token }));
 const saved = await profiles.list();
 // Только при явном добавлении нового профиля
 const slot = await profiles.create("Telegram");

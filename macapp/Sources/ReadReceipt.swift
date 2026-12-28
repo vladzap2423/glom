@@ -1,4 +1,4 @@
-import PingVela
+import Glom
 import SwiftUI
 
 struct ReadReceipt: Equatable {
@@ -14,10 +14,10 @@ struct ReadReceipt: Equatable {
     return Self(key: chat.key, id: id)
   }
 
-  func send(using api: PingVela) async throws {
+  func send(using api: Glom) async throws {
     try Task.checkCancellation()
     let result = try await api.markRead(key: key, lastId: id, remote: true)
-    guard result.ok else { throw PingVelaError("READ_FAILED") }
+    guard result.ok else { throw GlomError("READ_FAILED") }
   }
 }
 
@@ -37,7 +37,7 @@ struct VisibleTail: PreferenceKey {
 
 extension ReadReceipt {
   static func failure(_ error: Error) -> String {
-    let code = (error as? PingVelaError)?.code
+    let code = (error as? GlomError)?.code
     let reason: String
     switch code {
     case "MAX_READ_CONNECTION": reason = "Связь с MAX прервалась."

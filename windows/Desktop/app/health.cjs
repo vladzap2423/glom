@@ -18,7 +18,7 @@ module.exports = function () {
           nodeIntegration: false,
         },
       })
-      ipcMain.handle('pingvela', (_, op) =>
+      ipcMain.handle('glom', (_, op) =>
         op === 'get'
           ? {
               result: {

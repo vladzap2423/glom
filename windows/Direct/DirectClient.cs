@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace PingVela.Direct;
+namespace Glom.Direct;
 
 /// <summary>A single account backed by the local Go provider. Dispose to release the slot.</summary>
 public sealed partial class DirectClient : IAsyncDisposable
@@ -32,7 +32,7 @@ public sealed partial class DirectClient : IAsyncDisposable
         string directory, Guid slot, byte[] key)
     {
         if (source is not (Source.MAX or Source.WhatsApp))
-            throw new PingVelaException("INVALID_CONFIG");
+            throw new GlomException("INVALID_CONFIG");
         return await OpenCoreAsync(executable, directory, key,
             new { op = "open", source = source.ToString(), dir = directory, slot = slot.ToString("D") }).ConfigureAwait(false);
     }
@@ -43,7 +43,7 @@ public sealed partial class DirectClient : IAsyncDisposable
     {
         if (!Path.IsPathFullyQualified(tdlibPath) || !File.Exists(tdlibPath) ||
             apiId <= 0 || string.IsNullOrWhiteSpace(apiHash))
-            throw new PingVelaException("INVALID_CONFIG");
+            throw new GlomException("INVALID_CONFIG");
         return await OpenCoreAsync(executable, directory, key,
             new { op = "open", source = "Telegram", dir = directory, slot = slot.ToString("D"),
                 tdlibPath, apiId, apiHash }).ConfigureAwait(false);
@@ -55,7 +55,7 @@ public sealed partial class DirectClient : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(key);
         if (key.Length != 32 ||
             !Path.IsPathFullyQualified(directory) || !Path.IsPathFullyQualified(executable))
-            throw new PingVelaException("INVALID_CONFIG");
+            throw new GlomException("INVALID_CONFIG");
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -63,7 +63,7 @@ public sealed partial class DirectClient : IAsyncDisposable
             // The Go helper writes UTF-8 JSON regardless of the Windows console code page.
             StandardOutputEncoding = Encoding.UTF8
         };
-        var process = Process.Start(start) ?? throw new PingVelaException("PROCESS_ERROR");
+        var process = Process.Start(start) ?? throw new GlomException("PROCESS_ERROR");
         var client = new DirectClient(process);
         try
         {
@@ -84,13 +84,13 @@ public sealed partial class DirectClient : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(operation) || operation is "open" or "close")
-            throw new PingVelaException("INVALID_OPERATION");
+            throw new GlomException("INVALID_OPERATION");
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (closed) throw new PingVelaException("CLOSED");
+            if (closed) throw new GlomException("CLOSED");
             var result = await ExchangeAsync(new { op = operation, input = input ?? new { } }).ConfigureAwait(false);
-            return result.Deserialize<T>(Json) ?? throw new PingVelaException("INVALID_RESPONSE");
+            return result.Deserialize<T>(Json) ?? throw new GlomException("INVALID_RESPONSE");
         }
         finally { gate.Release(); }
     }
@@ -100,7 +100,7 @@ public sealed partial class DirectClient : IAsyncDisposable
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(request, Json);
         try
         {
-            if (bytes.Length >= 36 * 1024 * 1024) throw new PingVelaException("TOO_LARGE");
+            if (bytes.Length >= 36 * 1024 * 1024) throw new GlomException("TOO_LARGE");
             await input.WriteAsync(bytes).ConfigureAwait(false);
             await input.WriteAsync(new byte[] { 10 }).ConfigureAwait(false);
             await input.FlushAsync().ConfigureAwait(false);
@@ -108,14 +108,14 @@ public sealed partial class DirectClient : IAsyncDisposable
             if (line is null) throw new IOException("Provider exited.");
             using var doc = JsonDocument.Parse(line);
             if (doc.RootElement.TryGetProperty("error", out var error))
-                throw new PingVelaException(error.GetString() ?? "PROVIDER_ERROR");
+                throw new GlomException(error.GetString() ?? "PROVIDER_ERROR");
             return doc.RootElement.GetProperty("result").Clone();
         }
-        catch (PingVelaException) { throw; }
+        catch (GlomException) { throw; }
         catch (Exception ex) when (ex is IOException or JsonException or KeyNotFoundException or InvalidOperationException)
         {
             Terminate();
-            throw new PingVelaException("PROCESS_ERROR");
+            throw new GlomException("PROCESS_ERROR");
         }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }

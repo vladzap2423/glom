@@ -1,5 +1,5 @@
 services:
-  pingvela:
+  glom:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -9,13 +9,13 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     environment:
-      PINGVELA_MASTER_KEY: ${PINGVELA_MASTER_KEY:?master key required}
-      PINGVELA_TOKEN: ${PINGVELA_TOKEN:?owner token required}
-      PINGVELA_MCP_TOKEN: ${PINGVELA_MCP_TOKEN:?MCP token required}
-      PINGVELA_WRITE: ${PINGVELA_WRITE:-0}
-      PINGVELA_MCP_WRITE: ${PINGVELA_MCP_WRITE:-0}
-      PINGVELA_MCP_STATS: ${PINGVELA_MCP_STATS:-0}
-      PINGVELA_GRANTS: /policy/grants.json
+      GLOM_MASTER_KEY: ${GLOM_MASTER_KEY:?master key required}
+      GLOM_TOKEN: ${GLOM_TOKEN:?owner token required}
+      GLOM_MCP_TOKEN: ${GLOM_MCP_TOKEN:?MCP token required}
+      GLOM_WRITE: ${GLOM_WRITE:-0}
+      GLOM_MCP_WRITE: ${GLOM_MCP_WRITE:-0}
+      GLOM_MCP_STATS: ${GLOM_MCP_STATS:-0}
+      GLOM_GRANTS: /policy/grants.json
     ports:
       - "127.0.0.1:8787:8787"
       - "127.0.0.1:8788:8788"
