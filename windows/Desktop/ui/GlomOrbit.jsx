@@ -3,7 +3,7 @@ import { subscribe } from './shared'
 import logo from './brand/glom.svg'
 import './brand/rings.css'
 
-export function GlomOrbit({ slot, enabled }) {
+export function GlomOrbit({ slot, enabled, unread }) {
   const orbit = useRef(null)
   useEffect(() => {
     if (!enabled) return
@@ -31,7 +31,7 @@ export function GlomOrbit({ slot, enabled }) {
     }
   }, [enabled, slot])
   return (
-    <div className="glom-orbit" ref={orbit} aria-hidden="true">
+    <div className="glom-orbit" data-unread={enabled && unread} ref={orbit} aria-hidden="true">
       {Array.from({ length: 6 }, (_, index) => (
         <i key={index} />
       ))}

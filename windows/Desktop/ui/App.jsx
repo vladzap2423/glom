@@ -806,7 +806,11 @@ function App() {
             />
           ) : (
             <div className="start">
-              <GlomOrbit slot={account?.slot} enabled={frame.visible && !config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat} />
+              <GlomOrbit
+                slot={account?.slot}
+                unread={list.some((c) => c.unread > 0)}
+                enabled={frame.visible && !config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat}
+              />
               <h2>Выберите чат</h2>
               <p>
                 {account
