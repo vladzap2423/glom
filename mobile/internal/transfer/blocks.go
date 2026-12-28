@@ -14,7 +14,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // Publish the immutable ciphertext first. SQLCipher then atomically selects

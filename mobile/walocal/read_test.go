@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"go.mau.fi/whatsmeow/types"
-	"pingvela.local/mobile/history"
+	"glom.local/mobile/history"
 )
 
 func TestReadGroup(t *testing.T) {

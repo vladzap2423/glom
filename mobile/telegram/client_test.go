@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 type contractTransport struct {

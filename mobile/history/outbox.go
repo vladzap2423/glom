@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const outboxSchema = `

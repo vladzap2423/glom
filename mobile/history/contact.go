@@ -3,7 +3,7 @@ package history
 import (
 	"strings"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // OpenContact records a private chat and its optional local alias atomically.

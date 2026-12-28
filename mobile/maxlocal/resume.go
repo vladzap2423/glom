@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // The URL returned by downloadURL may rotate. Scope the validator to the

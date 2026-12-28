@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/internal/contact"
-	"pingvela.local/mobile/internal/phone"
+	"glom.local/mobile/core"
+	"glom.local/mobile/internal/contact"
+	"glom.local/mobile/internal/phone"
 )
 
 var usernameRE = regexp.MustCompile("^[a-zA-Z0-9_]{3,32}$")

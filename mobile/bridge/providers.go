@@ -1,8 +1,8 @@
 package bridge
 
 import (
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/maxlocal"
+	"glom.local/mobile/core"
+	"glom.local/mobile/maxlocal"
 )
 
 func create(source, dir, slot string, key []byte, restored bool) (core.Provider, error) {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/internal/transfer"
+	"glom.local/mobile/core"
+	"glom.local/mobile/internal/transfer"
 )
 
 // Keep the production HTTP range implementation, SQLCipher journal and scratch

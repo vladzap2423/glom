@@ -3,8 +3,8 @@ package walocal
 import (
 	"context"
 	"go.mau.fi/whatsmeow/types"
-	"pingvela.local/mobile/history"
-	"pingvela.local/mobile/internal/contact"
+	"glom.local/mobile/history"
+	"glom.local/mobile/internal/contact"
 	"testing"
 )
 

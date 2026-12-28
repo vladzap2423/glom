@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/history"
+	"glom.local/mobile/core"
+	"glom.local/mobile/history"
 )
 
 func TestArchiveOfflineReadOnly(t *testing.T) {

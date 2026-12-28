@@ -9,7 +9,7 @@ def go(*args):
 deps = go('list','-deps','-f','{{if .Module}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}','./bridge','golang.org/x/mobile/bind').splitlines()
 notices = []
 for item in ['Go '+go('env','GOVERSION')+' '+go('env','GOROOT'),*sorted(set(deps))]:
-    if not item.strip() or item.startswith('pingvela.local/'): continue
+    if not item.strip() or item.startswith('glom.local/'): continue
     name,version,path=item.split(' ',2)
     root=Path(path)
     texts=[f for f in root.iterdir() if f.is_file() and f.name.lower().startswith(('license','notice','copying'))]

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // ReadTargets snapshots the incoming tail of a WhatsApp chat. Keep only the

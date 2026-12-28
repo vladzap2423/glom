@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const mediaLimit = core.MediaLimit

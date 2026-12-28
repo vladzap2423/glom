@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"pingvela.local/mobile/history"
+	"glom.local/mobile/history"
 )
 
 func TestOfflineOutboxBridgeLifecycle(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const lifetime = 5 * time.Minute

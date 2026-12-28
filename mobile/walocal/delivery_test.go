@@ -7,7 +7,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
-	"pingvela.local/mobile/history"
+	"glom.local/mobile/history"
 	"testing"
 	"time"
 )

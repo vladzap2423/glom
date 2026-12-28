@@ -15,7 +15,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 func supportedChat(jid types.JID) bool {

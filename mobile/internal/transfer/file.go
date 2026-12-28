@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const pageSize = 64 << 10

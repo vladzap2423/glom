@@ -2,7 +2,7 @@ package maxlocal
 
 import (
 	"errors"
-	"pingvela.local/mobile/internal/contact"
+	"glom.local/mobile/internal/contact"
 	"strings"
 )
 

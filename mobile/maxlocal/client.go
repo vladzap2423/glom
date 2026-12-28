@@ -21,8 +21,8 @@ import (
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
-	"pingvela.local/mobile/history"
-	"pingvela.local/mobile/internal/mediacache"
+	"glom.local/mobile/history"
+	"glom.local/mobile/internal/mediacache"
 )
 
 const source = "MAX"

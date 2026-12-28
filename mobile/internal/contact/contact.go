@@ -4,7 +4,7 @@ package contact
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"pingvela.local/mobile/internal/phone"
+	"glom.local/mobile/internal/phone"
 	"strings"
 	"unicode"
 )

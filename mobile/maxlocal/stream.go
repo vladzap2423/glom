@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 var _ core.StreamProvider = (*Client)(nil)

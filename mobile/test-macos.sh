@@ -2,7 +2,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-sdk="${1:-$root/releases/PingVelaMacSDK}"
+sdk="${1:-$root/releases/GlomMacSDK}"
 if [[ ! -f "$sdk/Package.swift" ]]; then
   echo "Build the local SDK with mobile/build-macos.sh first." >&2
   exit 1
@@ -11,28 +11,28 @@ fi
 sdk="$(cd "$sdk" && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-ln -s "$sdk" "$work/PingVelaMacSDK"
+ln -s "$sdk" "$work/GlomMacSDK"
 mkdir -p "$work/Sources/Smoke"
 cat > "$work/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.9
 import PackageDescription
 
 let package = Package(
-    name: "PingVelaMacSmoke",
+    name: "GlomMacSmoke",
     platforms: [.macOS(.v13)],
-    dependencies: [.package(path: "PingVelaMacSDK")],
+    dependencies: [.package(path: "GlomMacSDK")],
     targets: [
         .executableTarget(name: "Smoke", dependencies: [
-            .product(name: "PingVela", package: "PingVelaMacSDK"),
-            .product(name: "PingVelaDirect", package: "PingVelaMacSDK")
+            .product(name: "Glom", package: "GlomMacSDK"),
+            .product(name: "GlomDirect", package: "GlomMacSDK")
         ])
     ]
 )
 SWIFT
 cat > "$work/Sources/Smoke/main.swift" <<'SWIFT'
 import Foundation
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 
 enum SmokeError: Error {
     case keychain
@@ -54,7 +54,7 @@ enum SmokeError: Error {
     static func testProfile(_ provider: MobileProvider) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let slot = UUID()
-        let keys = try KeychainMasterKey(service: "io.pingvela.macos-smoke-test.\(slot.uuidString)")
+        let keys = try KeychainMasterKey(service: "io.glom.macos-smoke-test.\(slot.uuidString)")
         defer {
             try? keys.delete(slot)
             try? FileManager.default.removeItem(at: root)
@@ -66,7 +66,7 @@ enum SmokeError: Error {
 
         let transport = try GoBridgeTransport.openMobile(provider: provider, directory: root, slot: slot, key: key)
         defer { try? transport.close() }
-        let api = PingVela(transport: transport)
+        let api = Glom(transport: transport)
         let form = try await api.auth(account: slot, op: .begin, fields: ["method": "phone"])
         let polled = try await api.auth(account: slot, op: .poll)
         guard form.step == "phone", polled.step == "phone",
@@ -80,7 +80,7 @@ enum SmokeError: Error {
             do {
                 _ = try await api.markRead(key: "offline", lastId: "1", remote: true)
                 throw SmokeError.readStatus
-            } catch let error as PingVelaError where error.code == "MAX_READ_CONNECTION" {
+            } catch let error as GlomError where error.code == "MAX_READ_CONNECTION" {
                 print("PASS MAX offline read status through native bridge")
             }
         }

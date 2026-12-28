@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/internal/transfer"
+	"glom.local/mobile/core"
+	"glom.local/mobile/internal/transfer"
 )
 
 type mediaTransport func(context.Context, string, obj) (obj, error)

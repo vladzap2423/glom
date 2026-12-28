@@ -2,13 +2,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-output="$PWD/../releases/PingVelaMacSDK"
-mkdir -p "$output/Sources/PingVelaDirect"
+output="$PWD/../releases/GlomMacSDK"
+mkdir -p "$output/Sources/GlomDirect"
 gomobile bind -target=macos -macosversion=13.0 -prefix=PV \
-  -o "$output/PingVelaMobile.xcframework" ./bridge
-cp -R ../apple/Sources/{PingVela,PingVelaTelegram} "$output/Sources/"
+  -o "$output/GlomMobile.xcframework" ./bridge
+cp -R ../apple/Sources/{Glom,GlomTelegram} "$output/Sources/"
 ../scripts/package-telegram-macos.sh "$output/Telegram"
-cp ../apple/mobile/PingVelaMobileBinding.swift "$output/Sources/PingVelaDirect/"
+cp ../apple/mobile/GlomMobileBinding.swift "$output/Sources/GlomDirect/"
 cp ../apple/KEYS.md BACKUP.md CORE.md NOTICES.txt "$output/"
 cp README-macos.md "$output/README.md"
 cat > "$output/Package.swift" <<'SWIFT'
@@ -16,20 +16,20 @@ cat > "$output/Package.swift" <<'SWIFT'
 import PackageDescription
 
 let package = Package(
-    name: "PingVela",
+    name: "Glom",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "PingVela", targets: ["PingVela"]),
-        .library(name: "PingVelaTelegram", targets: ["PingVelaTelegram"]),
-        .library(name: "PingVelaDirect", targets: ["PingVelaDirect"])
+        .library(name: "Glom", targets: ["Glom"]),
+        .library(name: "GlomTelegram", targets: ["GlomTelegram"]),
+        .library(name: "GlomDirect", targets: ["GlomDirect"])
     ],
     targets: [
-        .target(name: "PingVela"),
-        .target(name: "PingVelaTelegram", dependencies: ["PingVela"]),
-        .binaryTarget(name: "PingVelaMobile", path: "PingVelaMobile.xcframework"),
+        .target(name: "Glom"),
+        .target(name: "GlomTelegram", dependencies: ["Glom"]),
+        .binaryTarget(name: "GlomMobile", path: "GlomMobile.xcframework"),
         .target(
-            name: "PingVelaDirect",
-            dependencies: ["PingVela", "PingVelaMobile"],
+            name: "GlomDirect",
+            dependencies: ["Glom", "GlomMobile"],
             linkerSettings: [.linkedLibrary("resolv"), .linkedFramework("Security"), .linkedFramework("SystemConfiguration")]
         )
     ]

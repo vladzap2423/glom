@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // PutPage commits a single page of historical messages without incrementing

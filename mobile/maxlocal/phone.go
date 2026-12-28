@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"pingvela.local/mobile/internal/phone"
+	"glom.local/mobile/internal/phone"
 )
 
 func (c *Client) cancelUnpaired() {

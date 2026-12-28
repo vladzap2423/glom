@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"sync"
 
-	"pingvela.local/mobile/bridge"
+	"glom.local/mobile/bridge"
 )
 
 type request struct {

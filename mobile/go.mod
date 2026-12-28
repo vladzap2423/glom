@@ -1,4 +1,4 @@
-module pingvela.local/mobile
+module glom.local/mobile
 
 go 1.27.0
 

@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 // TDLib's partially downloaded native file may be sparse. Read only ranges

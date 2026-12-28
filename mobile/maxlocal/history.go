@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 func (c *Client) putChat(chat fields) {

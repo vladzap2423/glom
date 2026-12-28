@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"pingvela.local/mobile/bridge"
+	"glom.local/mobile/bridge"
 )
 
 // One-shot pipe, distinct from an open profile. No secrets in command-line

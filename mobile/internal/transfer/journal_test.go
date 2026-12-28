@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 var testScope = core.Scope{Source: "test", Slot: "fixture"}

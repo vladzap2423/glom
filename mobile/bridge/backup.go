@@ -17,8 +17,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"pingvela.local/mobile/internal/mediacache"
-	"pingvela.local/mobile/internal/sqlfile"
+	"glom.local/mobile/internal/mediacache"
+	"glom.local/mobile/internal/sqlfile"
 	"strings"
 
 	"github.com/google/uuid"
@@ -188,7 +188,7 @@ func ExportBackup(source, dir, slot, file string, key, backupKey []byte) error {
 		return err
 	}
 
-	out, err := os.CreateTemp(filepath.Dir(file), ".pingvela-backup-*")
+	out, err := os.CreateTemp(filepath.Dir(file), ".glom-backup-*")
 	if err != nil {
 		return backupStorage
 	}
@@ -303,7 +303,7 @@ func RestoreBackup(source, dir, slot, file string, key, backupKey []byte) error 
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return backupStorage
 	}
-	stage, err := os.MkdirTemp(filepath.Dir(path), ".pingvela-restore-*")
+	stage, err := os.MkdirTemp(filepath.Dir(path), ".glom-restore-*")
 	if err != nil {
 		return backupStorage
 	}

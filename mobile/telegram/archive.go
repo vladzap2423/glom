@@ -8,10 +8,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/history"
-	"pingvela.local/mobile/internal/mediacache"
-	"pingvela.local/mobile/internal/transfer"
+	"glom.local/mobile/core"
+	"glom.local/mobile/history"
+	"glom.local/mobile/internal/mediacache"
+	"glom.local/mobile/internal/transfer"
 )
 
 // archive deliberately has no TDLib client, credentials or outbox worker.

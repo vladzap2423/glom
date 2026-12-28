@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 var _ core.StreamProvider = (*Client)(nil)

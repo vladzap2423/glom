@@ -1,10 +1,10 @@
-//go:build pingvela_no_whatsapp
+//go:build glom_no_whatsapp
 
 package bridge
 
 import (
 	"errors"
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const hasWhatsApp = false

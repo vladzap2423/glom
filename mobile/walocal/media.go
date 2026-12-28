@@ -20,7 +20,7 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"google.golang.org/protobuf/proto"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const mediaLimit = core.MediaLimit

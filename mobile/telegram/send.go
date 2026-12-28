@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 var unconfirmed = errors.New("SEND_UNCONFIRMED")

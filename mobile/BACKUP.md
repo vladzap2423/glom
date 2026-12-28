@@ -38,20 +38,20 @@ try {
 }
 ```
 
-Используйте io.pingvela.sdk.MobileBackup и io.pingvela.secure.KeystoreMasterKey. Для WhatsApp укажите строку WhatsApp. root, archiveRoot и archive имеют тип File.
+Используйте io.glom.sdk.MobileBackup и io.glom.secure.KeystoreMasterKey. Для WhatsApp укажите строку WhatsApp. root, archiveRoot и archive имеют тип File.
 
 ### iOS
 
 ```swift
 import CryptoKit
-import PingVela
-import PingVelaDirect
+import Glom
+import GlomDirect
 import Foundation
 
 let recovery = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
 // Сохраните recovery отдельно до экспорта.
 let keys = try KeychainMasterKey()
-guard let profile = try keys.load(slot) else { throw PingVelaError("KEY_MISSING") }
+guard let profile = try keys.load(slot) else { throw GlomError("KEY_MISSING") }
 try MobileBackup.exportProfile(provider: .max, root: root, slot: slot, archive: archive,
                                profileKey: profile, recoveryKey: recovery)
 let recovered = try MobileBackup.restore(provider: .max, root: archiveRoot, slot: slot,

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 const largeSize = (25 << 20) + 79

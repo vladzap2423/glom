@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/internal/sqlfile"
-	"pingvela.local/mobile/internal/transfer"
-	"pingvela.local/mobile/telegram"
+	"glom.local/mobile/core"
+	"glom.local/mobile/internal/sqlfile"
+	"glom.local/mobile/internal/transfer"
+	"glom.local/mobile/telegram"
 )
 
 type Client struct {

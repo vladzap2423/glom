@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 var (

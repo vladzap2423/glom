@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 type resumeFixture struct {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"pingvela.local/mobile/core"
-	"pingvela.local/mobile/internal/transfer"
+	"glom.local/mobile/core"
+	"glom.local/mobile/internal/transfer"
 )
 
 const telegramRangeTestSize = (2 << 20) + (core.ChunkSize / 2) + 37

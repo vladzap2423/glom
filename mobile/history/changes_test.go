@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"pingvela.local/mobile/core"
+	"glom.local/mobile/core"
 )
 
 func TestChangesAndScopedChatRefresh(t *testing.T) {

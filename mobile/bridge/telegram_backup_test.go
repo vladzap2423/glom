@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"pingvela.local/mobile/history"
-	"pingvela.local/mobile/internal/mediacache"
+	"glom.local/mobile/history"
+	"glom.local/mobile/internal/mediacache"
 )
 
 func TestTelegramBackupOffline(t *testing.T) {
