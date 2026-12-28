@@ -480,3 +480,15 @@ test('Telegram Win64 distribution has a complete native runtime and matching wor
     assert.ok((await fs.stat(path.join(target, name))).size > 500)
   }
 })
+
+test('Telegram call previews distinguish voice, video and missed calls', async (t) => {
+  const { call } = await fixture(t, async (op) => {
+    assert.equal(op, 'getChatHistory')
+    return { messages: [
+      outgoing(2, { content: td('messageCall', { is_video: true, discard_reason: td('callDiscardReasonMissed') }) }),
+      outgoing(1, { content: td('messageCall', { duration: 65 }) }),
+    ] }
+  })
+  const rows = await call('messages', { key, take: 2 })
+  assert.deepEqual(rows.map(m => m.body), ['Видеозвонок · пропущен', 'Аудиозвонок · 1:05'])
+})

@@ -105,13 +105,25 @@ function attachment(content) {
 
 function preview(content) {
   if (!content) return ''
+  if (type(content) === 'messageCall') {
+    const label = content.is_video ? 'Видеозвонок' : 'Аудиозвонок'
+    const status = { callDiscardReasonMissed: 'пропущен', callDiscardReasonDeclined: 'отклонён',
+      callDiscardReasonBusy: 'занято', callDiscardReasonDisconnected: 'соединение прервано' }[type(content.discard_reason)]
+    if (status) return label + ' · ' + status
+    const seconds = content.duration
+    if (!Number.isInteger(seconds) || seconds <= 0) return label
+    const pad = n => String(n).padStart(2, '0')
+    const mins = Math.floor(seconds / 60)
+    const time = mins >= 60 ? Math.floor(mins / 60) + ':' + pad(mins % 60) : mins
+    return label + ' · ' + time + ':' + pad(seconds % 60)
+  }
   return content.text?.text || content.caption?.text || content.poll?.question?.text ||
     content.emoji || content.sticker?.emoji || content.document?.file_name ||
     (content.contact && [content.contact.first_name, content.contact.phone_number].join(' · ')) ||
     (content.location && [content.location.latitude, content.location.longitude].join(', ')) ||
     ({ messagePhoto: 'Фото', messageAudio: 'Аудио', messageVideo: 'Видео',
       messageVoiceNote: 'Голосовое сообщение', messageVideoNote: 'Видеосообщение',
-      messageAnimation: 'Анимация', messageSticker: 'Стикер', messageCall: 'Звонок' })[type(content)] || ''
+      messageAnimation: 'Анимация', messageSticker: 'Стикер' })[type(content)] || ''
 }
 
 async function download(invoke, files, file) {
