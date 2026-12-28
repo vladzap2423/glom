@@ -50,6 +50,7 @@ function conversations(a, raw) {
       lastTime: latest.lastTime,
       lastSeq: latest.lastSeq,
       preview: latest.preview,
+      previewKind: latest.previewKind,
       nickname: main.nickname || other.nickname,
       unread: main.lastId && main.lastId === other.lastId ? Math.max(x, y) : x + y,
     }

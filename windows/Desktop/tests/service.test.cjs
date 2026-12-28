@@ -404,12 +404,14 @@ test('WhatsApp joins only reciprocal addresses and refreshes the same chat from 
   assert.equal(merged.unread, 3)
   assert.equal(merged.lastId, 'b')
   assert.deepEqual(snapshot.folders[0].keys, [lid.key])
+  pn.previewKind = 'voice'
   pn.lastId = 'c'
   pn.lastTime = Date.now()
   await svc.refresh(a, new Set([pn.key]))
   assert.equal(a.rows.length, 2)
   assert.equal(a.rows[0].key, lid.key)
   assert.equal(a.rows[0].lastId, 'c')
+  assert.equal(a.rows[0].preview, 'Голосовое сообщение')
   assert.equal(a.rows[0].unread, 3)
   await svc.call(p.slot, 'messages', { key: lid.key, localOnly: true })
   assert.ok(calls.some((r) => r.op === 'messages' && r.input.peerKey === pn.key))
@@ -420,10 +422,12 @@ test('WhatsApp joins only reciprocal addresses and refreshes the same chat from 
     calls.filter((r) => r.op === 'markRead').map((r) => r.input.lastId),
     ['a', 'c']
   )
+  lid.previewKind = 'photo'
   lid.lastId = 'd'
   lid.lastTime = pn.lastTime + 1
   await svc.refresh(a, new Set([lid.key]))
   assert.equal(a.rows[0].lastId, 'd')
+  assert.equal(a.rows[0].preview, 'Фото')
   assert.equal(a.rows[0].key, lid.key)
   assert.equal(a.rows[0].alternateKey, pn.key)
   pn.lastId = 'd'
@@ -434,4 +438,31 @@ test('WhatsApp joins only reciprocal addresses and refreshes the same chat from 
   await svc.refresh(a, new Set([pn.key]))
   assert.equal(a.rows.length, 3)
   assert.equal(a.pairs.size, 0)
+})
+
+test('Media previews distinguish empty chats, captions and attachments without loading messages', async (t) => {
+  const p = profile()
+  const cases = [
+    [null, null, null, ''],
+    ['a', 'voice', '', 'Голосовое сообщение'],
+    ['b', 'audio', ' ', 'Аудио'],
+    ['c', 'video', '［Видео］', 'Видео'],
+    ['d', 'photo', null, 'Фото'],
+    ['e', 'photo', 'В отпуске', 'В отпуске'],
+    ['f', 'document', '［Счёт.pdf］', '［Счёт.pdf］'],
+    ['g', null, '', 'Сообщение'],
+    ['h', 'photo', '［Лето］', '［Лето］'],
+  ]
+  const { svc, calls } = await fixture(t, [p], () =>
+    cases.map(([lastId, previewKind, preview], i) => room(p, i, { lastId, previewKind, preview }))
+  )
+  await svc.refresh(svc.get(p.slot))
+  assert.deepEqual(
+    svc.snapshot()[0].chats.map((c) => c.preview),
+    cases.map((c) => c[3])
+  )
+  assert.deepEqual(
+    calls.map((c) => c.op),
+    ['chats']
+  )
 })

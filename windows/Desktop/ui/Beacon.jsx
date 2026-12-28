@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Avatar, Dialog, chatTitle, accountName, invoke, sdk, fail } from './shared'
+import { messagePreview } from '../app/preview.cjs'
 const labels = ['В фокусе', 'Позже', 'Готово']
 const id = (c) => JSON.stringify([c.slot, c.key])
 function Preview({ chat: c }) {
@@ -38,7 +39,7 @@ function Preview({ chat: c }) {
     <div className="beaconPreview">
       {messages.map((m) => (
         <p key={m.id}>
-          <strong>{m.author || 'Сообщение'}</strong> {m.body || 'Вложение'}
+          <strong>{m.author || 'Сообщение'}</strong> {messagePreview(m.body, m.files?.[0]?.kind)}
         </p>
       ))}
     </div>

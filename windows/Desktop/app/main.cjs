@@ -22,6 +22,7 @@ const { spawn } = require('node:child_process'),
 const { pathToFileURL } = require('node:url')
 const { Vault, safeCode, check, challenge, defaults } = require('./core.cjs')
 const { Service } = require('./service.cjs')
+const { messagePreview } = require('./preview.cjs')
 const { createAgentServer } = require('../agents/index.cjs')
 const { verify } = require('./update.cjs')
 const appid = 'io.pingvela.desktop'
@@ -287,7 +288,7 @@ async function boot({
       body: reminder
         ? 'Задачи · Пора вернуться к переписке'
         : settings.preview
-          ? p.name + ' · ' + String(m.body || 'Вложение').slice(0, 170)
+          ? p.name + ' · ' + messagePreview(m.body, m.files?.[0]?.kind).slice(0, 170)
           : 'Новое сообщение',
       silent: !settings.sound,
       icon,

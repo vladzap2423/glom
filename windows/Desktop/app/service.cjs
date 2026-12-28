@@ -2,6 +2,7 @@
 const fs = require('node:fs'),
   path = require('node:path')
 const { check, safeCode, openDirect, visible, forProfile } = require('./core.cjs')
+const { chatPreview } = require('./preview.cjs')
 const { conversations, pairedCall } = require('./whatsapp.cjs')
 const { openTelegram } = require('../telegram/index.cjs')
 const { transcribe } = require('../voice/index.cjs')
@@ -220,6 +221,7 @@ class Service {
       rows = conversations(a, rows)
       ids = new Set(rows.map((c) => c.key))
     }
+    rows = rows.map((c) => ({ ...c, preview: chatPreview(c) }))
     const previous = new Map(a.rows.map((c) => [c.key, c]))
     a.rows = rows
     for (const key of a.pendingIncoming.keys()) if (!ids.has(key)) a.pendingIncoming.delete(key)
