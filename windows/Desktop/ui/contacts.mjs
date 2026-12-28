@@ -5,6 +5,7 @@ export function phone(c) {
   return /^\+?[1-9]\d{6,14}$/.test(digits) ? '+' + digits.replace(/^\+/, '') : ''
 }
 export function personal(c) {
+  if (c.p.source === 'MAX' && c.pref?.directContact === true) return true
   if (c.personal != null) return c.personal === true
   return c.p.source === 'WhatsApp' && /@(s\.whatsapp\.net|lid)$/.test(c.id)
 }

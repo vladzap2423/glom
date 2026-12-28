@@ -51,3 +51,24 @@ test('Identical IDs and replies from two providers keep separate cursors across 
   assert.equal(new Set(all.map((x) => x.id)).size, 12)
   for (const x of all) assert.deepEqual(JSON.parse(x.reply), [x.channel, '7'])
 })
+test('Verified MAX contacts can open and link before the first chat snapshot', async () => {
+  const { contacts, personal } = await api
+  const local = make('MAX', 'local', '', false)
+  assert.equal(personal(local), false)
+  const { Service } = require('../app/service.cjs')
+  const profile = { source: 'MAX', slot: 'one', chats: {} }
+  local.key = JSON.stringify(['MAX', 'one', '42'])
+  let saved
+  const svc = Object.assign(Object.create(Service.prototype), { vault: { save: () => { saved = structuredClone(profile.chats) } } })
+  svc.get = () => ({ p: profile })
+  svc.refresh = async () => {}
+  svc.sdk = async () => ({ ok: false })
+  await svc.call('one', 'addContact', {})
+  assert.equal(saved, undefined)
+  svc.sdk = async () => ({ ok: true, key: local.key })
+  await svc.call('one', 'addContact', {})
+  local.pref = saved[local.key]
+  assert.equal(personal(local), true)
+  const wa = make('WhatsApp', 'other')
+  assert.equal(contacts([local, wa], { manual: [[local.key, 'other']] }).length, 1)
+})

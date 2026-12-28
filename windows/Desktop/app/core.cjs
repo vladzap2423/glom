@@ -8,6 +8,7 @@ const COLORS = ['#1482ef', '#9362da', '#14b897', '#ed8657', '#d7518a', '#607bcf'
 const defaults = {
   updateMinutes: 5,
   theme: 'system',
+  accent: '#c1fa45',
   density: 'normal',
   chatWidth: 'min',
   outlineColor: '#c1fa45',

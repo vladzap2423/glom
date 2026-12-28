@@ -567,7 +567,8 @@ function App() {
   return (
     <div
       className={'app ' + settings.density}
-      style={{ '--outline-color': settings.outlineColor }}
+      data-accent={settings.accent === '#c1fa45' ? undefined : 'custom'}
+      style={{ '--accent': settings.accent, '--outline-color': settings.outlineColor }}
       data-power={settings.lowPower ? 'low' : 'normal'}
       data-glow={settings.outlineGlow && !settings.lowPower ? 'on' : 'off'}
       data-incoming={settings.incomingColor}
@@ -588,14 +589,6 @@ function App() {
           <aside className="rail">
             <Button title="Все чаты" className={all ? 'current' : ''} onClick={() => navigate('')}>
               <Inbox />
-            </Button>
-            <Button title="Задачи" onClick={() => showBeacon(true)}>
-              <ListChecks />
-              {taskCount > 0 && (
-                <b className="railCount taskCount" aria-label={'В фокусе ' + taskCount}>
-                  {taskCount > 99 ? '99+' : taskCount}
-                </b>
-              )}
             </Button>
             <div className="profiles">
               {ready.map((p, index) => (
@@ -652,6 +645,14 @@ function App() {
                 )}
               </Button>
             )}
+            <Button title="Задачи" onClick={() => showBeacon(true)}>
+              <ListChecks />
+              {taskCount > 0 && (
+                <b className="railCount taskCount" aria-label={'В фокусе ' + taskCount}>
+                  {taskCount > 99 ? '99+' : taskCount}
+                </b>
+              )}
+            </Button>
             <Button title="Настройки" onClick={() => configure(true)}>
               <Gear />
             </Button>

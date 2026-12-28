@@ -406,6 +406,13 @@ class Service {
     if (!['lookupContact', 'addContact'].includes(op)) forProfile(p, input.key)
     if (input.request?.to) forProfile(p, input.request.to)
     const result = await this.sdk(a, op, input)
+    // A verified MAX lookup can create local history before the first server snapshot.
+    if (op === 'addContact' && p.source === 'MAX' && result?.ok && result.key) {
+      forProfile(p, result.key)
+      const pref = (p.chats[result.key] ??= {})
+      pref.directContact = true
+      this.vault.save()
+    }
     if (writes.has(op)) this.refresh(a).catch(() => {})
     if (op === 'messages') return (result || []).filter((m) => m.time > (p.chats[input.key]?.until || 0))
     return result

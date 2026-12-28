@@ -1,3 +1,4 @@
+import accents from '../app/accents.cjs'
 import { Outline } from './Folders'
 import { useEffect, useState } from 'react'
 import {
@@ -11,6 +12,7 @@ import {
   Check,
   Plus,
   ChevronRight,
+  Pencil,
   Trash2,
   ArrowUpCircle,
   Copy,
@@ -31,6 +33,7 @@ import {
   accountName,
 } from './shared'
 function Account({ p, login, confirm }) {
+  const [editing, setEditing] = useState(false)
   const [name, set] = useState(p.name)
   const update = (opts) => invoke('profile', { slot: p.slot, ...opts }).catch(fail)
   return (
@@ -48,6 +51,13 @@ function Account({ p, login, confirm }) {
             <LogIn />
           </Button>
         )}
+        <Button
+          title={editing ? 'Свернуть настройки аккаунта' : 'Изменить название и цвет'}
+          aria-expanded={editing}
+          onClick={() => setEditing((open) => !open)}
+        >
+          <Pencil />
+        </Button>
         <Button
           title="Удалить аккаунт с компьютера"
           onClick={() =>
@@ -67,40 +77,44 @@ function Account({ p, login, confirm }) {
           <Trash2 />
         </Button>
       </div>
-      <label>
-        Название в Glom
-        <input
-          maxLength={48}
-          value={name}
-          onChange={(e) => set(e.target.value)}
-          onBlur={() => {
-            if (!name.trim()) set(p.name)
-            else update({ name })
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') e.target.blur()
-          }}
-        />
-      </label>
-      <div className="colors">
-        {palette.map((color) => (
-          <button
-            key={color}
-            style={{ background: color }}
-            aria-label={'Цвет ' + color}
-            aria-pressed={p.color === color}
-            onClick={() => update({ color })}
-          >
-            {p.color === color && <Check />}
-          </button>
-        ))}
-        <input
-          type="color"
-          title="Свой цвет"
-          value={p.color}
-          onChange={(e) => update({ color: e.target.value })}
-        />
-      </div>
+      {editing && (
+        <>
+          <label>
+            Название в Glom
+            <input
+              maxLength={48}
+              value={name}
+              onChange={(e) => set(e.target.value)}
+              onBlur={() => {
+                if (!name.trim()) set(p.name)
+                else update({ name })
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.target.blur()
+              }}
+            />
+          </label>
+          <div className="colors">
+            {palette.map((color) => (
+              <button
+                key={color}
+                style={{ background: color }}
+                aria-label={'Цвет ' + color}
+                aria-pressed={p.color === color}
+                onClick={() => update({ color })}
+              >
+                {p.color === color && <Check />}
+              </button>
+            ))}
+            <input
+              type="color"
+              title="Свой цвет"
+              value={p.color}
+              onChange={(e) => update({ color: e.target.value })}
+            />
+          </div>
+        </>
+      )}
     </article>
   )
 }
@@ -200,6 +214,18 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 dark: 'Тёмная (Super AMOLED)',
                 light: 'Светлая',
               })}
+              <div className="setting">
+                <span>Основной цвет</span>
+                <div className="bubblePalette accentPalette" role="group" aria-label="Основной цвет">
+                  {Object.entries(accents).map(([hex, label]) => (
+                    <button key={hex} title={label} aria-label={'Основной цвет · ' + label}
+                      aria-pressed={settings.accent === hex} style={{ background: hex }}
+                      onClick={() => set('accent', hex)}>
+                      {settings.accent === hex && <Check size={16} strokeWidth={3} />}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {toggle(
                 'lowPower',
                 'Для слабых ПК',

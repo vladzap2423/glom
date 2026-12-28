@@ -148,81 +148,28 @@ function FolderButton({ folder, p, active, select, menu }) {
     </button>
   )
 }
-// Measurements are in the SVG coordinate system. Keep the same continuous path
-// for the dim outline and all moving layers, including the badge shoulders.
-function outlinePath(height, account, folders) {
-  let d = 'M17 1.5'
-  if (account) {
-    const radius = account.height / 2 + 3
-    const left = account.left + account.height / 2
-    const right = account.right - account.height / 2
-    const cy = account.cy,
-      top = cy - radius
-    const tangent = radius / Math.SQRT2
-    d += `H${Math.max(17, left - 14)} C${left - 6} 1.5 ${left - 7} ${top} ${left} ${top}
-         H${right} A${radius} ${radius} 0 0 1 ${right + tangent} ${cy + tangent}
-         Q48.5 ${cy + 2 * tangent + right - 48.5} 48.5 ${cy + radius + 4}`
-  } else d += 'H33Q48.5 1.5 48.5 17'
-  if (height <= 67) return d + 'V33Q48.5 48.5 33 48.5H17Q1.5 48.5 1.5 33V17Q1.5 1.5 17 1.5Z'
-  const bottom = height + 1.5
-  let y = 42,
-    x = 48.5
-  for (const badge of folders) {
-    if (badge.cy + 14 > bottom - 6) break
-    const cx = badge.right + 3,
-      cy = badge.cy
-    const start = Math.max(y, cy - 16)
-    d += `V${start} C${x} ${start + 6} ${cx} ${cy - 7} ${cx} ${cy}
-         C${cx} ${cy + 7} 44.5 ${cy + 9} 44.5 ${cy + 16}`
-    y = cy + 16
-    x = 44.5
-  }
-  if (x === 48.5) d += 'V42Q48.5 48 46.5 51Q44.5 54 44.5 58'
-  return (
-    d +
-    'V' +
-    Math.max(x === 48.5 ? 58 : y, bottom - 12) +
-    ' Q44.5 ' +
-    bottom +
-    ' 32.5 ' +
-    bottom +
-    'H17.5q-12 0 -12 -12V58Q5.5 54 3.5 51Q1.5 48 1.5 42V17Q1.5 1.5 17 1.5Z'
-  )
+// Keep the same rounded rectangle for the base and every moving layer.
+function outlinePath(height) {
+  const bottom = height + 2.5
+  return 'M17 1.5H33Q48.5 1.5 48.5 17V' + (bottom - 15.5) +
+    'Q48.5 ' + bottom + ' 33 ' + bottom + 'H17Q1.5 ' + bottom + ' 1.5 ' +
+    (bottom - 15.5) + 'V17Q1.5 1.5 17 1.5Z'
 }
-export function Outline({ sample = false, profile }) {
+export function Outline({ sample = false }) {
   const ref = useRef()
-  const [{ height, d }, set] = useState({
-    height: 46,
-    d: sample
-      ? 'M13 1.5H27Q38.5 1.5 38.5 13V27Q38.5 38.5 27 38.5H13Q1.5 38.5 1.5 27V13Q1.5 1.5 13 1.5Z'
-      : outlinePath(46, null, []),
-  })
+  const [height, setHeight] = useState(46)
+  const d = sample
+    ? 'M13 1.5H27Q38.5 1.5 38.5 13V27Q38.5 38.5 27 38.5H13Q1.5 38.5 1.5 27V13Q1.5 1.5 13 1.5Z'
+    : outlinePath(height)
   useLayoutEffect(() => {
     if (sample) return
-    const svg = ref.current,
-      parent = svg.parentElement
-    const account = parent.querySelector('.profile .railCount')
-    const folders = [...parent.querySelectorAll('.folderIcon .railCount')]
-    const measure = () => {
-      const origin = svg.getBoundingClientRect()
-      const box = (el) => {
-        const r = el.getBoundingClientRect()
-        return {
-          height: r.height,
-          left: r.left - origin.left,
-          right: r.right - origin.left,
-          cy: r.top - origin.top + r.height / 2,
-        }
-      }
-      const height = parent.offsetHeight
-      const d = outlinePath(height, account && box(account), folders.map(box))
-      set((old) => (old.d === d && old.height === height ? old : { height, d }))
-    }
+    const parent = ref.current.parentElement
+    const measure = () => setHeight(parent.offsetHeight)
     const observer = new ResizeObserver(measure)
-    for (const el of [parent, account, ...folders]) if (el) observer.observe(el)
+    observer.observe(parent)
     measure()
     return () => observer.disconnect()
-  }, [sample, profile])
+  }, [sample])
   return (
     <svg
       ref={ref}
@@ -260,7 +207,7 @@ export function FolderStack({ p, open, active, select, menu, children, simple })
   return (
     <div className={'profileStack' + (open ? ' expanded' : '')}>
       {children}
-      {open && !simple && <Outline profile={p} />}
+      {open && !simple && <Outline />}
       <div className="folderTrack" inert={!open}>
         <div className="folderClip">
           {folders.map((f) => (

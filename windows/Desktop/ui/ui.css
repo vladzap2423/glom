@@ -511,7 +511,7 @@ a:hover,
 }
 .workspace {
   display: grid;
-  --rail-width: 72px;
+  --rail-width: 60px;
   --list-width: 310px;
   grid-template-columns: var(--rail-width) var(--list-width) minmax(0, 1fr);
   transition: grid-template-columns 260ms cubic-bezier(.22,.75,.22,1);
@@ -532,7 +532,7 @@ a:hover,
   gap: 12px;
   overflow: auto;
   min-height: 0;
-  padding: 10px 10px;
+  padding: 10px 4px;
   margin-block: -7px;
   scrollbar-width: none;
 }
@@ -1494,7 +1494,6 @@ select option {
 }
 @media (max-width: 990px) {
   .workspace {
-    --rail-width: 64px;
     --list-width: 286px;
   }
   .loginBody {
@@ -1900,3 +1899,18 @@ dialog:has(.beaconGrid),dialog:has(.taskHint) {width:min(860px,94vw);max-width:9
 .app[data-power="low"] *:not(.spin), .app[data-power="low"] *::before, .app[data-power="low"] *::after { animation:none !important; }
 .app[data-power="low"] .folderContour {display:none}
 .app[data-power="low"] .spin { animation-timing-function:steps(10); }
+
+.app[data-accent='custom'] {
+  --green: var(--accent);
+  --selected: color-mix(in srgb, var(--accent) 17%, var(--bg));
+  --out: color-mix(in srgb, var(--accent) 21%, var(--bg));
+}
+:root[data-theme='light'] .app[data-accent='custom'] {
+  --green: color-mix(in srgb, var(--accent) 43%, black);
+  --selected: color-mix(in srgb, var(--accent) 26%, white);
+  --out: color-mix(in srgb, var(--accent) 32%, white);
+}
+.accentPalette button { color: #101010; }
+
+.profileStack:has(.folderContour) .profile .railCount { top: 3px; right: 3px; }
+.profileStack:has(.folderContour) .folderIcon .railCount { right: -5px; }

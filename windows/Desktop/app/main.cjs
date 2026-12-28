@@ -654,6 +654,7 @@ async function boot({
           incomingColor: colors,
           outgoingColor: colors,
           updateMinutes: releases.intervals,
+          accent: Object.keys(require('./accents.cjs')),
           theme: ['system', 'dark', 'light'],
           density: ['normal', 'compact'],
           chatWidth: ['icons', 'min', 'max'],

@@ -3,9 +3,9 @@ const path = require('node:path')
 const { createHash } = require('node:crypto')
 // The version identifies the exact Direct binary built from mobile/ at this revision.
 const core = {
-  version: '1.0.5',
-  revision: '920424e',
-  sha256: '8cd970ac984c8f02fe9df0b740c7e28d86a3b4a08ed6635357fb34012c665300',
+  version: '1.0.6',
+  revision: '2ccd787',
+  sha256: '4e4df5195f335236487c26465a64e09aca922085d1c9a60d33a251492cadddf7',
 }
 function verifyCore(dir) {
   const bytes = fs.readFileSync(path.join(dir, 'glom-direct.exe'))
