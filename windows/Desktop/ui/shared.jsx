@@ -1,4 +1,3 @@
-import mark from './brand/lime.svg'
 import { Viewer } from './Viewer'
 import { useEffect, useRef, useState } from 'react'
 import { X, Minus, Square, Copy, Check, LoaderCircle } from 'lucide-react'
@@ -105,7 +104,9 @@ export function Logo({ p, size = 40 }) {
 export function Brand() {
   return (
     <span className="brand">
-      <span aria-hidden="true" className="brandMark" style={{ maskImage: `url("${mark}")` }} />
+      <svg aria-hidden="true" className="brandMark" viewBox="0 0 64 64">
+        <path d="M53 18 44 25Q40 19 32 19C14 19 14 44 32 44Q41 44 43 37H31V28H55V33Q55 54 32 54H27L15 61V48C1 36 8 8 32 8Q46 8 53 18Z" />
+      </svg>
       Glom
     </span>
   )
