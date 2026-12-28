@@ -45,6 +45,35 @@ async function launch(name, fn, dir) {
   }
 }
 const tmp = () => mkdtemp(path.join(os.tmpdir(), 'pingvela-test-'))
+if (process.argv.includes('--calls')) {
+  const dir = await tmp()
+  process.env.PV_TEST_CALLS = '1'
+  try {
+    await launch(
+      'chats',
+      async (w, shot) => {
+        await w.locator('.chatList .chatRow').first().click()
+        await w.locator('.callCard').first().waitFor()
+        assert.equal(await w.locator('.callCard').count(), 5)
+        assert.equal(await w.locator('.callCard .time').count(), 5)
+        assert.equal(await w.locator('.callCard .delivery').count(), 2)
+        await w.getByText('Видео · 6:40', { exact: true }).waitFor()
+        await w.getByText('Отменённый вызов', { exact: true }).waitFor()
+        await w.locator('.body').filter({ hasText: 'обсудим завтра' }).waitFor()
+        await shot('calls-dark')
+        await w.evaluate(() => window.pingvela.invoke('setting', { key: 'theme', value: 'light' }))
+        await shot('calls-light')
+        assert.deepEqual(failures, [])
+        console.log('PASS call cards')
+      },
+      dir
+    )
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+
+  process.exit(0)
+}
 const a = await tmp(),
   b = await tmp()
 try {

@@ -111,6 +111,18 @@ async function open(p) {
         cursor: { t, row: 108 - m },
       }
     })
+    if (process.env.PV_TEST_CALLS === '1') {
+      const samples = [
+        'Аудиозвонок · пропущен',
+        'Видеозвонок · 6:40',
+        'Аудиозвонок · 1:02:35',
+        'Видеозвонок · отменён',
+        'Видеозвонок · отклонён',
+        'Видеозвонок · обсудим завтра',
+        'Звонок',
+      ]
+      samples.forEach((body, i) => Object.assign(list[i], { body, files: [], forwarded: false }))
+    }
     history.set(key(j), list)
     return {
       key: key(j),
@@ -134,16 +146,14 @@ async function open(p) {
             const c = rooms[0],
               time = Date.now()
             Object.assign(c, { lastId: '109', lastTime: time, unread: 1, preview: 'Тест уведомления' })
-            history
-              .get(c.key)
-              .unshift({
-                key: c.key,
-                id: '109',
-                author: c.title,
-                body: c.preview,
-                time,
-                cursor: { t: time, row: 109 },
-              })
+            history.get(c.key).unshift({
+              key: c.key,
+              id: '109',
+              author: c.title,
+              body: c.preview,
+              time,
+              cursor: { t: time, row: 109 },
+            })
             return { changed: true, cursor: '2' }
           }
           return { changed: !x.since, cursor: x.since || '1' }

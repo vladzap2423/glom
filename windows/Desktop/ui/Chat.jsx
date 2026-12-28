@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
+  Phone,
+  Video,
   Search,
   Ellipsis,
   Check,
@@ -66,6 +68,46 @@ function Delivery({ value }) {
     <span className={'delivery ' + value} title={labels[value]}>
       <Icon />
     </span>
+  )
+}
+const callTitles = {
+  пропущен: 'Пропущенный вызов',
+  отменён: 'Отменённый вызов',
+  отклонён: 'Отклонённый вызов',
+  занято: 'Абонент занят',
+  'не состоялся': 'Вызов не состоялся',
+  'соединение прервано': 'Вызов прерван',
+}
+// 0.9.45 stores call records as exact provider labels, including in offline history.
+function callInfo(m, me) {
+  if (m.files?.length || m.reply || m.forwarded) return null
+  const match = /^(Аудиозвонок|Видеозвонок|Звонок)(?: · (.+))?$/.exec(m.body)
+  if (!match || !match[2]) return null
+  const [, kind, detail] = match
+  const duration = /^(?:\d+:)?\d{1,2}:[0-5]\d$/.test(detail)
+  const status = Object.hasOwn(callTitles, detail) ? callTitles[detail] : null
+  if (detail && !duration && !status) return null
+  const video = kind === 'Видеозвонок'
+  const mode = video ? 'Видео' : kind === 'Аудиозвонок' ? 'Аудио' : 'Звонок'
+  return {
+    video,
+    failed: !!status,
+    title: status || (me ? 'Исходящий вызов' : 'Входящий вызов'),
+    subtitle: duration ? mode + ' · ' + detail : mode,
+  }
+}
+function CallCard({ call, children }) {
+  const Icon = call.video ? Video : Phone
+  return (
+    <div className="callCard">
+      <span className="callIcon" aria-hidden="true">
+        <Icon size={22} fill="currentColor" strokeWidth={1.6} />
+        {call.failed && <X className="callCross" size={13} strokeWidth={3.5} />}
+      </span>
+      <strong>{call.title}</strong>
+      <span className="callMode">{call.subtitle}</span>
+      {children}
+    </div>
   )
 }
 function Text({ body }) {
@@ -489,6 +531,13 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
               newDay = !previous || day(previous) !== day(m),
               lead = newDay || previous.author !== m.author || m.time - previous.time > 300000
             const quoted = byId.get(m.reply) || m.quote
+            const call = callInfo(m, me)
+            const timestamp = (
+              <span className="time" title={date(m.time).toLocaleString('ru')}>
+                {clock(m.time)}
+                {me && <Delivery value={m.delivery} />}
+              </span>
+            )
             const body =
               m.files?.length &&
               (/^[[［].*[\]］]$/u.test(m.body) ||
@@ -504,7 +553,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
                 )}
                 <div className={'line ' + (me ? 'out ' : '') + (lead ? 'lead' : '')}>
                   <div
-                    className={'bubble ' + (m.files?.length ? 'rich' : '')}
+                    className={'bubble ' + (call ? 'callBubble' : m.files?.length ? 'rich' : '')}
                     onContextMenu={(e) => actions(e, m)}
                     onDoubleClick={() => setContext({ reply: m })}
                   >
@@ -527,15 +576,12 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
                         {...{ file, index, p, m, settings }}
                       />
                     ))}
-                    {body && (
+                    {!call && body && (
                       <span className="body">
                         <Text body={body} />
                       </span>
                     )}
-                    <span className="time" title={date(m.time).toLocaleString('ru')}>
-                      {clock(m.time)}
-                      {me && <Delivery value={m.delivery} />}
-                    </span>
+                    {call ? <CallCard call={call}>{timestamp}</CallCard> : timestamp}
                     {m.reactions?.length > 0 && (
                       <div className="reactions">
                         {m.reactions.map((r, j) => (
