@@ -19,12 +19,14 @@ assert.equal(process.platform, 'win32')
 assert.equal(process.arch, 'x64')
 const { version } = JSON.parse(await readFile('package.json'))
 const setup = path.resolve('../../releases/Glom-' + version + '-Setup-x64.exe')
-const old = path.resolve('out/windows-clean-0938')
+const old = path.resolve('out/windows-clean-0945')
 const target = path.resolve(process.env.LOCALAPPDATA, 'Programs/Glom-Installer-Smoke')
+const previous = target + '-Previous'
+await assert.rejects(stat(previous), { code: 'ENOENT' })
 const marker = path.join(target, 'smoke-install.txt')
 const source = path.resolve('out/windows')
 const direct = 'resources/glom-direct.exe'
-assert.equal((await update.verify(setup, '0.9.38', true)).version, version)
+assert.equal((await update.verify(setup, '0.9.45', true)).version, version)
 assert.equal(
   await digest(path.join(source, direct)),
   await digest('../../releases/WinDirect/glom-direct.exe')
@@ -58,13 +60,13 @@ async function launch(expected, seed = false) {
     await w.locator('.login').waitFor({ timeout: 10000 })
     if (seed) {
       await w.evaluate(async () => {
-        await window.glom.invoke('create', { name: 'Fixture', source: 'MAX' })
-        await window.glom.invoke('setting', { key: 'density', value: 'compact' })
+        await (window.glom || window.pingvela).invoke('create', { name: 'Fixture', source: 'MAX' })
+        await (window.glom || window.pingvela).invoke('setting', { key: 'density', value: 'compact' })
       })
     }
     return await w
       .evaluate(async () => {
-        const state = (await window.glom.invoke('get')).result
+        const state = (await (window.glom || window.pingvela).invoke('get')).result
         return (
           state.profiles.length === 1 &&
           state.profiles[0].name === 'Fixture' &&
@@ -83,12 +85,15 @@ try {
   await rename(target, path.join(scratch, 'clean'))
   console.log('PASS clean install')
   await cp(old, target, { recursive: true, force: false, errorOnExist: true })
-  await writeFile(marker, '0.9.38')
-  assert.ok(await launch('0.9.38', true))
+  await writeFile(marker, '0.9.45')
+  assert.ok(await launch('0.9.45', true))
+  await rename(target, previous)
   await install()
+  await assert.rejects(stat(previous), { code: 'ENOENT' })
+  await assert.rejects(stat(path.join(target, 'PingVela.exe')), { code: 'ENOENT' })
   assert.ok(await launch(version))
   await rename(target, path.join(scratch, 'upgraded'))
-  console.log('PASS 0.9.38 upgrade, encrypted blank profile and preferences')
+  console.log('PASS 0.9.45 upgrade, encrypted blank profile and preferences')
 } finally {
   await rm(profile, { recursive: true, force: true })
   await rm(scratch, { recursive: true, force: true })

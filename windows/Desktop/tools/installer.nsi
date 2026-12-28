@@ -38,12 +38,17 @@ VIAddVersionKey "LegalCopyright" "Glom"
   nsProcess::_Unload
   ; nsProcess code 603 means the process was not found. On any other
   ; result require a retry, even if the only window is the tray icon.
+  StrCmp $0 603 0 wait_again
+  nsProcess::_FindProcess "PingVela.exe"
+  Pop $0
+  nsProcess::_Unload
   StrCmp $0 603 done
+  wait_again:
   Sleep 250
   IntOp $2 $2 - 1
   IntCmp $2 0 prompt prompt wait_process
   prompt:
-  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте Glom, включая значок в области уведомлений, и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
+  MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте Glom и предыдущую версию приложения, включая значок в области уведомлений, и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
   SetErrorLevel 2
   ${cancelAction}
   done:
@@ -95,6 +100,8 @@ FunctionEnd
 
 Var Stage
 Var Backup
+Var Previous
+Var Legacy
 Section "Glom"
   StrCmp $Smoke 1 +2
   Call EnsureClosed
@@ -145,7 +152,23 @@ Section "Glom"
   staged:
   IfErrors failed
   SetOutPath "$LOCALAPPDATA\Programs"
-  IfFileExists "$INSTDIR\*.*" 0 activate
+  StrCpy $Previous "$INSTDIR"
+  IfFileExists "$INSTDIR\*.*" current_install
+  StrCmp $Smoke 1 smoke_legacy
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PingVela" "InstallLocation"
+  StrCmp $0 "$LOCALAPPDATA\Programs\PingVela" 0 activate
+  StrCpy $Previous "$LOCALAPPDATA\Programs\PingVela"
+  IfFileExists "$Previous\Uninstall.exe" 0 foreign
+  IfFileExists "$Previous\PingVela.exe" 0 foreign
+  StrCpy $Legacy 1
+  Goto validated
+  smoke_legacy:
+  IfFileExists "$INSTDIR-Previous\smoke-install.txt" 0 activate
+  StrCpy $Previous "$INSTDIR-Previous"
+  IfFileExists "$Previous\PingVela.exe" 0 foreign
+  StrCpy $Legacy 1
+  Goto validated
+  current_install:
   StrCmp $Smoke 1 0 registered
   IfFileExists "$INSTDIR\smoke-install.txt" validated foreign
   registered:
@@ -160,7 +183,7 @@ Section "Glom"
   GetTempFileName $Backup "$LOCALAPPDATA\Programs"
   IfErrors failed
   Delete "$Backup"
-  Rename "$INSTDIR" "$Backup"
+  Rename "$Previous" "$Backup"
   IfErrors failed
   activate:
   Rename "$Stage" "$INSTDIR"
@@ -185,6 +208,10 @@ Section "Glom"
   StrCmp $Backup "" shortcuts
   StrCmp $Smoke 1 0 +2
   Delete "$Backup\smoke-install.txt"
+  StrCmp $Legacy 1 0 remove_known
+  Delete "$Backup\PingVela.exe"
+  Delete "$Backup\resources\pingvela-direct.exe"
+  remove_known:
   !insertmacro RemovePackage "$Backup"
   IfFileExists "$Backup\*.*" 0 shortcuts
   MessageBox MB_OK "Файлы из предыдущей установки сохранены в папке $Backup." /SD IDOK
@@ -201,14 +228,28 @@ Section "Glom"
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${ARP}" "NoModify" 1
   WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
+  StrCmp $Legacy 1 0 finish
+  ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PingVela"
+  StrCmp $1 '"$LOCALAPPDATA\Programs\PingVela\PingVela.exe" --tray' 0 legacy_links
+  ClearErrors
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Glom" '"$INSTDIR\Glom.exe" --tray'
+  IfErrors legacy_links
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "PingVela"
+  legacy_links:
+  Delete "$SMPROGRAMS\PingVela.lnk"
+  Delete "$DESKTOP\PingVela.lnk"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PingVela"
   Goto finish
   rollback:
   StrCmp $Backup "" failed
   ClearErrors
-  Rename "$Backup" "$INSTDIR"
+  Rename "$Backup" "$Previous"
   IfErrors recovery_failed
   StrCmp $Smoke 1 failed
   IfSilent 0 failed
+  StrCmp $Legacy 1 0 +3
+  Exec '"$Previous\PingVela.exe"'
+  Goto failed
   Exec '"$INSTDIR\Glom.exe"'
   Goto failed
   foreign:
