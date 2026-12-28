@@ -276,7 +276,7 @@ async function boot({
     return nativeImage.createFromBitmap(b, { width: 32, height: 32 })
   }
   function notify(p, c, m, reminder = false) {
-    if (!reminder) send('messagePulse', { slot: p.slot })
+    if (!reminder && visible()) send('messagePulse', { slot: p.slot })
     if (
       !settings.notify ||
       !Notification.isSupported() ||
@@ -340,8 +340,9 @@ async function boot({
     } catch {
       agentError = true
     }
-  const focused = () =>
-    win && !win.isDestroyed() && win.isFocused() && !win.isMinimized() && win.isVisible()
+  // backgroundThrottling is disabled, so document.hidden does not track the tray.
+  const visible = () => !!win && !win.isDestroyed() && !win.isMinimized() && win.isVisible()
+  const focused = () => visible() && win.isFocused()
   function menu() {
     tray.setContextMenu(
       Menu.buildFromTemplate([
@@ -418,6 +419,7 @@ async function boot({
     ])
       win.on(e, () =>
         send('frame', {
+          visible: visible(),
           focused: focused(),
           max: win.isMaximized(),
           full: e === 'enter-full-screen' || (e !== 'leave-full-screen' && win.isFullScreen()),
@@ -532,7 +534,7 @@ async function boot({
           core: require('./component.cjs').core,
           release: releaseState(),
           agent: { ...agentState(), error: agentError },
-          frame: { focused: focused(), max: win.isMaximized(), full: win.isFullScreen() },
+          frame: { visible: visible(), focused: focused(), max: win.isMaximized(), full: win.isFullScreen() },
         }
       case 'viewerOpen':
         return openViewer(p)

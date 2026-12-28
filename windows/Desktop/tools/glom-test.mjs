@@ -1,5 +1,5 @@
 import { _electron } from 'playwright-core'
-import { mkdtemp, mkdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import assert from 'node:assert/strict'
@@ -27,7 +27,6 @@ for (const scale of [1, 1.5]) {
       await w.waitForTimeout(350)
     }
     const shot = (name) => w.screenshot({ path: path.join(output, name + '.png'), scale: 'css' })
-    await w.clock.install()
     await w.emulateMedia({ reducedMotion: 'no-preference' })
     for (const width of [890, 1225]) {
       await app.evaluate(
@@ -56,36 +55,59 @@ for (const scale of [1, 1.5]) {
     for (let i = 0; i < 4; i++) await pulse()
     assert.equal(await start(), t)
     await active.waitFor({ state: 'detached' })
+    await setTheme('light')
+    await pulse()
+    await active.waitFor()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide())
+
+    await active.waitFor({ state: 'detached', timeout: 1000 })
+    await pulse()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive())
+
+    await w.waitForTimeout(100)
+    assert.equal(await active.count(), 0)
+    await setTheme('dark')
+    await pulse()
+    await active.waitFor()
     await w.emulateMedia({ reducedMotion: 'reduce' })
+    await active.waitFor({ state: 'detached' })
     await pulse()
     await w.waitForTimeout(150)
     assert.equal(await active.count(), 0)
     await w.emulateMedia({ reducedMotion: 'no-preference' })
+    await w.waitForTimeout(150)
     await pulse()
     await active.waitFor()
     if (scale === 1) {
       // Sample the actual CSS animations at fixed times, independent of capture speed.
-      await w.evaluate(() =>
-        document
-          .getAnimations()
-          .filter((a) => a.animationName === 'glom-wave')
-          .forEach((a) => a.pause())
-      )
-
-      await w.clock.pauseAt(new Date(Date.now() + 100))
+      const samples = await active.evaluateHandle((node) => {
+        const animations = node.getAnimations({ subtree: true })
+        if (animations.length !== 6) throw Error('Expected six CSS waves')
+        return animations.map((a) => {
+          const effect = a.effect
+          const anim = effect.target.animate(effect.getKeyframes(), {
+            ...effect.getTiming(),
+            fill: 'both',
+          })
+          anim.pause()
+          a.cancel()
+          return anim
+        })
+      })
       for (let i = 0; i <= 60; i++) {
-        await w.evaluate(
-          (ms) =>
-            document
-              .getAnimations()
-              .filter((a) => a.animationName === 'glom-wave')
-              .forEach((a) => (a.currentTime = ms)),
+        await samples.evaluate(
+          (animations, ms) => {
+            for (const animation of animations) animation.currentTime = ms
+          },
           (i * 1000) / 24
         )
         await shot('frame' + String(i).padStart(3, '0'))
       }
-      await w.clock.resume()
-      await w.waitForTimeout(2600)
+      await samples.evaluate((animations) => animations.forEach((a) => a.cancel()))
+      await samples.dispose()
+      const frame = (name) => readFile(path.join(output, name + '.png'))
+      assert.ok(!(await frame('frame000')).equals(await frame('frame024')))
+      await active.waitFor({ state: 'detached' })
       await pulse()
     }
     await w.locator('.chatList .chatRow').first().click()

@@ -133,6 +133,7 @@ out/
 obj/
 /windows/**/bin/
 /scripts/storage-smoke/bin/
+/scripts/direct-profiles/bin/
 /examples/ios-app/SDK/
 /examples/ios-app/.sdk.*/
 releases/
