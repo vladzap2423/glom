@@ -29,7 +29,24 @@ func (c *Client) Call(op string, input map[string]any) (any, error) {
 			}
 		}
 		return c.history.Outbox(op, input)
-	case "changes", "chats", "draft", "saveDraft", "setLocalName":
+	case "chats":
+		result, err := c.history.Call(op, input)
+		if err == nil && flag(input["contactDetails"]) && c.mu.TryLock() {
+			defer c.mu.Unlock()
+			rows, _ := result.([]map[string]any)
+			for _, row := range rows {
+				chat := c.chats[text(row["id"])]
+				peer := c.dialogPeer(chat)
+				row["personal"] = peer != ""
+				if peer != "" {
+					if phone := identifier(c.contacts[peer]["phone"]); phone != "" && phone != "0" {
+						row["contactPhone"] = phone
+					}
+				}
+			}
+		}
+		return result, err
+	case "changes", "draft", "saveDraft", "setLocalName":
 		return c.history.Call(op, input)
 	}
 	// Never queue a local read behind a network round trip. The loop
