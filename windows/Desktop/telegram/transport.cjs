@@ -201,20 +201,28 @@ function createTransport(invoke, config) {
   const preferences = new Map()
   const pendingChats = new Map()
   let saving = Promise.resolve()
-  function local(chat) {
+  function local(chat, migrate = true) {
     if (!preferences.has(chat.id)) {
       let data
       try { data = JSON.parse(chat.client_data || '{}') } catch {}
-      preferences.set(chat.id, data?.glom || data?.pingvela || {})
+      const old = data?.pingvela
+      preferences.set(chat.id, data?.glom || old || {})
+      if (migrate && old && typeof old === 'object' && !Array.isArray(old) && !data.glom)
+        saveLocal(chat.id, {}).catch(() => {})
     }
     return preferences.get(chat.id)
   }
   function saveLocal(chat_id, patch) {
     const operation = saving.then(async () => {
-      const current = local(await invoke('getChat', { chat_id }))
+      const chat = await invoke('getChat', { chat_id })
+      const data = JSON.parse(chat.client_data || '{}')
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('STORAGE_ERROR')
+      const current = data.glom || data.pingvela || local(chat, false)
       const next = { ...current, ...patch }
-      if (JSON.stringify(next) !== JSON.stringify(current)) {
-        await invoke('setChatClientData', { chat_id, client_data: JSON.stringify({ glom: next }) })
+      if (JSON.stringify(next) !== JSON.stringify(current) || (data.pingvela && !data.glom)) {
+        data.glom = next
+        delete data.pingvela
+        await invoke('setChatClientData', { chat_id, client_data: JSON.stringify(data) })
         preferences.set(chat_id, next)
         signal()
       }

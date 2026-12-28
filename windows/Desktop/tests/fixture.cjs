@@ -75,7 +75,7 @@ if (process.env.PV_FIXTURE === 'chats') {
 async function open(p) {
   const key = (n) => JSON.stringify([p.source, p.slot, String(n)])
   const first = p.name === 'Работа' ? 0 : p.name === 'Личный' ? 1 : 2
-  const rooms = Array.from({ length: 3 }, (_, i) => {
+  const rooms = Array.from({ length: process.env.GLOM_SCROLL_TEST ? 80 : 3 }, (_, i) => {
     const j = i * 3 + first
     const list = Array.from({ length: 108 }, (_, m) => {
       const t = now - 600000 * j - 90000 * m
@@ -129,10 +129,10 @@ async function open(p) {
       lastId: '108',
       id: String(j),
       source: p.source,
-      title: desks[j],
+      title: desks[j] || 'Test ' + j,
       unread: j === 2 ? 3 : 0,
       lastTime: list[0].time,
-      preview: snippets[j],
+      preview: snippets[j % snippets.length],
     }
   })
   return {

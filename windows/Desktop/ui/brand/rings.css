@@ -65,15 +65,25 @@
   .glom-orbit:is(.pulse, [data-unread='true']) img {
     animation: glom-heartbeat 1800ms ease-in-out var(--cycles);
   }
+  .glom-orbit:is(.pulse, [data-unread='true'])::before {
+    content: '';
+    position: absolute;
+    inset: -20%;
+    background: radial-gradient(closest-side, #ace71666 25%, transparent);
+    opacity: 0;
+    animation: glom-halo 1800ms ease-in-out var(--cycles);
+  }
+}
+@keyframes glom-halo {
+  25% { opacity: 1; }
+  75% { opacity: 0; }
 }
 @keyframes glom-heartbeat {
   25% {
     transform: scale(1.055);
-    filter: drop-shadow(0 0 12px rgb(172 231 22 / 38%));
   }
   75% {
     transform: scale(1);
-    filter: drop-shadow(0 0 0 transparent);
   }
 }
 @keyframes glom-wave {

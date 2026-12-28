@@ -392,8 +392,11 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
   }, [])
   function onScroll() {
     const s = scroll.current
-    end.current = s.scrollHeight - s.scrollTop - s.clientHeight < 38
-    near(end.current)
+    const atBottom = s.scrollHeight - s.scrollTop - s.clientHeight < 38
+    if (atBottom !== end.current) {
+      end.current = atBottom
+      near(atBottom)
+    }
     if (s.scrollTop < 130 && !end.current && !q) page()
   }
   function actions(e, m) {

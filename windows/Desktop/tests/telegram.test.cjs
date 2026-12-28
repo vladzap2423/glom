@@ -283,7 +283,7 @@ test('Private chat confirmation is account scoped, detects reassignment, and nev
 test('Draft and local nickname edits are serialized and survive reopen through local client data', async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pv-td-prefs-'))
   t.after(() => fs.rm(directory, { force: true, recursive: true }))
-  let saved
+  let saved = JSON.stringify({ pingvela: { draft: 'before', flag: 1 }, other: 'keep' })
   const invoke = async (method, fields = {}) => {
     switch (method) {
       case 'getChat':
@@ -305,11 +305,16 @@ test('Draft and local nickname edits are serialized and survive reopen through l
     return client
   }
   const one = open()
+  assert.equal((await one.call('draft', { key })).text, 'before')
   await Promise.all([
     one.call('saveDraft', { key, text: 'fixture' }),
     one.call('setLocalName', { key, name: 'Local' }),
   ])
   await one.close()
+  const migrated = JSON.parse(saved)
+  assert.equal(migrated.other, 'keep')
+  assert.equal(migrated.pingvela, undefined)
+  assert.equal(migrated.glom.flag, 1)
   const two = open()
   assert.equal((await two.call('draft', { key })).text, 'fixture')
   assert.equal((await two.call('chats', { take: 1 }))[0].nickname, 'Local')

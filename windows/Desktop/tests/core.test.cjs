@@ -66,6 +66,36 @@ test('Vault restores distinct profiles, rejects malformed Telegram config and fa
   assert.equal(fs.readFileSync(vault.file, 'utf8'), 'broken')
 })
 
+test('Verified vault upgrade survives failed sealing, retries once and preserves every secret', (t) => {
+  const root = temp(t)
+  const storage = memoryStorage()
+  const vault = new Vault(root, storage)
+  for (const source of ['MAX', 'WhatsApp', 'Telegram'])
+    vault.add({ source, apiId: 1, apiHash: 'a'.repeat(32) })
+  delete vault.data.glomVault
+  vault.data.unknown = 'keep'
+  vault.save()
+  const before = fs.readFileSync(vault.file)
+  const bad = { ...storage, encryptString: () => storage.encryptString('{}') }
+  assert.deepEqual(new Vault(root, bad).data, vault.data)
+  assert.deepEqual(fs.readFileSync(vault.file), before)
+  let reads = 0
+  const interrupted = { ...storage, decryptString(bytes) {
+    if (++reads === 3) throw Error('simulated failure after rename')
+    return storage.decryptString(bytes)
+  } }
+  assert.deepEqual(new Vault(root, interrupted).data, vault.data)
+  assert.equal(reads, 3)
+  assert.deepEqual(fs.readFileSync(vault.file), before)
+  const expected = { ...vault.data, glomVault: 1 }
+  assert.deepEqual(new Vault(root, storage).data, expected)
+  const after = fs.readFileSync(vault.file)
+  assert.notDeepEqual(after, before)
+  assert.deepEqual(new Vault(root, storage).data, expected)
+  assert.deepEqual(fs.readFileSync(vault.file), after)
+  assert.deepEqual(fs.readdirSync(root), ['accounts.v1'])
+})
+
 test('Vault preview cache rejects tampering, filename swaps and cross-account reuse', (t) => {
   const vault = new Vault(temp(t), memoryStorage())
   const p = vault.add({ source: 'WhatsApp' })

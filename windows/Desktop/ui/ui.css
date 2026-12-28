@@ -802,7 +802,7 @@ a:hover,
   visibility: hidden;
   transition: opacity .1s, visibility 0s .1s;
 }
-.sidebar .chatList { overflow-x: hidden; }
+.sidebar .chatList { overflow-x: hidden; contain: layout paint; will-change: scroll-position; }
 .sidebar .chatRow {
   position: relative;
   transition: padding .24s, background .16s;

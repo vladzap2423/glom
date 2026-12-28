@@ -5,6 +5,20 @@ const os = require('node:os')
 const path = require('node:path')
 const profilePath = require('../app/profile.cjs')
 
+test('Empty destination permits migration, missing vault never overwrites orphaned history', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glom-empty-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const current = path.join(root, 'Glom')
+  const legacy = path.join(root, 'PingVela')
+  fs.mkdirSync(current)
+  fs.mkdirSync(path.join(legacy, 'local'), { recursive: true })
+  fs.writeFileSync(path.join(legacy, 'local', 'history'), 'sentinel')
+  assert.throws(() => profilePath(root, true), /STORAGE_MISSING/)
+  fs.writeFileSync(path.join(legacy, 'accounts.v1'), 'vault')
+  assert.equal(profilePath(root, true), current)
+  assert.equal(fs.readFileSync(path.join(current, 'local', 'history'), 'utf8'), 'sentinel')
+})
+
 test('Glom moves the complete profile once, retaining Chromium keys and history', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'glom-move-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -27,6 +41,7 @@ test('Glom avoids merging existing profiles and keeps dev separate', (t) => {
     const previous = path.join(root, 'PingVela' + suffix)
     assert.equal(profilePath(root, !suffix), current)
     for (const dir of [previous, current]) fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(current, 'Local State'), 'other profile')
     const old = path.join(previous, 'accounts.v1')
     fs.writeFileSync(old, 'fixture')
     assert.equal(profilePath(root, !suffix), previous)

@@ -137,7 +137,17 @@ export function Chrome({ frame, login }) {
   )
 }
 const pending = [],
-  avatars = new Map()
+  avatars = new Map(),
+  visibleAvatars = new WeakMap()
+const refreshMs = 15 * 60 * 1000
+const avatarObserver = new IntersectionObserver((entries) => {
+  for (const entry of entries) visibleAvatars.get(entry.target)?.(entry.isIntersecting)
+})
+function rememberAvatar(key, image) {
+  avatars.delete(key)
+  if (avatars.size >= 240) avatars.delete(avatars.keys().next().value)
+  avatars.set(key, { image, at: Date.now() })
+}
 let loading = 0
 function next() {
   if (pending.length && loading < 3) {
@@ -146,7 +156,7 @@ function next() {
     loading++
     invoke('avatar', job.data)
       .then((image) => {
-        if (image) job.done(image)
+        if (image && job.active) job.done(image)
       })
       .catch(() => {})
       .finally(() => {
@@ -157,42 +167,55 @@ function next() {
 }
 subscribe((name, val) => {
   if (name === 'clear') avatars.clear()
-  if (name === 'avatar') avatars.set(val.key, val.image)
+  if (name === 'avatar') rememberAvatar(val.key, val.image)
 })
 export function Avatar({ c, p, size = 45, viewable = false, badge = true }) {
   const [large, zoom] = useState(false)
   const ref = useRef(),
     key = c.key,
     title = chatTitle(c)
-  const [image, setImage] = useState(avatars.get(key))
+  const [image, setImage] = useState(avatars.get(key)?.image)
   useEffect(() => {
-    let job, timer
-    setImage(avatars.get(key))
+    let job, timer, visible = false
+    const node = ref.current
+    setImage(avatars.get(key)?.image)
     function update(img) {
-      if (avatars.size > 240) avatars.delete(avatars.keys().next().value)
-      avatars.set(key, img)
-      if (job?.active) setImage(img)
+      rememberAvatar(key, img)
+      if (visible) setImage(img)
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      clearInterval(timer)
-      if (job) job.active = false
-      if (!entry.isIntersecting) return
-      const load = () => {
-        job = { active: true, data: { key, slot: p.slot }, done: update }
-        pending.push(job)
-        next()
+    function load() {
+      const cached = avatars.get(key)
+      const remaining = cached && refreshMs - (Date.now() - cached.at)
+      if (remaining > 0) {
+        setImage(cached.image)
+        timer = setTimeout(load, remaining)
+        return
       }
-      load()
-      timer = setInterval(load, 15 * 60 * 1000)
+      job = { active: true, data: { key, slot: p.slot }, done: update }
+      pending.push(job)
+      next()
+      timer = setTimeout(load, refreshMs)
+    }
+    visibleAvatars.set(node, (show) => {
+      visible = show
+      clearTimeout(timer)
+      if (job) job.active = false
+      if (!show) return
+      if (avatars.has(key)) load()
+      else timer = setTimeout(load, 100)
     })
-    observer.observe(ref.current)
+    avatarObserver.observe(node)
     const unsub = subscribe((name, v) => {
       if (name === 'avatar' && key === v.key && p.slot === v.slot) update(v.image)
-      if (name === 'clear') setImage(null)
+      if (name === 'clear') {
+        if (job) job.active = false
+        setImage(null)
+      }
     })
     return () => {
-      observer.disconnect()
-      clearInterval(timer)
+      avatarObserver.unobserve(node)
+      visibleAvatars.delete(node)
+      clearTimeout(timer)
       unsub()
       if (job) job.active = false
     }

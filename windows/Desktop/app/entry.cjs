@@ -4,9 +4,18 @@ const { app } = require('electron')
 const installed = !app.isPackaged && process.argv.includes('--pv-installed')
 if (!app.commandLine.hasSwitch('user-data-dir') && !process.argv.includes('--pv-health')) {
   const fs = require('node:fs')
-  const dir = require('./profile.cjs')(app.getPath('appData'), app.isPackaged)
-  fs.mkdirSync(dir, { recursive: true })
-  app.setPath('userData', dir)
+  try {
+    const dir = require('./profile.cjs')(app.getPath('appData'), app.isPackaged)
+    fs.mkdirSync(dir, { recursive: true })
+    app.setPath('userData', dir)
+  } catch {
+    require('electron').dialog.showErrorBox(
+      'Glom',
+      'Не удалось открыть папку профиля или найти хранилище аккаунтов. Проверьте доступ к профилю Windows. Данные не перезаписаны.'
+    )
+    app.exit(1)
+    return
+  }
 }
 
 let resources

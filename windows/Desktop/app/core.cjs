@@ -29,11 +29,12 @@ const defaults = {
   scale: 100,
 }
 const hash = (v) => crypto.createHash('sha256').update(v).digest('hex')
-const atomic = (file, data) => {
+const atomic = (file, data, verify) => {
   const tmp = file + '.' + crypto.randomUUID() + '.tmp'
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
   try {
     fs.writeFileSync(tmp, data, { mode: 0o600, flag: 'wx', flush: true })
+    if (verify) verify(fs.readFileSync(tmp))
     fs.renameSync(tmp, file)
   } finally {
     fs.rmSync(tmp, { force: true })
@@ -54,13 +55,45 @@ class Vault {
     this.pending = path.join(root, 'mcp.pending')
     if (fs.existsSync(this.file)) {
       // Fail closed on a copied/corrupt vault. Never create a fresh key over it.
-      this.data = JSON.parse(storage.decryptString(fs.readFileSync(this.file)))
+      const encrypted = fs.readFileSync(this.file)
+      this.data = JSON.parse(storage.decryptString(encrypted))
       check(this.data.v === 1 && Array.isArray(this.data.profiles), 'STORAGE_ERROR')
-    } else this.data = { v: 1, profiles: [], settings: {}, agents: {} }
+      if (!Object.hasOwn(this.data, 'glomVault') && !fs.existsSync(this.pending)) {
+        this.migrate(encrypted)
+      } else if (this.data.glomVault === 1) this.discardRollback()
+    } else this.data = { v: 1, glomVault: 1, profiles: [], settings: {}, agents: {} }
     this.data.settings = { ...defaults, ...this.data.settings }
     delete this.data.settings.updateMode
     this.interrupted = fs.existsSync(this.pending)
     if (this.interrupted) this.data.agents = {}
+  }
+  migrate(original) {
+    // Keep v1 readable by 0.9.46/47. Re-seal the vault using Windows safeStorage,
+    // never regenerate the keys used by Direct, TDLib, history or media.
+    const next = { ...this.data, glomVault: 1 }
+    const plain = JSON.stringify(next)
+    const backup = this.file + '.glom-rollback'
+    let replaced = false
+    try {
+      const sealed = this.storage.encryptString(plain)
+      atomic(backup, original, (bytes) => check(bytes.equals(original), 'STORAGE_ERROR'))
+      atomic(this.file, sealed, (bytes) => {
+        check(this.storage.decryptString(bytes) === plain, 'STORAGE_ERROR')
+        check(fs.readFileSync(this.file).equals(original), 'STORAGE_CHANGED')
+      })
+      replaced = true
+      check(this.storage.decryptString(fs.readFileSync(this.file)) === plain, 'STORAGE_ERROR')
+      this.data = next
+    } catch {
+      if (replaced) fs.renameSync(backup, this.file)
+      // A locked file or full disk should not prevent reading a valid old profile.
+      if (!fs.readFileSync(this.file).equals(original)) throw Error('STORAGE_CHANGED')
+    }
+    this.discardRollback()
+  }
+  discardRollback() {
+    // Never auto-restore an older copy after logout or token revocation.
+    try { fs.unlinkSync(this.file + '.glom-rollback') } catch {}
   }
   saveAgents(next) {
     // A crash or failed DPAPI write must not revive the previous client's

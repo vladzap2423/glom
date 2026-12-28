@@ -25,6 +25,7 @@ async function launch(name, fn, dir) {
   })
   try {
     const w = await electron.firstWindow({ timeout: 8000 })
+    await electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus())
     w.setDefaultTimeout(4500)
     w.on('pageerror', (err) => failures.push(err.message))
     w.on('console', (m) => {
@@ -144,6 +145,7 @@ try {
       await w.getByText('Продолжить').click()
       await w.locator('.pair').waitFor()
       for (const replace of [false, true]) {
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus())
         const before = await app.evaluate(() => global.pairCopies)
         await w.getByText('Скопировать код').click()
         const copied = await app.evaluate(async (_, count) => {

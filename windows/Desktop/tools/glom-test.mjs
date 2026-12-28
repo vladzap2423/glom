@@ -40,7 +40,7 @@ for (const scale of [1, 1.5]) {
         const looping = await w.locator('.glom-orbit').evaluate((node) =>
           node.getAnimations({ subtree: true }).filter((a) => a.effect.getTiming().iterations === Infinity).length
         )
-        assert.equal(looping, 7)
+        assert.equal(looping, 8)
         assert.ok(await w.locator('.glom-orbit img').evaluate((i) => i.naturalWidth > 0))
         assert.ok(await w.locator('.workspace').evaluate((e) => e.scrollWidth <= e.clientWidth))
         await shot(theme + '-' + width + '-' + scale)
@@ -87,11 +87,12 @@ for (const scale of [1, 1.5]) {
       // Sample the actual CSS animations at fixed times, independent of capture speed.
       const samples = await active.evaluateHandle((node) => {
         const animations = node.getAnimations({ subtree: true })
-        if (animations.length !== 7) throw Error('Expected six CSS waves and a logo pulse')
+        if (animations.length !== 8) throw Error('Expected six CSS waves, a halo and a logo pulse')
         return animations.map((a) => {
           const effect = a.effect
           const anim = effect.target.animate(effect.getKeyframes(), {
             ...effect.getTiming(),
+            pseudoElement: effect.pseudoElement,
             fill: 'both',
           })
           anim.pause()

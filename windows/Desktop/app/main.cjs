@@ -340,7 +340,7 @@ async function boot({
     } catch {
       agentError = true
     }
-  // backgroundThrottling is disabled, so document.hidden does not track the tray.
+  // Keep tray state explicit even when Chromium throttles background rendering.
   const visible = () => !!win && !win.isDestroyed() && !win.isMinimized() && win.isVisible()
   const focused = () => visible() && win.isFocused()
   function menu() {
@@ -389,7 +389,7 @@ async function boot({
         contextIsolation: true,
         nodeIntegration: false,
         webviewTag: false,
-        backgroundThrottling: false,
+        backgroundThrottling: true,
         spellcheck: false,
         devTools: !app.isPackaged,
       },

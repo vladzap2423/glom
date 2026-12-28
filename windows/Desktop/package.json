@@ -2,7 +2,7 @@
   "name": "glom-desktop",
   "productName": "Glom",
   "description": "Локальный мессенджер Glom",
-  "version": "0.9.47",
+  "version": "0.9.48",
   "private": true,
   "main": "app/entry.cjs",
   "scripts": {
