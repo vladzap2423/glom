@@ -612,7 +612,7 @@ try {
         s.scrollTop = 65
       })
       const old = await top()
-      await w.waitForFunction(() => document.querySelectorAll('.line').length === 96)
+      await w.waitForFunction(() => document.querySelector('.messages .windowRows')?.dataset.total === '96')
       await w.waitForTimeout(100)
       const updated = await top()
       assert.equal(old[0], updated[0])
@@ -620,8 +620,8 @@ try {
       assert.equal(
         await w
           .locator('[data-id]')
-          .evaluateAll((nodes) => new Set(nodes.map((el) => el.dataset.id)).size),
-        96
+          .evaluateAll((nodes) => new Set(nodes.map((el) => el.dataset.id)).size === nodes.length && nodes.length < 96),
+        true
       )
       console.log('PASS prepend anchor delta', Math.abs(old[1] - updated[1]))
       await w.getByTitle('Вниз', { exact: true }).click()

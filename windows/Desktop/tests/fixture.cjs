@@ -1,8 +1,9 @@
 const { app } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs')
-const { Vault } = require('../app/core.cjs')
-const { boot } = require('../app/main.cjs')
+const base = process.env.GLOM_SCROLL_TEST === 'base' ? '../out/windows-clean-0948/resources/app.asar/app' : '../app'
+const { Vault } = require(base + '/core.cjs')
+const { boot } = require(base + '/main.cjs')
 const root = process.env.PV_UI_TEMP
 if (!root || !path.basename(root).startsWith('glom-test-'))
   throw Error('Missing isolated test directory')
@@ -255,6 +256,8 @@ async function open(p) {
           rooms.find((r) => r.key === x.key).unread = 0
           return { ok: true }
         case 'download':
+          if (x.id === '106' && process.env.GLOM_SCROLL_TEST && process.env.GLOM_TEST_SILENCE)
+            return { base64: fs.readFileSync(process.env.GLOM_TEST_SILENCE).toString('base64') }
           if (x.id === '103' && process.env.PV_TEST_VIDEO)
             return { base64: fs.readFileSync(process.env.PV_TEST_VIDEO).toString('base64') }
           if (x.id === '105')

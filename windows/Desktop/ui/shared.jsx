@@ -140,12 +140,17 @@ const pending = [],
   avatars = new Map(),
   visibleAvatars = new WeakMap()
 const refreshMs = 15 * 60 * 1000
+let avatarLimit = 240
+export function setAvatarBudget(low) {
+  avatarLimit = low ? 60 : 240
+  while (avatars.size > avatarLimit) avatars.delete(avatars.keys().next().value)
+}
 const avatarObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) visibleAvatars.get(entry.target)?.(entry.isIntersecting)
 })
 function rememberAvatar(key, image) {
   avatars.delete(key)
-  if (avatars.size >= 240) avatars.delete(avatars.keys().next().value)
+  if (avatars.size >= avatarLimit) avatars.delete(avatars.keys().next().value)
   avatars.set(key, { image, at: Date.now() })
 }
 let loading = 0

@@ -12,6 +12,7 @@ const defaults = {
   chatWidth: 'min',
   outlineColor: '#c1fa45',
   outlineGlow: true,
+  lowPower: false,
   incomingColor: 'default',
   outgoingColor: 'default',
   notify: true,

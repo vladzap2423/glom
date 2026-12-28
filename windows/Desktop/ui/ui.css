@@ -1893,3 +1893,10 @@ dialog:has(.beaconGrid),dialog:has(.taskHint) {width:min(860px,94vw);max-width:9
 .rail { border-right: 1px solid var(--line); }
 .chatRow strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chatRow time { flex-shrink: 0; }
+.windowRows { display:flex; flex-direction:column; flex:none; }
+.windowRows > * { flex:none; }
+.windowRows > [data-gap] { overflow-anchor:none; }
+.app[data-power="low"] :is(*, *::before, *::after) { transition:none !important; }
+.app[data-power="low"] *:not(.spin), .app[data-power="low"] *::before, .app[data-power="low"] *::after { animation:none !important; }
+.app[data-power="low"] .folderContour {display:none}
+.app[data-power="low"] .spin { animation-timing-function:steps(10); }

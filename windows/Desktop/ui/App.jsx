@@ -3,6 +3,8 @@ import { ChatFolders, FolderStack, FolderEditor, FolderMenu, Count } from './Fol
 import { Beacon, taskTab } from './Beacon'
 import { ListChecks } from 'lucide-react'
 import { FullViewer } from './Viewer'
+import { VirtualRows } from './VirtualRows'
+import { setAvatarBudget } from './shared'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -292,6 +294,7 @@ function ListDivider({ width, preview }) {
 function App() {
   const [previewWidth, preview] = useState(null)
   const focusSearch = useRef(false)
+  const chatList = useRef(null)
   function openSearch() {
     if (input.current?.closest('[data-width="icons"]') == null) input.current?.focus()
     else if (input.current) {
@@ -335,6 +338,7 @@ function App() {
     if (chat && selected !== chat.key) pick(chat.key)
   }, [selected, chat?.key])
   const all = !account
+  useEffect(() => setAvatarBudget(settings?.lowPower), [settings?.lowPower])
   const width = previewWidth || settings?.chatWidth || 'min'
   const icons = width === 'icons'
   useEffect(() => {
@@ -553,7 +557,8 @@ function App() {
     <div
       className={'app ' + settings.density}
       style={{ '--outline-color': settings.outlineColor }}
-      data-glow={settings.outlineGlow ? 'on' : 'off'}
+      data-power={settings.lowPower ? 'low' : 'normal'}
+      data-glow={settings.outlineGlow && !settings.lowPower ? 'on' : 'off'}
       data-incoming={settings.incomingColor}
       data-outgoing={settings.outgoingColor}
     >
@@ -584,6 +589,7 @@ function App() {
             <div className="profiles">
               {ready.map((p, index) => (
                 <FolderStack
+                  simple={settings.lowPower}
                   key={p.slot}
                   p={p}
                   open={p.slot === tab}
@@ -735,10 +741,14 @@ function App() {
                   <ArrowRight />
                 </button>
               ))}
-            <div className="chatList">
+            <div className="chatList" ref={chatList}>
               {list.length ? (
-                list.map((c) => (
+                <VirtualRows items={list} field="key" viewport={chatList} low={settings.lowPower}
+                  estimate={icons ? 65 : settings.density === 'compact' ? 57 : 69}>
+                  {(c, index) => (
                   <button
+                    aria-posinset={index + 1}
+                    aria-setsize={list.length}
                     className={'chatRow ' + (selected === c.key ? 'selected' : '')}
                     key={c.key}
                     aria-label={
@@ -766,7 +776,8 @@ function App() {
                       </div>
                     </div>
                   </button>
-                ))
+                  )}
+                </VirtualRows>
               ) : (
                 <div className="empty">
                   {icons
@@ -809,7 +820,7 @@ function App() {
               <GlomOrbit
                 slot={account?.slot}
                 unread={list.some((c) => c.unread > 0)}
-                enabled={frame.visible && !config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat}
+                enabled={!settings.lowPower && frame.visible && !config && !beacon && !contact && !prompt && !edit && !folderEdit && !folderChat}
               />
               <h2>Выберите чат</h2>
               <p>

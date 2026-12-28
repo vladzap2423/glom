@@ -255,12 +255,12 @@ export function Outline({ sample = false, profile }) {
     </svg>
   )
 }
-export function FolderStack({ p, open, active, select, menu, children }) {
+export function FolderStack({ p, open, active, select, menu, children, simple }) {
   const folders = p.folders || []
   return (
     <div className={'profileStack' + (open ? ' expanded' : '')}>
       {children}
-      {open && <Outline profile={p} />}
+      {open && !simple && <Outline profile={p} />}
       <div className="folderTrack" inert={!open}>
         <div className="folderClip">
           {folders.map((f) => (

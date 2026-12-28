@@ -200,6 +200,11 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 dark: 'Тёмная (Super AMOLED)',
                 light: 'Светлая',
               })}
+              {toggle(
+                'lowPower',
+                'Для слабых ПК',
+                'Без пульсации, неоновой обводки и переходов. Уменьшает запас строк и кэш аватаров в памяти.'
+              )}
               {options('chatWidth', 'Ширина списка чатов', {
                 max: 'Максимальная',
                 min: 'Минимальная',
@@ -212,6 +217,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 110: '110 %',
                 120: '120 %',
               })}
+              {!settings.lowPower && <>
               <h4>Обводка мессенджеров и папок</h4>
               <div className="setting outlineSetting">
                 <span className="outlineSample" aria-hidden="true">
@@ -247,6 +253,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 'Неоновое свечение',
                 'Мягкое свечение плавно движется по контуру мессенджера и папок'
               )}
+              </>}
               <h4>Фон сообщений</h4>
               {['incomingColor', 'outgoingColor'].map((key, i) => (
                 <div className="setting" key={key}>

@@ -265,7 +265,7 @@ function Audio({ media, voice, refData, save, settings }) {
     }
   }
   return (
-    <div className="audio" ref={container}>
+    <div className="audio" ref={container} data-keep={state === 'playing' || state === 'loading' || expanded}>
       {!voice && <strong className="clip">{media.name || 'Аудиофайл'}</strong>}
       <div className="row">
         <Button
@@ -480,7 +480,7 @@ export function Media({ m, file, index, p, settings }) {
   if (photo || video)
     return (
       <div
-        className="photo"
+        className="photo" data-keep={large || saving}
         ref={ref}
         style={
           aspect ? { width: 'min(380px, ' + 51 * aspect + 'vh, ' + 450 * aspect + 'px)' } : undefined

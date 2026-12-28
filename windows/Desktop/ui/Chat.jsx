@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { VirtualRows } from './VirtualRows'
 import {
   ArrowDown,
   Phone,
@@ -163,7 +164,7 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
     initial = useRef(true)
   const call = (op, input = {}) => sdk(p.slot, op, { key: c.key, ...input })
   const newest = rows.at(-1),
-    byId = new Map(rows.map((m) => [m.id, m]))
+    byId = useMemo(() => new Map(rows.map((m) => [m.id, m])), [rows])
   function remember() {
     const s = scroll.current
     if (!s) return
@@ -528,7 +529,8 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
               )}
             </div>
           )}
-          {rows.map((m, i) => {
+          <VirtualRows items={rows} field="id" viewport={scroll} estimate={68} end={end} low={settings.lowPower}>
+          {(m, i) => {
             const previous = rows[i - 1],
               me = own(m),
               newDay = !previous || day(previous) !== day(m),
@@ -605,7 +607,8 @@ export function Chat({ p, c, showBadge, settings, active, openMenu, choose }) {
                 </div>
               </div>
             )
-          })}
+          }}
+          </VirtualRows>
         </div>
       </div>
       {!bottom && (
