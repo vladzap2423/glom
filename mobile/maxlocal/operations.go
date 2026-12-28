@@ -37,6 +37,14 @@ func (c *Client) Call(op string, input map[string]any) (any, error) {
 			for _, row := range rows {
 				chat := c.chats[text(row["id"])]
 				peer := c.dialogPeer(chat)
+				// Locally opened dialogs can precede the MAX chat snapshot.
+				// Recover only known peers, never override an explicit group.
+				if chat == nil {
+					candidate := c.dialogPeer(fields{"type": "DIALOG", "id": row["id"]})
+					if candidate != "" && candidate != "0" && c.contacts[candidate] != nil {
+						peer = candidate
+					}
+				}
 				row["personal"] = peer != ""
 				if peer != "" {
 					if phone := identifier(c.contacts[peer]["phone"]); phone != "" && phone != "0" {

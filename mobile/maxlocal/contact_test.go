@@ -111,6 +111,10 @@ func TestMAXLookupAndAddWithoutSending(t *testing.T) {
 	if _, exposed := values[0]["contactPhone"]; exposed {
 		t.Fatal("unexpected contact data")
 	}
+	early, err := c.Call("chats", fields{"contactDetails": true})
+	if err != nil || early.([]fields)[0]["personal"] != true {
+		t.Fatal("missing local profile", err)
+	}
 	c.mu.Lock()
 	dialog := identifier(99 ^ 88)
 	c.chats[dialog] = fields{"type": "DIALOG", "id": dialog}
