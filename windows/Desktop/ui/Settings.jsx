@@ -1,5 +1,4 @@
 import accents from '../app/accents.cjs'
-import { Outline } from './Folders'
 import { useEffect, useState } from 'react'
 import {
   UsersRound,
@@ -244,36 +243,6 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 120: '120 %',
               })}
               {!settings.lowPower && <>
-              <h4>Обводка мессенджеров и папок</h4>
-              <div className="setting outlineSetting">
-                <span className="outlineSample" aria-hidden="true">
-                  <UsersRound size={20} />
-                  <Outline sample />
-                </span>
-                <div className="bubblePalette outlinePalette" role="group" aria-label="Цвет обводки">
-                  {Object.entries({
-                    '#c1fa45': 'Лайм',
-                    '#b36aff': 'Неоновый фиолетовый',
-                    '#689cff': 'Синий',
-                    '#44e2ff': 'Голубой',
-                    '#35e4af': 'Мятный',
-                    '#ffca61': 'Янтарный',
-                    '#ff71ae': 'Розовый',
-                    '#e1fbfa': 'Белый',
-                  }).map(([hex, label]) => (
-                    <button
-                      key={hex}
-                      title={label}
-                      aria-label={'Обводка · ' + label}
-                      aria-pressed={settings.outlineColor === hex}
-                      style={{ background: hex }}
-                      onClick={() => set('outlineColor', hex)}
-                    >
-                      {settings.outlineColor === hex && <Check size={16} strokeWidth={3} />}
-                    </button>
-                  ))}
-                </div>
-              </div>
               {toggle(
                 'outlineGlow',
                 'Неоновое свечение',

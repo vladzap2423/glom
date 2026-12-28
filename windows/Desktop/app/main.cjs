@@ -661,7 +661,6 @@ async function boot({
           language: ['auto', 'ru', 'en'],
           scale: [90, 100, 110, 120],
         }
-        if (p.key === 'outlineColor') check(/^#[a-f0-9]{6}$/.test(p.value))
         if (options[p.key]) check(options[p.key].includes(p.value))
         if (p.key === 'startup')
           app.setLoginItemSettings({ openAtLogin: p.value, name: 'Glom', args: ['--tray'] })

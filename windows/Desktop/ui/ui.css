@@ -302,8 +302,13 @@ a:hover,
   gap: 8px;
   font-weight: 700;
 }
-.chrome .brand img {
-  color: var(--green);
+.brandMark {
+  background: var(--accent);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  aspect-ratio: 1;
+}
+.chrome .brandMark {
   width: 22px;
 }
 .chrome.over {
@@ -360,7 +365,7 @@ a:hover,
   gap: 12px;
   letter-spacing: -1.6px;
 }
-.login .brand img {
+.login .brandMark {
   width: 48px;
   height: 48px;
 }
@@ -1803,22 +1808,6 @@ dialog.fullscreenMedia {background:#000}
   from {stroke-dashoffset:var(--offset)}
   to {stroke-dashoffset:var(--end-offset)}
 }
-.outlineSample .folderContour {left:-2px}
-.outlineSample {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: 12px;
-  background: #16181d;
-  color: #f0f3f6;
-  position:relative;
-  margin: 4px;
-}
-.outlineSetting .outlinePalette button { color: #15151c; }
-.outlineSetting .outlinePalette button[aria-pressed='true'] { outline-color: var(--outline-color); }
-
 .codeInfo {display:grid;gap:7px}
 .beaconGrid {display:grid;grid-template-columns: 35% minmax(0,1fr);height:min(55vh,460px);gap:12px}
 .beaconGrid>div,.beaconGrid section,.beaconPreview {overflow:auto;min-height:0}

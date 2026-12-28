@@ -1,9 +1,22 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { subscribe } from './shared'
-import logo from './brand/glom.svg'
+import artwork from './brand/glom.svg' with { type: 'text' }
 import './brand/rings.css'
 
-export function GlomOrbit({ slot, enabled, unread }) {
+// Preserve the original folds and highlights by mapping each stop to a shade of the accent.
+function logoUrl(accent) {
+  const svg = !accent || accent === '#c1fa45' ? artwork : artwork.replace(/#[a-f0-9]{6}/gi, (stop) => {
+    const [, green, blue] = stop.slice(1).match(/../g).map((part) => parseInt(part, 16))
+    const light = Math.max(0, (blue - 56) / 170)
+    const shade = Math.min(1, green / 252) ** 1.25
+    return 'color-mix(in srgb, ' + accent + ' ' + (100 * shade * (1 - light)) + '%, ' +
+      (light ? 'white' : 'black') + ')'
+  })
+  return 'data:image/svg+xml,' + encodeURIComponent(svg)
+}
+
+export function GlomOrbit({ slot, enabled, unread, accent }) {
+  const logo = useMemo(() => logoUrl(accent), [accent])
   const orbit = useRef(null)
   useEffect(() => {
     if (!enabled) return

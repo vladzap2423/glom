@@ -568,7 +568,7 @@ function App() {
     <div
       className={'app ' + settings.density}
       data-accent={settings.accent === '#c1fa45' ? undefined : 'custom'}
-      style={{ '--accent': settings.accent, '--outline-color': settings.outlineColor }}
+      style={{ '--accent': settings.accent, '--outline-color': settings.accent }}
       data-power={settings.lowPower ? 'low' : 'normal'}
       data-glow={settings.outlineGlow && !settings.lowPower ? 'on' : 'off'}
       data-incoming={settings.incomingColor}
@@ -847,6 +847,7 @@ function App() {
           ) : (
             <div className="start">
               <GlomOrbit
+                accent={settings.accent}
                 slot={account?.slot}
                 unread={list.some((c) => c.unread > 0)}
                 enabled={

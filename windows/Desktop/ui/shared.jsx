@@ -105,7 +105,7 @@ export function Logo({ p, size = 40 }) {
 export function Brand() {
   return (
     <span className="brand">
-      <img src={mark} alt="" />
+      <span aria-hidden="true" className="brandMark" style={{ maskImage: `url("${mark}")` }} />
       Glom
     </span>
   )

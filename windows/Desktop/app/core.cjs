@@ -11,7 +11,6 @@ const defaults = {
   accent: '#c1fa45',
   density: 'normal',
   chatWidth: 'min',
-  outlineColor: '#c1fa45',
   outlineGlow: true,
   lowPower: false,
   autoContacts: true,

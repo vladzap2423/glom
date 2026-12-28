@@ -155,27 +155,24 @@ function outlinePath(height) {
     'Q48.5 ' + bottom + ' 33 ' + bottom + 'H17Q1.5 ' + bottom + ' 1.5 ' +
     (bottom - 15.5) + 'V17Q1.5 1.5 17 1.5Z'
 }
-export function Outline({ sample = false }) {
+function Outline() {
   const ref = useRef()
   const [height, setHeight] = useState(46)
-  const d = sample
-    ? 'M13 1.5H27Q38.5 1.5 38.5 13V27Q38.5 38.5 27 38.5H13Q1.5 38.5 1.5 27V13Q1.5 1.5 13 1.5Z'
-    : outlinePath(height)
+  const d = outlinePath(height)
   useLayoutEffect(() => {
-    if (sample) return
     const parent = ref.current.parentElement
     const measure = () => setHeight(parent.offsetHeight)
     const observer = new ResizeObserver(measure)
     observer.observe(parent)
     measure()
     return () => observer.disconnect()
-  }, [sample])
+  }, [])
   return (
     <svg
       ref={ref}
       className="folderContour"
-      width={sample ? 40 : 50}
-      height={sample ? 40 : height + 4}
+      width={50}
+      height={height + 4}
       style={{ '--lap': Math.max(6, 5 + height / 48) + 's' }}
       aria-hidden="true"
       fill="none"
