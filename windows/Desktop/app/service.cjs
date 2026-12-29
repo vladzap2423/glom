@@ -112,6 +112,7 @@ class Service {
     check(!a.controller.signal.aborted, 'CLOSED')
     const client = (a.client ??= Promise.resolve().then(() => this.open(a.p)))
     let api
+    a.inFlight = (a.inFlight || 0) + 1
     try {
       api = await client
       check(!a.controller.signal.aborted, 'CLOSED')
@@ -139,6 +140,8 @@ class Service {
         client.then((x) => x.close()).catch(() => {})
       }
       throw e
+    } finally {
+      a.inFlight--
     }
   }
   async auth(slot, input) {
@@ -323,6 +326,40 @@ class Service {
       }
     return true
   }
+  async whatsappStatus(a) {
+    // Only restore knows whether the stored device is still linked. Poll describes
+    // the pairing UI and also reports "disconnected" during an ordinary outage.
+    const restore = () => this.sdk(a, 'auth', { op: 'begin', fields: { method: 'restore' } })
+    const status = (await this.sdk(a, 'status'))[0]
+    if (status?.connected) return { connected: true }
+    if (a.linking || a.controller.signal.aborted) return {}
+    if (status?.label === 'LOGGED_OUT') return { error: 'LOGIN_REQUIRED' }
+    if (['WA_LIMIT', 'WA_REPLACED', 'WA_REJECTED', 'WA_OUTDATED'].includes(status?.label))
+      return { error: status.label }
+    const link = await restore()
+    if (link?.step === 'phone' || link?.error === 'LOGGED_OUT') return { error: 'LOGIN_REQUIRED' }
+    if (link?.step === 'ready') return { connected: true }
+    if (link?.step !== 'offline') return { error: link?.error }
+    // Give native reconnect the first attempt. A stuck helper may still have the
+    // old VPN proxy in its environment. Reopen the same slot, never forget/pair.
+    const now = Date.now()
+    a.retryAt ||= now + 30000
+    if (now >= a.retryAt && !a.inFlight && !a.linking && !a.loading && !a.controller.signal.aborted) {
+      a.retryDelay = Math.min(300000, (a.retryDelay || 30000) * 2)
+      a.retryAt = now + a.retryDelay
+      const old = a.client
+      a.cursor = null
+      a.client = old.then(async client => {
+        await client.close()
+        check(!a.controller.signal.aborted, 'CLOSED')
+        return this.open(a.p)
+      })
+      const state = await restore()
+      if (state?.step === 'phone' || state?.error === 'LOGGED_OUT') return { error: 'LOGIN_REQUIRED' }
+      if (state?.step === 'ready') return { connected: true }
+    }
+    return {}
+  }
   async tick(a) {
     if (a.checking || !a.p.ready || a.controller.signal.aborted) return
     clearTimeout(a.nextPoll)
@@ -356,16 +393,20 @@ class Service {
         await this.refresh(a, keys)
         a.cursor = change.cursor
       } else this.drainIncoming(a)
-      if (!a.linking && (!a.lastCheck || Date.now() - a.lastCheck > 10000)) {
+      const whatsapp = a.p.source === 'WhatsApp'
+      const interval = whatsapp && !a.online && !a.error ? 3000 : 10000
+      if (!a.linking && (!a.lastCheck || Date.now() - a.lastCheck > interval)) {
         const was = a.online,
           err = a.error,
           phone = a.p.phone
-        if (a.p.source === 'WhatsApp' && !a.online)
-          await this.sdk(a, 'auth', { op: 'begin', fields: { method: 'restore' } })
-        const s = (await this.sdk(a, 'status'))[0]
-        if (a.controller.signal.aborted) return
+        const s = whatsapp ? await this.whatsappStatus(a) : (await this.sdk(a, 'status'))[0]
+        if (a.controller.signal.aborted || a.linking) return
         a.online = !!s?.connected
-        a.error = null
+        a.error = whatsapp ? s.error || null : null
+        if (whatsapp && a.online) {
+          a.retryAt = a.retryDelay = 0
+          if (!was && !fresh) await this.refresh(a)
+        }
         if (a.online && (!phone || !was || fresh)) {
           const result = await this.sdk(a, 'accountPhone', {}).catch(() => ({}))
           if (a.controller.signal.aborted) return
@@ -373,7 +414,7 @@ class Service {
             a.p.phone = result.phone
             this.vault.save()
           }
-        } else if (!a.online) {
+        } else if (!a.online && !whatsapp) {
           const auth = await this.sdk(a, 'auth', { op: 'poll', fields: {} }).catch(() => ({}))
           if (['phone', 'disconnected', 'qr'].includes(auth.step) || auth.qr) a.error = 'LOGIN_REQUIRED'
           else if (auth.error) a.error = auth.error

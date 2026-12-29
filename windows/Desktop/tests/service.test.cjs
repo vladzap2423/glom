@@ -466,3 +466,91 @@ test('Media previews distinguish empty chats, captions and attachments without l
     ['chats']
   )
 })
+
+test('WhatsApp keeps a linked session through a network outage and reloads missed chats even with an unchanged cursor', async (t) => {
+  const p = profile('WhatsApp')
+  const chat = room(p, 1)
+  let online = true, linked = true, label = 'Disconnected'
+  const { svc, calls, vault } = await fixture(t, [p], (_, op, input) => {
+    if (op === 'changes') return { cursor: 'stable', changed: false }
+    if (op === 'chats') return [{ ...chat }]
+    if (op === 'status') return [{ connected: online, label }]
+    if (op === 'auth') {
+      if (input.op === 'poll') return { step: 'disconnected' }
+      return { step: !linked ? 'phone' : online ? 'ready' : 'offline' }
+    }
+    if (op === 'messages') return []
+    return {}
+  })
+  const a = svc.get(p.slot)
+  async function check() {
+    a.lastCheck = 0
+    await svc.tick(a)
+    return svc.snapshot()[0]
+  }
+  assert.equal((await check()).connected, true)
+  online = false
+  const offline = await check()
+  assert.equal(offline.connected, false)
+  assert.equal(offline.error, null)
+  assert.equal(offline.chats[0].lastId, 'old')
+  assert.equal((await check()).error, null)
+  chat.lastId = 'missed'
+  online = true
+  const back = await check()
+  assert.equal(back.connected, true)
+  assert.equal(back.chats[0].lastId, 'missed')
+  assert.equal(a.retryAt, 0)
+  online = false
+  label = 'WA_LIMIT'
+  const beforeLimit = calls.filter(c => c.op === 'auth').length
+  assert.equal((await check()).error, 'WA_LIMIT')
+  assert.equal((await check()).error, 'WA_LIMIT')
+  assert.equal(calls.filter(c => c.op === 'auth').length, beforeLimit)
+  label = 'LOGGED_OUT'
+  linked = false
+  assert.equal((await check()).error, 'LOGIN_REQUIRED')
+  label = 'Disconnected'
+  assert.equal((await check()).error, 'LOGIN_REQUIRED')
+  assert.ok(calls.filter(c=>c.op==='auth').every(c=>c.input.fields?.method==='restore'))
+  assert.equal(p.ready, true)
+  assert.equal(vault.saves, 0)
+})
+
+test('WhatsApp rotates a stuck network helper only when idle and reuses the same saved profile', async (t) => {
+  const p = profile('WhatsApp')
+  const opened = []
+  let closed = 0
+  const pending = Promise.withResolvers()
+  const {svc, calls} = await fixture(t,[p],(_,op,input)=>{
+    if(op==='changes') return {cursor:'stable',changed:false}
+    if(op==='chats') return [room(p,1)]
+    if(op==='download') return pending.promise
+    if(op==='status') return [{connected:opened.length>1}]
+    if(op==='auth') return {step:opened.length>1?'ready':'offline'}
+    return {}
+  },(user,make)=>{
+    opened.push(user)
+    return {...make(user),async close(){closed++}}
+  })
+  const a=svc.get(p.slot)
+  await svc.tick(a)
+  assert.equal(a.error,null)
+  a.retryAt=Date.now()-1
+  const download=svc.sdk(a,'download')
+  a.lastCheck=0
+  await svc.tick(a)
+  assert.equal(closed,0)
+  pending.resolve({})
+  await download
+  a.lastCheck=0
+  await svc.tick(a)
+  assert.equal(closed,1)
+  assert.deepEqual(opened,[p,p])
+  assert.equal(a.cursor,null)
+  a.lastCheck=0
+  await svc.tick(a)
+  assert.equal(a.online,true)
+  assert.equal(a.rows.length,1)
+  assert.ok(calls.filter(c=>c.op==='auth').every(c=>c.input.fields?.method==='restore'))
+})
