@@ -168,8 +168,14 @@ func (c *Client) Call(op string, input map[string]any) (any, error) {
 		if strings.TrimSpace(emoji) == "" || len(emoji) > 24 {
 			return nil, errors.New("Invalid reaction")
 		}
-		_, err = c.w.invoke(c.ctx, 178, fields{"chatId": cid, "messageId": mid, "reaction": fields{"reactionType": "EMOJI", "id": emoji}})
-		return fields{"note": "MAX принял команду"}, err
+		result, err := c.w.invoke(c.ctx, 178, fields{"chatId": cid, "messageId": mid, "reaction": fields{"reactionType": "EMOJI", "id": emoji}})
+		if err != nil {
+			return nil, err
+		}
+		if result["error"] != nil && result["error"] != "" {
+			return nil, errors.New("MAX_REACTION_REJECTED")
+		}
+		return c.saveReaction(identifier(cid), identifier(mid), emoji, result)
 	case "command":
 		return c.command(cid, object(input["request"]))
 	case "upload":
