@@ -118,7 +118,7 @@
   background: var(--elev);
   box-shadow: 0 5px 20px #0005;
   border: 1px solid var(--green);
-  opacity: 0.94;
+  opacity: 1;
   transition: none;
 }
 [data-power='low'] .favoriteGhost {
@@ -132,18 +132,11 @@
 @keyframes liftChat {
   from {
     scale: 0.97;
-    opacity: 0.5;
+
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .favoriteRail {
     transition: none;
   }
-}
-.chatRow[data-moving] {
-  opacity: 0.35;
-}
-[data-drag='out']:has(.favoritePreview) .favoriteGhost,
-.overTarget:has(.favoritePreview) .favoriteGhost {
-  visibility: hidden;
 }

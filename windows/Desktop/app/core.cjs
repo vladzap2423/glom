@@ -12,6 +12,8 @@ const defaults = {
   density: 'normal',
   chatWidth: 'min',
   favoriteRows: 3,
+  wallpaper: 'orbit',
+  wallIntensity: 45,
   outlineGlow: true,
   lowPower: false,
   autoContacts: true,

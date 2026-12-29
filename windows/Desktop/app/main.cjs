@@ -657,11 +657,13 @@ async function boot({
           accent: Object.keys(require('./accents.cjs')),
           theme: ['system', 'dark', 'light'],
           density: ['normal', 'compact'],
+          wallpaper: ['off', 'orbit', 'quiet', 'sparks'],
           favoriteRows: [1, 2, 3, 4, 5],
           chatWidth: ['icons', 'min', 'max'],
           language: ['auto', 'ru', 'en'],
           scale: [90, 100, 110, 120],
         }
+        if (p.key === 'wallIntensity') check(Number.isInteger(p.value) && p.value >= 0 && p.value <= 100)
         if (options[p.key]) check(options[p.key].includes(p.value))
         if (p.key === 'startup')
           app.setLoginItemSettings({ openAtLogin: p.value, name: 'Glom', args: ['--tray'] })

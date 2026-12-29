@@ -100,6 +100,8 @@ try {
   const bounds = await rail.boundingBox()
   await w.mouse.move(bounds.x + 64, bounds.y + 24)
   await rail.locator('.favoritePreview').waitFor()
+  assert.equal(await w.locator('.favoriteGhost').evaluate(el=>getComputedStyle(el).opacity),'1')
+  assert.ok(await w.locator('.favoriteGhost').isVisible())
   await w.locator('.sidebar').screenshot({ path: 'out/reorder.png' })
   await w.mouse.up()
   const checkFirst = (title) =>

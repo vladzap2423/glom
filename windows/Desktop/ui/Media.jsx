@@ -133,7 +133,7 @@ export function useIncoming(settings) {
   useEffect(
     () =>
       subscribe((event, r) => {
-        if (event === 'voice' && settings?.automatic) transcribe(r, settings.language).catch(() => {})
+        if (event === 'voice' && settings?.automatic && !settings.lowPower) transcribe(r, settings.language).catch(() => {})
         if (event === 'clear') resetTranscripts()
       }),
     [settings]
@@ -167,24 +167,24 @@ function Audio({ media, voice, refData, save, settings }) {
       })
   }
   useEffect(() => {
-    running.current = true
-    let observer
+    if (settings.lowPower || !settings.automatic || !voice || attempt.current) return
     const initialAttempt = attempt.current
-    if (voice && settings.automatic) {
-      observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry.isIntersecting && running.current && initialAttempt === attempt.current) {
-            observer.disconnect()
-            recognize()
-          }
-        },
-        { rootMargin: '140px' }
-      )
-      observer.observe(container.current)
-    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && running.current && initialAttempt === attempt.current) {
+          observer.disconnect()
+          recognize()
+        }
+      },
+      { rootMargin: '140px' }
+    )
+    observer.observe(container.current)
+    return () => observer.disconnect()
+  }, [settings.lowPower, settings.automatic, voice])
+  useEffect(() => {
+    running.current = true
     const reset = () => {
       attempt.current++
-      observer?.disconnect()
       contentSet('')
       statusSet('')
       toggle(false)
@@ -193,7 +193,6 @@ function Audio({ media, voice, refData, save, settings }) {
     return () => {
       resetListeners.delete(reset)
       attempt.current++
-      observer?.disconnect()
       running.current = false
       const a = audio.current
       if (a) {
@@ -453,6 +452,7 @@ export function Media({ m, file, index, p, settings }) {
   useEffect(() => {
     if (
       (!photo && !(video && file.size > 0 && file.size <= 5 * 1024 * 1024)) ||
+      settings.lowPower ||
       !settings.autoPhoto ||
       data
     )
@@ -468,7 +468,7 @@ export function Media({ m, file, index, p, settings }) {
     )
     ob.observe(ref.current)
     return () => ob.disconnect()
-  }, [settings.autoPhoto, p.connected])
+  }, [settings.autoPhoto, settings.lowPower, p.connected])
   if (['voice', 'audio'].includes(kind))
     return (
       <Audio

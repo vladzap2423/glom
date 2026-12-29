@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Wallpaper } from './Wallpaper'
 import { ContactCard } from './ContactCard'
 import { channels, combinedPage, personal } from './contacts.mjs'
 import { VirtualRows } from './VirtualRows'
@@ -588,6 +589,10 @@ export function Chat({ p, c, directory, rules, saveLinks, showBadge, settings, a
           {readIssue ? 'Не удалось отметить прочитанным.' : 'Не удалось обновить историю.'} Повторить
         </button>
       )}
+      <div className="chatSurface">
+        <Wallpaper mode={settings.wallpaper} intensity={settings.wallIntensity}
+          still={settings.lowPower || !active} latest={bottom && !search ? newest?.id : null}
+          outgoing={newest && own(newest)} />
       <div
         className="messages"
         ref={scroll}
@@ -721,6 +726,7 @@ export function Chat({ p, c, directory, rules, saveLinks, showBadge, settings, a
             }}
           </VirtualRows>
         </div>
+      </div>
       </div>
       {!bottom && (
         <Button title="Вниз" className="toEnd" onClick={toEnd}>

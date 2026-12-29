@@ -1,0 +1,62 @@
+.chatSurface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--bg);
+}
+.chatSurface > .messages {
+  position: relative;
+}
+.wallpaper,
+.wallpaper > div,
+.wallpaper > span {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.wallpaper > div {
+  background: var(--green);
+}
+.wallpaper b {
+  position: absolute;
+  top: 70%;
+  left: 0;
+  translate: -50% -50%;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  opacity: 0;
+}
+.wallpaper .waveRight b {
+  left: 100%;
+}
+.wallpaper i {
+  position: absolute;
+  font: normal 14px/1 sans-serif;
+  color: var(--green);
+  text-shadow:
+    0 0 4px currentColor,
+    0 0 12px currentColor;
+  opacity: 0.12;
+}
+.wallSample {
+  flex: 0 0 94px;
+  position: relative;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.wallIntensity input {
+  flex: 1;
+  min-width: 0;
+  margin-left: 14px;
+  accent-color: var(--green);
+}
+.wallIntensity output {
+  text-align: right;
+  width: 42px;
+  font-variant-numeric: tabular-nums;
+}

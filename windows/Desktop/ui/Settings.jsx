@@ -1,3 +1,4 @@
+import { WallpaperSample } from './Wallpaper'
 import accents from '../app/accents.cjs'
 import { useEffect, useState } from 'react'
 import {
@@ -225,11 +226,13 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                   ))}
                 </div>
               </div>
-              {toggle(
-                'lowPower',
-                'Для слабых ПК',
-                'Без пульсации, неоновой обводки и переходов. Уменьшает запас строк и кэш аватаров в памяти.'
-              )}
+              {options('wallpaper', 'Фон переписки', {
+                orbit: 'Орбита',
+                quiet: 'Тишина',
+                sparks: 'Искры',
+                off: 'Без фона',
+              })}
+              {settings.wallpaper !== 'off' && <WallpaperSample settings={settings} set={set} />}
               {options('chatWidth', 'Ширина списка чатов', {
                 max: 'Максимальная',
                 min: 'Минимальная',
@@ -334,13 +337,13 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
                 'Отправлять по Enter',
                 'Shift + Enter добавляет строку. При отключении используйте Ctrl + Enter.'
               )}
-              {toggle('autoPhoto', 'Загружать фотографии автоматически')}
+              {settings.lowPower && <small>Автозагрузка и распознавание приостановлены в режиме «Для слабых ПК».</small>}
+              <Toggle label="Загружать фото и видео автоматически" disabled={settings.lowPower}
+                value={!settings.lowPower && settings.autoPhoto} onChange={(v) => set('autoPhoto', v)} />
               <h4>Голосовые</h4>
-              {toggle(
-                'automatic',
-                'Автоматически распознавать речь',
-                'Текст свёрнут под плеером. Обработка выполняется на этом компьютере.'
-              )}
+              <Toggle label="Автоматически распознавать речь" disabled={settings.lowPower}
+                description="Текст свёрнут под плеером. Обработка выполняется на этом компьютере."
+                value={!settings.lowPower && settings.automatic} onChange={(v) => set('automatic', v)} />
               {options('language', 'Язык речи', { ru: 'Русский', auto: 'Определять', en: 'Английский' })}
             </>
           )}
@@ -431,6 +434,11 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
           )}
           {pos === 5 && (
             <>
+              {toggle(
+                'lowPower',
+                'Для слабых ПК',
+                'Оставляет фон статичным, отключает анимации и свечение, уменьшает кэш аватаров. Фото, видео и расшифровка голосовых доступны по нажатию.'
+              )}
               {toggle('startup', 'Запускать при входе в Windows', 'Открывать в области уведомлений.')}
               {toggle('tray', 'Сворачивать в трей при закрытии', 'Получать сообщения при закрытом окне.')}
               <h4>Кэш приложения {cache && '· ' + mib(cache.previews + cache.media)}</h4>

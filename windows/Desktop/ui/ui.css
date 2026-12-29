@@ -1166,7 +1166,6 @@ a:hover,
 .composer {
   position: relative;
   padding: 12px 18px 15px;
-  border-top: 1px solid var(--line);
   background: var(--header);
 }
 .compose {
@@ -1320,6 +1319,7 @@ dialog {
   max-width: 460px;
   animation: appear 0.15s;
 }
+.app[data-power="low"] dialog::backdrop { backdrop-filter: none; }
 dialog::backdrop {
   background: #04121588;
   backdrop-filter: blur(4px);
@@ -1446,7 +1446,7 @@ select option {
   border-radius: 9px;
   padding: 7px;
 }
-.setting input {
+.setting input[type=checkbox] {
   appearance: none;
   flex-shrink: 0;
   position: relative;
@@ -1457,7 +1457,7 @@ select option {
   border-radius: 30px;
   transition: background 0.2s;
 }
-.setting input:before {
+.setting input[type=checkbox]:before {
   content: '';
   width: 17px;
   height: 17px;
@@ -1773,26 +1773,22 @@ dialog.fullscreenMedia {background:#000}
 
 .rail .icon.updateRail,
 .rail .icon.updateRail:hover:not(:disabled) {
-  color: #fff;
+  color: var(--green);
   background: transparent;
 }
 .rail .icon.updateRail svg {
   width: 19px;
   height: 19px;
-  opacity: .78;
-  transition: opacity .2s ease;
 }
-.rail .updateRail:is(:hover, :focus-visible) svg { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .app[data-glow='on'] .updateRail svg {
-    animation: updatePulse 14s ease-in-out infinite;
+  .app[data-power='normal'] .rail .updateRail:not(:disabled) svg {
+    animation: updatePulse 2.6s ease-in-out infinite;
   }
 }
 @keyframes updatePulse {
-  0%, 78%, 100% { filter: drop-shadow(0 0 0 transparent); }
-  89% { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--outline-color) 75%, transparent)); }
+  0%, 100% { transform: scale(1); opacity: .8; }
+  50% { transform: scale(1.13); opacity: 1; filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 65%, transparent)); }
 }
-
 
 .folderContour {
   position:absolute; pointer-events:none; top:-2px; left:0; overflow:visible;

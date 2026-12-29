@@ -37,11 +37,9 @@ export function Favorites({ items, settings, icons, searching, pin, reorder, chi
   const expanded = Math.min(limit, pins.length)
   const rows = open || (preview !== null && (peek || locked)) ? expanded : visible
   const display = pins.slice()
-  const incoming = drag && !drag.pref.pinned
+  const incoming = !!drag
   if (drag && (!active || insert !== null)) {
-    const source = pins.findIndex(row => row.key === drag.key)
-    if (source >= 0) display.splice(source, 1)
-    display.splice(source >= 0 && insert > source ? insert - 1 : insert ?? 0, 0, null)
+    display.splice(insert ?? 0, 0, null)
   }
   const oldHead = useRef()
   const entering = useRef()
@@ -285,7 +283,6 @@ export function Favorites({ items, settings, icons, searching, pin, reorder, chi
   }
   function row(c, i, total, pinned) {
     return children(c, i, total, {
-      'data-moving': drag?.key === c.key || undefined,
       onPointerDown: (e) => press(e, c),
       onDragStart: (e) => e.preventDefault(),
       onPointerEnter: () => {

@@ -15,7 +15,7 @@ for (const mode of process.argv.slice(2).length ? process.argv.slice(2) : ['norm
     await w.locator('.chatRow').first().waitFor()
     if (mode === 'low') {
       await w.getByTitle('Настройки', { exact: true }).click()
-      await w.getByText('Внешний вид', { exact: true }).click()
+      await w.getByText('Система', { exact: true }).click()
       await w.getByRole('switch', { name: /Для слабых ПК/ }).click()
       await w.locator('[data-power=low]').waitFor()
       await w.keyboard.press('Escape')

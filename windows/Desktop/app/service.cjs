@@ -24,6 +24,10 @@ const allowed = new Set([
 ])
 const writes = new Set(['send', 'markRead', 'upload', 'addContact', 'react', 'command', 'setLocalName'])
 class Service {
+  get autoSpeech() {
+    const { automatic, lowPower } = this.vault.data.settings
+    return automatic && !lowPower
+  }
   constructor({ vault, resources, emit, open, notify, resolveProxy }) {
     Object.assign(this, { vault, resources, emit, notify, resolveProxy })
     this.open = open || this.connect
@@ -243,7 +247,7 @@ class Service {
       if (
         !chat.lastId ||
         old?.lastId === chat.lastId ||
-        (!chat.unread && !chat.pref.beacon && !this.vault.data.settings.automatic) ||
+        (!chat.unread && !chat.pref.beacon && !this.autoSpeech) ||
         (!marked && chat.lastTime < Math.max(old?.lastTime || 0, (a.started || Date.now()) - 10000))
       )
         continue
@@ -286,7 +290,7 @@ class Service {
     const generation = this.previewGeneration
     const msgs = await this.call(a.p.slot, 'messages', {
       key,
-      take: this.vault.data.settings.automatic ? Math.min(50, Math.max(8, chat.unread || 0)) : 1,
+      take: this.autoSpeech ? Math.min(50, Math.max(8, chat.unread || 0)) : 1,
       localOnly: true,
     })
     const current = a.rows.find((c) => c.key === key)
@@ -309,7 +313,7 @@ class Service {
     if (silent) return true
     if (current.unread && latest.author !== 'Вы' && !latest.outgoing && !a.p.chats[key]?.muted)
       this.notify(a.p, current, latest)
-    if (generation === this.previewGeneration && this.vault.data.settings.automatic)
+    if (generation === this.previewGeneration && this.autoSpeech)
       for (const m of msgs) {
         if (m.id === old?.lastId || m.time < Math.max(old?.lastTime || 0, a.started - 10000)) break
         if (m.author === 'Вы' || m.outgoing) continue
