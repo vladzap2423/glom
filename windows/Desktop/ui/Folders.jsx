@@ -1,4 +1,4 @@
-import { useState, useRef, useLayoutEffect } from 'react'
+import { useState, useRef, useLayoutEffect, useId } from 'react'
 import {
   Folder,
   BriefcaseBusiness,
@@ -151,7 +151,10 @@ function FolderButton({ folder, p, active, select, menu }) {
 function SelectionBar() {
   const ref = useRef()
   const [height, setHeight] = useState(46)
-  const d = 'M5 4V' + (height - 4)
+  const clip = useId()
+  const end = height - 5
+  const d = 'M5 5V' + end
+  const shape = `M4.5 5H5.5L6 10V${end - 5}L5.5 ${end}H4.5L4 ${end - 5}V10Z`
   useLayoutEffect(() => {
     const parent = ref.current.parentElement
     const measure = () => setHeight(parent.offsetHeight)
@@ -166,27 +169,16 @@ function SelectionBar() {
       className="folderContour"
       width={10}
       height={height}
-      style={{ '--lap': Math.max(2.4, 2 + height / 120) + 's' }}
       aria-hidden="true"
       fill="none"
       stroke="var(--outline-color)"
-      strokeWidth="3" strokeLinecap="round"
+      strokeWidth="2"
     >
-      <path d={d} className="outlineBase" />
-      <g className="outlineWave" strokeLinecap="round">
-        {[50, 42, 34, 26, 18, 10].map((length) => (
-          <path
-            key={length}
-            className="orbit"
-            d={d}
-            pathLength="100"
-            strokeDasharray={length + ' ' + (200 - length)}
-            style={{
-              '--offset': length / 2 + 50 + 'px',
-              '--end-offset': length / 2 - 150 + 'px',
-            }}
-          />
-        ))}
+      <defs>
+        <clipPath id={clip}><path d={shape} /></clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <path d={d} className="outlineBase" />
       </g>
     </svg>
   )

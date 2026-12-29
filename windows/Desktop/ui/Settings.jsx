@@ -249,7 +249,7 @@ export function Settings({ profiles, settings, close, login, agent, setAgent, ve
               {toggle(
                 'outlineGlow',
                 'Неоновое свечение',
-                'Блик движется сверху вниз по полосе выбранного мессенджера'
+                'Яркость полосы выбранного мессенджера едва заметно меняется'
               )}
               </>}
               <h4>Фон сообщений</h4>

@@ -10,8 +10,8 @@ import { setAvatarBudget } from './shared'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
 import {
-  Archive,
-  ArchiveRestore,
+  EyeOff,
+  Eye,
   FolderPlus,
   Inbox,
   Search,
@@ -496,18 +496,20 @@ function App() {
         <Spin />
       </div>
     )
+  let hiddenUnread = 0
   const list = directory
     .filter(
-      (c) =>
-        (all || c.slot === tab) &&
-        (!members || members.has(c.key)) &&
-        !!c.pref.archived === (filter === 'archive') &&
+      (c) => {
+        if ((!all && c.slot !== tab) || (members && !members.has(c.key))) return false
+        if (c.pref.archived) hiddenUnread += c.unread || 0
+        return !!c.pref.archived === (filter === 'archive') &&
         (filter !== 'unread' || c.unread > 0) &&
         channels(c)
           .flatMap((x) => [chatTitle(x), x.preview, accountName(x.p)])
           .join(' ')
           .toLowerCase()
           .includes(q.trim().toLowerCase())
+      }
     )
     .sort(
       (a, b) =>
@@ -528,6 +530,8 @@ function App() {
     })
   }
   function preference(c, action) {
+    if (action === 'archived' && c.channels)
+      return Promise.all(c.channels.map(channel => preference(channel, action)))
     if (c.channels && (action === 'pinned' || action === 'favoriteFirst')) {
       const pinned = c.channels.filter(x => x.pref.pinned)
       if (action === 'pinned' && pinned.length) return Promise.all(pinned.map(x => preference(x, action)))
@@ -569,7 +573,7 @@ function App() {
     else
       preference(c, action)
         .then(() => {
-          if (action === 'archived' && selected === c.key) pick('')
+          if (action === 'archived' && channels(c).some(x => x.key === selected)) pick('')
         })
         .catch(fail)
   }
@@ -693,7 +697,7 @@ function App() {
                 <div className="sideHead row">
                   <div className="stretch">
                     <h2 className="clip">
-                      {filter === 'archive' ? 'Архив' : folder?.name || account?.name || 'Все чаты'}{' '}
+                      {filter === 'archive' ? 'Скрытые' : folder?.name || account?.name || 'Все чаты'}{' '}
                       {account && <i className={'dot ' + (account.connected ? 'online' : '')} />}
                     </h2>
                     <small className="clip">
@@ -739,10 +743,15 @@ function App() {
                   {[
                     ['all', 'Все'],
                     ['unread', 'Непрочитанные'],
-                    ['archive', 'Архив'],
+                    ['archive', 'Скрытые'],
                   ].map(([id, t]) => (
                     <button key={id} className={filter === id ? 'active' : ''} onClick={() => mode(id)}>
                       {t}
+                      {id === 'archive' && hiddenUnread > 0 && (
+                        <span className="hiddenCount" title={`Непрочитанных сообщений: ${hiddenUnread}`}>
+                          {hiddenUnread > 99 ? '99+' : hiddenUnread}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -782,7 +791,7 @@ function App() {
                     : q
                       ? 'Чатов не найдено'
                       : filter === 'archive'
-                        ? 'Архив пуст'
+                        ? 'Нет скрытых чатов'
                         : filter === 'unread'
                           ? 'Все сообщения прочитаны'
                           : 'Пока нет чатов'}
@@ -1007,12 +1016,12 @@ function App() {
             <button onClick={() => act('archived')}>
               {menu.c.pref.archived ? (
                 <>
-                  <ArchiveRestore />
-                  Вернуть из архива
+                  <Eye />
+                  Вернуть в список
                 </>
               ) : (
                 <>
-                  <Archive />В архив
+                  <EyeOff />Скрыть чат
                 </>
               )}
             </button>

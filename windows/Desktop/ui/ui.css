@@ -537,7 +537,7 @@ a:hover,
   gap: 12px;
   overflow: auto;
   min-height: 0;
-  padding: 10px 10px;
+  padding: 10px 14px;
   margin-block: -7px;
   scrollbar-width: none;
 }
@@ -670,6 +670,18 @@ a:hover,
   font-size: 12px;
   font-weight: 600;
 }
+.filters:has(.hiddenCount) button { padding-inline: 8px; white-space: nowrap; }
+.filters .hiddenCount {
+  display: inline-block;
+  margin-left: 5px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 10px;
+  font: 600 11px/16px 'Segoe UI', sans-serif;
+  color: var(--green);
+  background: var(--selected);
+}
+.filters .active .hiddenCount { color: inherit; background: #0002; }
 .filters .active { background: var(--accent); color: var(--on-accent); }
 .preferences nav .active {
   color: var(--green);
@@ -1790,29 +1802,24 @@ dialog.fullscreenMedia {background:#000}
   50% { transform: scale(1.13); opacity: 1; filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 65%, transparent)); }
 }
 
+/* Match the inner Glom ring at the peak of its pulse. */
 .folderContour {
-  position:absolute; pointer-events:none; top:0; right:-10px; overflow:visible; z-index:1;
+  opacity: calc(.105 * 4.5);
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  right: -10px;
+  overflow: visible;
+  z-index: 1;
 }
-.outlineWave { display: none; }
-.app[data-glow='on'] .folderContour {
-  filter: drop-shadow(0 0 1.8px var(--outline-color));
-}
-.app[data-glow='on'] .outlineBase { opacity: .78; }
 @media (prefers-reduced-motion: no-preference) {
-  .app[data-glow='on'] .outlineWave {
-    display: inline;
-    filter: drop-shadow(0 0 3px var(--accent));
-    stroke: color-mix(in srgb, var(--accent) 25%, white);
-    stroke-width: 3px;
-  }
-  .orbit {
-    opacity: .29;
-    animation: outlineLap var(--lap) linear infinite;
+  .app[data-glow='on'] .folderContour {
+    animation: selectionBreath 6s ease-in-out infinite;
   }
 }
-@keyframes outlineLap {
-  from {stroke-dashoffset:var(--offset)}
-  to {stroke-dashoffset:var(--end-offset)}
+@keyframes selectionBreath {
+  0%, 100% { opacity: .45; }
+  50% { opacity: calc(.105 * 4.5); }
 }
 .codeInfo {display:grid;gap:7px}
 .beaconGrid {display:grid;grid-template-columns: 35% minmax(0,1fr);height:min(55vh,460px);gap:12px}

@@ -365,7 +365,7 @@ try {
       )
       assert.equal(
         await w.locator('.outlineBase').evaluate((e) => getComputedStyle(e).strokeWidth),
-        '3px'
+        '2px'
       )
       assert.ok(await w.locator('.outlineBase').evaluate(path=>{
         const bar=path.getBoundingClientRect()
@@ -373,13 +373,9 @@ try {
         return bar.width===0 && Math.abs(bar.x-rail.right)<1
       }))
       await w.locator('.sideHead').hover()
-      const dash = () =>
-        w
-          .locator('.orbit')
-          .first()
-          .evaluate((e) => getComputedStyle(e).strokeDashoffset)
+      const barMotion = () => w.locator('.folderContour').evaluate(el => getComputedStyle(el).animationName)
+      assert.equal(await w.locator('.folderContour .orbit').count(), 0)
       await w.waitForTimeout(330)
-      const startDash = await dash()
       const mockCounts = async (count) => {
         const profiles = await w.evaluate(
           async () => (await window.glom.invoke('get')).result.profiles
@@ -422,7 +418,12 @@ try {
       assert.equal(await w.locator('.outlineBase').getAttribute('d'), basePath)
       await shot('folder-stack')
       if (!(await w.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)))
-        assert.notEqual(await dash(), startDash)
+        assert.equal(await barMotion(), 'selectionBreath')
+      for (const value of [false, true]) {
+        await w.evaluate(value => window.glom.invoke('setting', {key: 'outlineGlow', value}), value)
+        await w.locator(value ? '[data-glow=on]' : '[data-glow=off]').waitFor()
+        if (!value) assert.equal(await barMotion(), 'none')
+      }
       assert.ok((await secondProfile.boundingBox()).y > before + 20)
       await w.keyboard.press('Control+2')
       await w.locator('.sideHead h2').filter({ hasText: 'Личный' }).waitFor()
@@ -656,7 +657,7 @@ try {
       await w.getByRole('button', { name: 'Основной цвет · Мята', pressed: true }).waitFor()
       await w.getByRole('switch', { name: /Неоновое свечение/ }).click()
       await w.locator('.app[data-glow="off"]').waitFor()
-      await w.locator('.folderContour .outlineWave').waitFor({ state: 'hidden' })
+      assert.equal(await w.locator('.folderContour').count(), 0)
       await w.getByRole('button', { name: 'Входящие · Синий' }).click()
       await w.getByRole('button', { name: 'Исходящие · Сиреневый' }).click()
       await w.locator('.app[data-incoming="blue"][data-outgoing="purple"]').waitFor()
