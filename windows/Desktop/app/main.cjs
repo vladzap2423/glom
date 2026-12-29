@@ -766,8 +766,8 @@ async function boot({
         })
         if (result.canceled) return
         const src = result.filePaths[0],
-          dir = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'Glom-'))
-        const dest = path.join(dir, path.basename(src))
+          dir = await releases.stagingDir(releaseRoot)
+        const dest = path.join(dir, 'offline.exe')
         try {
           for (const ext of ['', '.json']) await fs.promises.copyFile(src + ext, dest + ext)
           const info = await verify(dest, app.getVersion())
@@ -851,7 +851,7 @@ async function boot({
       app.quit()
     })
   })
-  // Discard any legacy automatic download before enabling checks or manual installs.
+  // Clean previous staging directories before accepting new downloads.
   if (onlineUpdates) await releases.clean(releaseRoot).catch(() => {})
   create()
   svc.start()

@@ -102,8 +102,7 @@ async function checkRelease(fetch, current, fullOnly = false) {
   return full
 }
 async function download(fetch, item, current, root, progress) {
-  await fs.mkdir(root, { recursive: true })
-  const dir = await fs.mkdtemp(path.join(root, 'pv-'))
+  const dir = await stagingDir(root)
   const dest = path.join(dir, item.name)
   try {
     const stream = await fs.open(dest, 'wx')
@@ -130,7 +129,7 @@ async function download(fetch, item, current, root, progress) {
     if (verified.version !== item.version) throw Error('UPDATE_INVALID')
     return dest
   } catch (e) {
-    await fs.rm(dir, { recursive: true, force: true })
+    await cleanStage(root, dir).catch(() => {})
     throw e
   }
 }
@@ -143,16 +142,41 @@ async function downloadBest(fetch, item, current, root, progress, fallback) {
     return download(fetch, item.full, current, root, progress)
   }
 }
-async function clean(root) {
-  for (const f of ['ready.json', 'ready.tmp']) await fs.unlink(path.join(root, f)).catch(() => {})
-  for (const d of await fs.readdir(root, { withFileTypes: true }).catch(() => [])) {
-    if (!d.isDirectory() || !/^pv-[a-zA-Z0-9]{6}$/.test(d.name)) continue
-    const dir = path.join(root, d.name)
-    for (const name of await fs.readdir(dir)) {
-      if (/^Glom-[0-9.]+-(?:Setup|to-[0-9.]+-Delta)-x64\.exe(\.json)?$/.test(name))
-        await fs.unlink(path.join(dir, name)).catch(() => {})
+async function stagingDir(root) {
+  await fs.mkdir(root, { recursive: true })
+  if (!(await fs.lstat(root)).isDirectory()) throw Error('UPDATE_INVALID')
+  return fs.mkdtemp(path.join(root, 'pv-'))
+}
+
+// Never recurse into an update folder or follow a junction into profile data.
+const packageFile = /^(?:(?:Glom|PingVela)-\d+\.\d+\.\d+-(?:Setup|to-\d+\.\d+\.\d+-Delta)-x64|offline)\.exe(?:\.json)?$/i
+const retryDelays = [3000, 15000, 60000]
+async function cleanStage(root, dir, attempt = 0) {
+  if (!(await fs.lstat(root)).isDirectory() || !(await fs.lstat(dir)).isDirectory()) return
+  let retry = false
+  for (const file of await fs.readdir(dir, { withFileTypes: true })) {
+    if (!file.isFile() || !packageFile.test(file.name)) continue
+    try {
+      await fs.unlink(path.join(dir, file.name))
+    } catch (e) {
+      if (e.code !== 'ENOENT') retry = true
     }
-    await fs.rmdir(dir).catch(() => {})
+  }
+  if (!retry) await fs.rmdir(dir).catch(() => {})
+  // Only retry this old directory. A new download may already be running.
+  else if (attempt < retryDelays.length) {
+    setTimeout(() => cleanStage(root, dir, attempt + 1).catch(() => {}), retryDelays[attempt]).unref()
+  }
+}
+async function clean(root) {
+  if (!(await fs.lstat(root).catch(() => null))?.isDirectory()) return
+  for (const name of ['ready.json', 'ready.tmp']) {
+    const file = path.join(root, name)
+    if ((await fs.lstat(file).catch(() => null))?.isFile()) await fs.unlink(file).catch(() => {})
+  }
+  for (const d of await fs.readdir(root, { withFileTypes: true })) {
+    if (d.isDirectory() && /^pv-[a-zA-Z0-9]{6}$/.test(d.name))
+      await cleanStage(root, path.join(root, d.name)).catch(() => {})
   }
 }
 const intervals = [5, 30, 60, 240, 1440]
@@ -169,4 +193,4 @@ function scheduleChecks(check) {
   }
   return { reset, stop }
 }
-module.exports = { intervals, scheduleChecks, candidate, checkRelease, download, downloadBest, clean }
+module.exports = { intervals, scheduleChecks, candidate, checkRelease, download, downloadBest, stagingDir, clean }
