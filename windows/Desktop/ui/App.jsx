@@ -4,6 +4,7 @@ import { Beacon, taskTab } from './Beacon'
 import { ListChecks } from 'lucide-react'
 import { FullViewer } from './Viewer'
 import { contacts, channels, thread } from './contacts.mjs'
+import { AmbientPattern } from './Wallpaper'
 import { Favorites } from './Favorites'
 import { setAvatarBudget } from './shared'
 import { createRoot } from 'react-dom/client'
@@ -590,6 +591,7 @@ function App() {
       data-incoming={settings.incomingColor}
       data-outgoing={settings.outgoingColor}
     >
+      {!loginOpen && <AmbientPattern mode={settings.wallpaper} intensity={settings.wallIntensity} />}
       <Chrome frame={frame} login={loginOpen} />
       {loginOpen ? (
         <Login
@@ -609,7 +611,6 @@ function App() {
             <div className="profiles">
               {ready.map((p, index) => (
                 <FolderStack
-                  simple={settings.lowPower}
                   key={p.slot}
                   p={p}
                   open={p.slot === tab}

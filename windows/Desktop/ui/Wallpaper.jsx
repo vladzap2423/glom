@@ -80,6 +80,39 @@ function tile(mode) {
   return mask
 }
 
+export function AmbientPattern({ mode, intensity }) {
+  if (!intensity || !['orbit', 'quiet', 'sparks'].includes(mode)) return null
+  return (
+    <div
+      className="ambientPattern"
+      aria-hidden="true"
+      style={{ mask: tile(mode), opacity: intensity * 0.0042 }}
+    />
+  )
+}
+
+// Each SVG contains just the visible arc, keeping the large circle centre offscreen.
+function playWave(layer) {
+  const width = layer.clientWidth
+  const spacing = Math.min(40, Math.max(25, width * 0.037))
+  const distance = Math.max(width * 0.57, spacing * 6)
+  const duration = 2450
+  const rings = Array.from(layer.children, (arc, i) => {
+    const start = -i * spacing
+    const frame = (progress, opacity) => ({
+      offset: progress,
+      opacity,
+      transform: 'translateX(' + (start + distance * progress) + 'px)',
+    })
+    const strength = 0.68 - i * 0.084
+    return arc.animate([frame(0, 0), frame(0.28, strength), frame(0.62, strength * 0.76), frame(1, 0)], {
+      duration,
+      easing: 'cubic-bezier(.24,.48,.46,1)',
+    })
+  })
+  return () => rings.forEach((a) => a.cancel())
+}
+
 const stars = [
   [12, 32],
   [56, 64],
@@ -153,17 +186,7 @@ export function Wallpaper({ mode, intensity, still, latest, outgoing }) {
       matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return
-    const rings = Array.from(ref.current.children, (ring, i) =>
-      ring.animate(
-        [
-          { opacity: 0, transform: 'scale(.38)' },
-          { opacity: 0.85 - i * 0.085, offset: 0.24 },
-          { opacity: 0, transform: 'scale(1)' },
-        ],
-        { duration: 1650, delay: i * 100, easing: 'ease-out' }
-      )
-    )
-    return () => rings.forEach((a) => a.cancel())
+    return playWave(ref.current)
   }, [latest, still])
   if (!intensity || !['orbit', 'quiet', 'sparks'].includes(mode)) return null
   return (
@@ -177,8 +200,10 @@ export function Wallpaper({ mode, intensity, still, latest, outgoing }) {
             </i>
           ))}
           <span ref={ref} className={outgoing ? 'waveRight' : 'waveLeft'}>
-            {[130, 200, 270, 340, 410, 480].map((size) => (
-              <b key={size} style={{ width: size, height: size }} />
+            {Array.from({ length: 6 }, (_, i) => (
+              <svg key={i} viewBox="0 0 160 720" preserveAspectRatio="none">
+                <path d="M 28 -12 Q 243 360 28 732" vectorEffect="non-scaling-stroke" />
+              </svg>
             ))}
           </span>
         </>

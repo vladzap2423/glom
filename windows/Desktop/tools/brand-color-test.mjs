@@ -27,7 +27,12 @@ try {
   assert.equal(await w.locator('.outlinePalette').count(),0)
   await w.keyboard.press('Escape')
   await w.locator('.profile').first().click()
-  await w.locator('.folderContour .outlineBase').waitFor()
+  await w.locator('.folderContour').waitFor()
+  await w.waitForTimeout(380)
+  await w.screenshot({path:'out/rail58.png',clip:{x:0,y:40,width:125,height:325}})
+  const gap = await w.locator('.outlineBase').evaluate(el=>el.closest('.rail').getBoundingClientRect().right-el.getBoundingClientRect().x)
+  console.log('Selection bar offset',gap)
+  assert.ok(Math.abs(gap)<1)
   const colors = Object.keys((await import('../app/accents.cjs')).default)
   for (const theme of ['dark','light']) {
     await w.evaluate(value => window.glom.invoke('setting',{key:'theme',value}),theme)

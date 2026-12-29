@@ -148,17 +148,10 @@ function FolderButton({ folder, p, active, select, menu }) {
     </button>
   )
 }
-// Keep the same rounded rectangle for the base and every moving layer.
-function outlinePath(height) {
-  const bottom = height + 2.5
-  return 'M17 1.5H33Q48.5 1.5 48.5 17V' + (bottom - 15.5) +
-    'Q48.5 ' + bottom + ' 33 ' + bottom + 'H17Q1.5 ' + bottom + ' 1.5 ' +
-    (bottom - 15.5) + 'V17Q1.5 1.5 17 1.5Z'
-}
-function Outline() {
+function SelectionBar() {
   const ref = useRef()
   const [height, setHeight] = useState(46)
-  const d = outlinePath(height)
+  const d = 'M5 4V' + (height - 4)
   useLayoutEffect(() => {
     const parent = ref.current.parentElement
     const measure = () => setHeight(parent.offsetHeight)
@@ -171,27 +164,26 @@ function Outline() {
     <svg
       ref={ref}
       className="folderContour"
-      width={50}
-      height={height + 4}
-      style={{ '--lap': Math.max(6, 5 + height / 48) + 's' }}
+      width={10}
+      height={height}
+      style={{ '--lap': Math.max(2.4, 2 + height / 120) + 's' }}
       aria-hidden="true"
       fill="none"
       stroke="var(--outline-color)"
-      strokeWidth="1"
+      strokeWidth="3" strokeLinecap="round"
     >
       <path d={d} className="outlineBase" />
-      {/* All arcs share a centre so the wave fades equally in both directions. */}
       <g className="outlineWave" strokeLinecap="round">
-        {[68, 60, 52, 44, 36, 28, 20, 12].map((length) => (
+        {[50, 42, 34, 26, 18, 10].map((length) => (
           <path
             key={length}
             className="orbit"
             d={d}
             pathLength="100"
-            strokeDasharray={length + ' ' + (100 - length)}
+            strokeDasharray={length + ' ' + (200 - length)}
             style={{
-              '--offset': length / 2 + 'px',
-              '--end-offset': length / 2 - 100 + 'px',
+              '--offset': length / 2 + 50 + 'px',
+              '--end-offset': length / 2 - 150 + 'px',
             }}
           />
         ))}
@@ -199,12 +191,12 @@ function Outline() {
     </svg>
   )
 }
-export function FolderStack({ p, open, active, select, menu, children, simple }) {
+export function FolderStack({ p, open, active, select, menu, children }) {
   const folders = p.folders || []
   return (
     <div className={'profileStack' + (open ? ' expanded' : '')}>
       {children}
-      {open && !simple && <Outline />}
+      {open && <SelectionBar />}
       <div className="folderTrack" inert={!open}>
         <div className="folderClip">
           {folders.map((f) => (

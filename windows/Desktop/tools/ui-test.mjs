@@ -302,7 +302,7 @@ try {
       const update = w.locator('.updateRail')
       const background = () => update.evaluate((el) => getComputedStyle(el).backgroundColor)
       assert.equal(await background(), 'rgba(0, 0, 0, 0)')
-      assert.equal((await update.locator('svg').boundingBox()).width, 19)
+      assert.equal(await update.locator('svg').evaluate(el => getComputedStyle(el).width), '19px')
       await update.screenshot({ path: path.join(output, 'update-idle.png') })
       await update.hover()
       assert.equal(await background(), 'rgba(0, 0, 0, 0)')
@@ -365,21 +365,13 @@ try {
       )
       assert.equal(
         await w.locator('.outlineBase').evaluate((e) => getComputedStyle(e).strokeWidth),
-        '1px'
+        '3px'
       )
-      assert.ok(
-        await w
-          .locator('.orbit')
-          .evaluateAll(
-            (paths) =>
-              paths.length > 0 &&
-              paths.every(
-                (e) =>
-                  getComputedStyle(e).stroke ===
-                  getComputedStyle(document.querySelector('.outlineBase')).stroke
-              )
-          )
-      )
+      assert.ok(await w.locator('.outlineBase').evaluate(path=>{
+        const bar=path.getBoundingClientRect()
+        const rail=path.closest('.rail').getBoundingClientRect()
+        return bar.width===0 && Math.abs(bar.x-rail.right)<1
+      }))
       await w.locator('.sideHead').hover()
       const dash = () =>
         w
@@ -467,7 +459,8 @@ try {
       await checkWidth('min')
       console.log('PASS chat list widths, badges, drag and search')
       console.log('PASS account and unified inbox shortcuts')
-      assert.equal(await w.locator('.chatRow').first().locator('.unread').count(), 1)
+      assert.match(await w.locator('.chatRow').first().innerText(), /Вера Мельникова/)
+      assert.equal(await w.locator('.chatRow').filter({ hasText: 'Олег Миронов' }).locator('.unread').innerText(), '3')
       assert.equal(await w.locator('.origin').count(), 0)
       await w.locator('.profile').first().hover()
       await w.getByRole('tooltip').filter({ hasText: 'В сети' }).waitFor()
@@ -491,12 +484,14 @@ try {
       assert.equal(await w.locator('.sideHead h2 .dot').count(), 0) // Unified inbox
       await w.locator('.trans.done').first().waitFor({ timeout: 20000 })
       await shot('chat')
+      await w.locator('.chatIdentity').click()
       await w.getByTitle('Открыть фото контакта').click()
       await w.locator('.viewer').waitFor()
       await w.getByTitle('Увеличить', { exact: true }).click()
       await w.getByText('150%', { exact: true }).waitFor()
       await w.locator('.viewerStage').click({ position: { x: 12, y: 12 } })
       await w.locator('.viewer').waitFor({ state: 'detached' })
+      await w.getByTitle('Закрыть карточку').click()
       await w.getByTitle('Открыть фотографию', { exact: true }).first().click()
       const bounds = () =>
         app.evaluate(({ BrowserWindow }) => {
@@ -592,7 +587,7 @@ try {
         ),
         1
       )
-      console.log('PASS unread priority, profile tooltip, search and multi-forward')
+      console.log('PASS chronological order and unread badge, profile tooltip, search and multi-forward')
       await w.locator('.trans').first().click()
       assert.match(
         await w.locator('.speech').first().innerText(),
@@ -715,7 +710,7 @@ try {
       await w.locator('.updateRail').screenshot({ path: path.join(output, 'update-light.png') })
       assert.equal(
         await w.locator('.updateRail svg').evaluate((el) => getComputedStyle(el).animationName),
-        'none'
+        (await w.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) ? 'none' : 'updatePulse'
       )
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].webContents.send('state', 'release', {})
@@ -725,7 +720,7 @@ try {
       assert.equal(await w.locator('.app').getAttribute('data-glow'), 'off')
       assert.equal(
         await w.locator('.app').evaluate((e) => e.style.getPropertyValue('--outline-color')),
-        '#35e4af'
+        '#52e4b7'
       )
       assert.equal(await w.locator('.app[data-incoming="blue"][data-outgoing="purple"]').count(), 1)
       assert.equal(

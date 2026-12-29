@@ -131,6 +131,7 @@ async function open(p) {
     history.set(key(j), list)
     return {
       key: key(j),
+      ...(j === 0 ? { personal: true } : {}),
       ...(process.env.GLOM_CONTACTS?{personal:true,contactPhone:j===0||j===1?'+12025550147':''}:{}),
       lastId: '108',
       id: String(j),

@@ -20,17 +20,34 @@
 .wallpaper > div {
   background: var(--green);
 }
-.wallpaper b {
-  position: absolute;
-  top: 70%;
-  left: 0;
-  translate: -50% -50%;
-  border: 1px solid var(--accent);
-  border-radius: 50%;
-  opacity: 0;
+.wallpaper .waveRight {
+  transform: scaleX(-1);
 }
-.wallpaper .waveRight b {
-  left: 100%;
+.wallpaper span svg {
+  position: absolute;
+  height: 100%;
+  width: clamp(95px, 22%, 225px);
+  right: 100%;
+  top: 0;
+  opacity: 0;
+  stroke: var(--accent);
+  stroke-width: 1;
+  fill: none;
+}
+.app:has(> .ambientPattern) {
+  isolation: isolate;
+  background: var(--bg);
+}
+.ambientPattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--green);
+}
+.app:has(> .ambientPattern)
+  :is(.chrome, .workspace > .rail, .workspace > .sidebar, .chatHead, .composer) {
+  background: transparent;
 }
 .wallpaper i {
   position: absolute;

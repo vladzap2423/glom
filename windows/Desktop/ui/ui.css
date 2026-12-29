@@ -537,7 +537,7 @@ a:hover,
   gap: 12px;
   overflow: auto;
   min-height: 0;
-  padding: 10px 4px;
+  padding: 10px 10px;
   margin-block: -7px;
   scrollbar-width: none;
 }
@@ -1791,21 +1791,22 @@ dialog.fullscreenMedia {background:#000}
 }
 
 .folderContour {
-  position:absolute; pointer-events:none; top:-2px; left:0; overflow:visible;
+  position:absolute; pointer-events:none; top:0; right:-10px; overflow:visible; z-index:1;
 }
 .outlineWave { display: none; }
 .app[data-glow='on'] .folderContour {
   filter: drop-shadow(0 0 1.8px var(--outline-color));
 }
-.app[data-glow='on'] .outlineBase { opacity: .53; }
+.app[data-glow='on'] .outlineBase { opacity: .78; }
 @media (prefers-reduced-motion: no-preference) {
   .app[data-glow='on'] .outlineWave {
     display: inline;
-    filter: blur(.55px);
-    stroke-width: 1.5px;
+    filter: drop-shadow(0 0 3px var(--accent));
+    stroke: color-mix(in srgb, var(--accent) 25%, white);
+    stroke-width: 3px;
   }
   .orbit {
-    opacity: .12;
+    opacity: .29;
     animation: outlineLap var(--lap) linear infinite;
   }
 }
@@ -1891,7 +1892,6 @@ dialog:has(.beaconGrid),dialog:has(.taskHint) {width:min(860px,94vw);max-width:9
 .windowRows > [data-gap] { overflow-anchor:none; }
 .app[data-power="low"] :is(*, *::before, *::after) { transition:none !important; }
 .app[data-power="low"] *:not(.spin), .app[data-power="low"] *::before, .app[data-power="low"] *::after { animation:none !important; }
-.app[data-power="low"] .folderContour {display:none}
 .app[data-power="low"] .spin { animation-timing-function:steps(10); }
 
 .app[data-accent='custom'] {
