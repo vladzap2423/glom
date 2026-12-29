@@ -608,7 +608,20 @@ class Service {
       c = a.rows.find((c) => c.key === key)
     check(c, 'INVALID_CHAT')
     const pref = (p.chats[key] ??= {})
-    if (action === 'taskNote') {
+    if (action === 'pinned' || action === 'favoriteFirst') {
+      const prefs = this.vault.data.profiles.flatMap(profile => Object.values(profile.chats))
+      if (value && !pref.pinned) check(prefs.filter(x => x.pinned).length < 10, 'FAVORITE_LIMIT')
+      if (action === 'favoriteFirst') {
+        if (value) {
+          for (const other of prefs) delete other.favoriteFirst
+          pref.pinned = true
+        }
+        pref.favoriteFirst = !!value
+      } else {
+        pref.pinned = !!value
+        if (!value) delete pref.favoriteFirst
+      }
+    } else if (action === 'taskNote') {
       check(typeof value === 'string' && value.length <= 1000)
       pref.beacon ??= { head: c.lastId || c.lastTime, until: 0 }
       pref.beacon.note = value
@@ -635,10 +648,11 @@ class Service {
       delete pref.beacon
       pref.until = Math.max(Date.now(), c.lastTime || 0)
       delete pref.pinned
+      delete pref.favoriteFirst
       delete pref.archived
       this.sdk(a, 'saveDraft', { key, text: '' }).catch(() => {})
     } else {
-      check(['muted', 'pinned', 'archived'].includes(action))
+      check(['muted', 'archived'].includes(action))
       pref[action] = !!value
     }
     this.vault.save()

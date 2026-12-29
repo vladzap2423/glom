@@ -50,6 +50,7 @@ export function contacts(rows, rules = {}, auto = true) {
     return {
       ...a[0],
       channels: a,
+      pref: { ...a[0].pref, pinned: a.some(x => x.pref.pinned), favoriteFirst: a.some(x => x.pref.favoriteFirst) },
       preview: latest.preview,
       lastTime: latest.lastTime,
       unread: a.reduce((n, c) => n + (c.unread || 0), 0),

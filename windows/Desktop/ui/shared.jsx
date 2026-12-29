@@ -24,6 +24,7 @@ export const palette = [
 export function errorText(e) {
   const code = e?.message || e
   const msg = {
+    FAVORITE_LIMIT: 'Максимум 10 избранных чатов. Сначала открепите один из них.',
     CONTACT_UNAVAILABLE: 'Контакт не найден или его настройки ограничивают поиск.',
     CONTACT_CHANGED: 'Данные контакта изменились. Повторите поиск.',
     CONTACT_OFFLINE: 'Для добавления контакта нужно восстановить соединение.',

@@ -495,7 +495,14 @@ export function Chat({ p, c, directory, rules, saveLinks, showBadge, settings, a
   function react(m, emoji) {
     pop(null)
     command(m, 'react', { id: m.raw?.id ?? m.id, emoji })
-      .then(() => refresh())
+      .then((result) => {
+        if (!live.current) return
+        if (!Array.isArray(result?.reactions)) return refresh()
+        if (!end.current) remember()
+        setRows((old) => old.map((row) =>
+          row.id === m.id && row.channel === m.channel ? { ...row, reactions: result.reactions } : row
+        ))
+      })
       .catch(fail)
   }
   const group = c.id?.endsWith?.('@g.us') || String(c.id).startsWith('-')

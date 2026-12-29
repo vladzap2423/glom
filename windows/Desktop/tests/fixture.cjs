@@ -244,6 +244,11 @@ async function open(p) {
         case 'saveDraft':
           drafts.set(x.key, x.text)
           return {}
+        case 'react': {
+          const message = history.get(x.key).find(m => m.id === x.id)
+          message.reactions = [{emoji: x.emoji, count: 1}]
+          return {reactions: message.reactions}
+        }
         case 'send': {
           const t = Date.now()
           history.get(x.key).unshift({

@@ -1,0 +1,152 @@
+.conversationLists {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.favoriteBlock {
+  flex: none;
+}
+.favoriteRail {
+  overflow: clip;
+  transition: height 0.22s cubic-bezier(0.22, 0.75, 0.22, 1);
+  padding: 0 8px;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.favoriteRail[data-scroll] {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.favoriteRail .chatRow {
+  height: 100%;
+}
+[data-width='icons'] .favoriteRail {
+  padding-inline: 5px;
+}
+.favoriteLine {
+  position: relative;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 10px;
+}
+.favoriteGrip {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.favoriteGrip::before {
+  content: '';
+  height: 1px;
+  background: color-mix(in srgb, currentColor 32%, transparent);
+}
+.favoriteLine:hover,
+.favoriteGrip:focus-visible {
+  color: var(--green);
+}
+.favoriteGrip:is(:hover, :focus-visible)::before {
+  height: 2px;
+  background: currentColor;
+}
+.favoriteLine button,
+.favoriteLine span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--side);
+  color: inherit;
+}
+.favoriteLine span {
+  pointer-events: none;
+}
+.favoriteLine svg {
+  width: 14px;
+  height: 14px;
+}
+.favoriteLine b {
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 1px 5px;
+  font-size: 10px;
+}
+[data-width='icons'] .favoriteLine {
+  margin-inline: 2px;
+}
+[data-width='icons'] .favoriteLine button {
+  gap: 1px;
+  padding-inline: 2px;
+}
+.favoriteDrop {
+  position: absolute;
+  inset: 0 6px auto;
+  height: 62px;
+  border: 1px dashed var(--green);
+  border-radius: 15px;
+  background: var(--side);
+  color: var(--green);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  font-size: 13px;
+}
+[data-drag='in'] .favoriteRail,
+[data-drag='out'].overTarget .chatList,
+.overTarget .favoriteDrop {
+  outline: 1px dashed var(--green);
+  outline-offset: -2px;
+  border-radius: 16px;
+}
+[data-drag='in'].overTarget .favoriteRail,
+[data-drag='out'].overTarget .chatList,
+.overTarget .favoriteDrop {
+  background: var(--selected);
+}
+[data-drag] {
+  cursor: grabbing;
+}
+[data-drag] .chatRow {
+  cursor: grabbing;
+}
+.sidebar .favoriteGhost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 120;
+  pointer-events: none;
+  background: var(--elev);
+  box-shadow: 0 5px 20px #0005;
+  border: 1px solid var(--green);
+  opacity: 0.94;
+  transition: none;
+}
+[data-power='low'] .favoriteGhost {
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-power='normal'] .favoriteGhost {
+    animation: liftChat 0.14s ease-out;
+  }
+}
+@keyframes liftChat {
+  from {
+    scale: 0.97;
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .favoriteRail {
+    transition: none;
+  }
+}

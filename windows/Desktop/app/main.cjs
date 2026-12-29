@@ -657,6 +657,7 @@ async function boot({
           accent: Object.keys(require('./accents.cjs')),
           theme: ['system', 'dark', 'light'],
           density: ['normal', 'compact'],
+          favoriteRows: [1, 2, 3, 4, 5],
           chatWidth: ['icons', 'min', 'max'],
           language: ['auto', 'ru', 'en'],
           scale: [90, 100, 110, 120],

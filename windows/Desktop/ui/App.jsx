@@ -4,7 +4,7 @@ import { Beacon, taskTab } from './Beacon'
 import { ListChecks } from 'lucide-react'
 import { FullViewer } from './Viewer'
 import { contacts, channels, thread } from './contacts.mjs'
-import { VirtualRows } from './VirtualRows'
+import { Favorites } from './Favorites'
 import { setAvatarBudget } from './shared'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState } from 'react'
@@ -19,6 +19,7 @@ import {
   SquarePen,
   Pin,
   PinOff,
+  Star,
   Bell,
   BellOff,
   Pencil,
@@ -56,6 +57,7 @@ import { useIncoming } from './Media'
 import { Login } from './Login'
 import { Settings } from './Settings'
 import './ui.css'
+import './favorites.css'
 import { GlomOrbit } from './GlomOrbit'
 function Contact({ profiles, slot, close, choose }) {
   const [id, pick] = useState(slot || profiles[0].slot),
@@ -297,7 +299,6 @@ function ListDivider({ width, preview }) {
 function App() {
   const [previewWidth, preview] = useState(null)
   const focusSearch = useRef(false)
-  const chatList = useRef(null)
   function openSearch() {
     if (input.current?.closest('[data-width="icons"]') == null) input.current?.focus()
     else if (input.current) {
@@ -509,7 +510,7 @@ function App() {
     )
     .sort(
       (a, b) =>
-        Number(b.unread > 0) - Number(a.unread > 0) ||
+        Number(!!b.pref.favoriteFirst) - Number(!!a.pref.favoriteFirst) ||
         Number(!!b.pref.pinned) - Number(!!a.pref.pinned) ||
         (b.lastTime || 0) - (a.lastTime || 0)
     )
@@ -525,6 +526,11 @@ function App() {
     })
   }
   function preference(c, action) {
+    if (c.channels && (action === 'pinned' || action === 'favoriteFirst')) {
+      const pinned = c.channels.filter(x => x.pref.pinned)
+      if (action === 'pinned' && pinned.length) return Promise.all(pinned.map(x => preference(x, action)))
+      c = pinned.find(x => x.pref.favoriteFirst) || pinned[0] || c.channels[0]
+    }
     return invoke('pref', { slot: c.slot, key: c.key, action, value: !c.pref[action] })
   }
   function act(action) {
@@ -753,19 +759,29 @@ function App() {
                   <ArrowRight />
                 </button>
               ))}
-            <div className="chatList" ref={chatList}>
-              {list.length ? (
-                <VirtualRows
-                  items={list}
-                  field="key"
-                  viewport={chatList}
-                  low={settings.lowPower}
-                  estimate={icons ? 65 : settings.density === 'compact' ? 57 : 69}
-                >
-                  {(c, index) => (
+            <Favorites
+              key={JSON.stringify([tab, folderId, filter, !!q.trim()])}
+              items={list} settings={settings} icons={icons} searching={!!q.trim()}
+              pin={(c) => preference(c, 'pinned').catch(fail)}
+              empty={(
+                <div className="empty">
+                  {icons
+                    ? 'Нет чатов'
+                    : q
+                      ? 'Чатов не найдено'
+                      : filter === 'archive'
+                        ? 'Архив пуст'
+                        : filter === 'unread'
+                          ? 'Все сообщения прочитаны'
+                          : 'Пока нет чатов'}
+                </div>
+              )}
+            >
+                  {(c, index, size, handlers) => (
                     <button
                       aria-posinset={index + 1}
-                      aria-setsize={list.length}
+                      aria-setsize={size}
+                      {...handlers}
                       className={'chatRow ' + (chat?.key === c.key ? 'selected' : '')}
                       key={c.key}
                       aria-label={
@@ -795,7 +811,7 @@ function App() {
                         </div>
                         <div className="row">
                           <span className="clip preview">{c.preview || 'Нет сообщений'}</span>
-                          {c.pref.pinned && <Pin />}
+                          {c.pref.favoriteFirst ? <Star /> : c.pref.pinned && <Pin />}
                           {c.unread > 0 && (
                             <b className={'unread ' + (c.pref.muted ? 'muted' : '')}>
                               {c.unread > 99 ? '99+' : c.unread}
@@ -805,21 +821,7 @@ function App() {
                       </div>
                     </button>
                   )}
-                </VirtualRows>
-              ) : (
-                <div className="empty">
-                  {icons
-                    ? 'Нет чатов'
-                    : q
-                      ? 'Чатов не найдено'
-                      : filter === 'archive'
-                        ? 'Архив пуст'
-                        : filter === 'unread'
-                          ? 'Все сообщения прочитаны'
-                          : 'Пока нет чатов'}
-                </div>
-              )}
-            </div>
+            </Favorites>
           </aside>
           {chat ? (
             <Chat
@@ -955,6 +957,11 @@ function App() {
                 </>
               )}
             </button>
+            {menu.c.pref.pinned && (
+              <button onClick={() => act('favoriteFirst')}>
+                <Star />{menu.c.pref.favoriteFirst ? 'По времени сообщений' : 'Всегда первым'}
+              </button>
+            )}
             <button onClick={() => act('muted')}>
               {menu.c.pref.muted ? (
                 <>
