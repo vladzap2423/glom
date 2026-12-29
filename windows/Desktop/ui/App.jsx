@@ -512,6 +512,7 @@ function App() {
       (a, b) =>
         Number(!!b.pref.favoriteFirst) - Number(!!a.pref.favoriteFirst) ||
         Number(!!b.pref.pinned) - Number(!!a.pref.pinned) ||
+        (a.pref.favoriteRank ?? Infinity) - (b.pref.favoriteRank ?? Infinity) ||
         (b.lastTime || 0) - (a.lastTime || 0)
     )
   const total = ready.filter((p) => p.connected).length
@@ -532,6 +533,15 @@ function App() {
       c = pinned.find(x => x.pref.favoriteFirst) || pinned[0] || c.channels[0]
     }
     return invoke('pref', { slot: c.slot, key: c.key, action, value: !c.pref[action] })
+  }
+  function reorder(c, next) {
+    if (next && !c.pref.pinned) {
+      const first = channels(c)[0]
+      const keys = next.flatMap(row => row === c ? [first.key] : channels(row).filter(x=>x.pref.pinned).map(x=>x.key))
+      return invoke('pref', {slot:first.slot,key:first.key,action:'favoriteInsert',value:keys}).catch(fail)
+    }
+    const keys = next?.flatMap(row => channels(row).filter(x=>x.pref.pinned).map(x=>x.key))
+    return invoke('pref', {slot:c.slot,key:c.key,action:'favoriteOrder',value:keys ?? null}).catch(fail)
   }
   function act(action) {
     const c = menu.c
@@ -762,6 +772,7 @@ function App() {
             <Favorites
               key={JSON.stringify([tab, folderId, filter, !!q.trim()])}
               items={list} settings={settings} icons={icons} searching={!!q.trim()}
+              reorder={reorder}
               pin={(c) => preference(c, 'pinned').catch(fail)}
               empty={(
                 <div className="empty">
@@ -959,7 +970,12 @@ function App() {
             </button>
             {menu.c.pref.pinned && (
               <button onClick={() => act('favoriteFirst')}>
-                <Star />{menu.c.pref.favoriteFirst ? 'По времени сообщений' : 'Всегда первым'}
+                <Star />{menu.c.pref.favoriteFirst ? 'Не держать первым' : 'Всегда первым'}
+              </button>
+            )}
+            {menu.c.pref.pinned && menu.c.pref.favoriteRank != null && (
+              <button onClick={() => reorder(menu.c, null)}>
+                <RefreshCw />По времени сообщений
               </button>
             )}
             <button onClick={() => act('muted')}>

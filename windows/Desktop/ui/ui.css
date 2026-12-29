@@ -848,11 +848,20 @@ a:hover,
   position: relative;
 }
 .chatHead {
-  padding: 10px 22px;
+  --head-inset: 22px;
+  padding: 0 var(--head-inset) 0 0;
   gap: 9px;
   background: var(--header);
   border-bottom: 1px solid var(--line);
   min-height: 61px;
+}
+.chatIdentity {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  gap: 9px;
+  padding: 10px 9px 10px var(--head-inset);
+  margin-right: -9px;
 }
 .chatHead .stretch {
   margin-left: 4px;
@@ -1511,7 +1520,7 @@ select option {
     gap: 0;
   }
   .chatHead {
-    padding-inline: 14px;
+    --head-inset: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

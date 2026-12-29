@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, Pin } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { VirtualRows } from './VirtualRows'
 import { invoke, fail } from './shared'
 
 const clamp = (n) => Math.max(1, Math.min(5, n))
 
-export function Favorites({ items, settings, icons, searching, pin, children, empty }) {
+export function Favorites({ items, settings, icons, searching, pin, reorder, children, empty }) {
   const box = useRef(),
     rail = useRef(),
     scroll = useRef(),
@@ -16,6 +16,7 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
     blocked = useRef(false)
   const [locked, lock] = useState(false),
     [peek, show] = useState(false)
+  const [insert, mark] = useState(null)
   const [drag, dragging] = useState(null),
     [preview, resize] = useState(null)
   const [order, freeze] = useState(null),
@@ -35,6 +36,13 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
   const open = hidden > 0 && (locked || (peek && !low))
   const expanded = Math.min(limit, pins.length)
   const rows = open || (preview !== null && (peek || locked)) ? expanded : visible
+  const display = pins.slice()
+  const incoming = drag && !drag.pref.pinned
+  if (drag && (!active || insert !== null)) {
+    const source = pins.findIndex(row => row.key === drag.key)
+    if (source >= 0) display.splice(source, 1)
+    display.splice(source >= 0 && insert > source ? insert - 1 : insert ?? 0, 0, null)
+  }
   const oldHead = useRef()
   const entering = useRef()
   useLayoutEffect(() => {
@@ -80,7 +88,7 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
   }, [active, hidden, low, preview])
   useLayoutEffect(() => {
     if (rail.current && !open && !low) rail.current.scrollTop = 0
-  }, [open, pins[0]?.key, height, low])
+  }, [open, pins[0]?.key, height, low, !!drag])
   useEffect(() => {
     const head = pins.map((c) => [c.key, c.lastTime, c.unread])
     const old = oldHead.current
@@ -98,6 +106,7 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
   function track(e, move, finish) {
     const id = e.pointerId
     function end(event) {
+      if (event.type === 'blur' && event.target !== window) return
       if (event.pointerId != null && event.pointerId !== id) return
       if (event.type === 'keydown' && event.key !== 'Escape') return
       window.removeEventListener('pointermove', move)
@@ -115,11 +124,57 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
     if (e.button !== 0 || !e.isPrimary || gesture.current || searching) return
     stopHover()
     const node = e.currentTarget,
-      x = e.clientX,
-      y = e.clientY
-    let ghost,
+      bounds = node.getBoundingClientRect()
+    let x = e.clientX,
+      y = e.clientY,
+      ghost,
       moved = false
+    let autoScroll,
+      direction = 0
+    const source = pins.findIndex((row) => row.key === c.key)
+    function insertion(py) {
+      const area = rail.current
+      if (!area || !pins.length || c.pref.favoriteFirst) return null
+      const top = area.getBoundingClientRect().top
+      const index = Math.max(
+        pins[0]?.pref.favoriteFirst ? 1 : 0,
+        Math.min(pins.length, source < 0 ? Math.floor((py - top + area.scrollTop) / height) : Math.round((py - top + area.scrollTop) / height))
+      )
+      return source >= 0 && (index === source || index === source + 1) ? null : index
+    }
+    function aim(event) {
+      if (!rail.current || c.pref.favoriteFirst) return
+      const area = rail.current
+      const r = area.getBoundingClientRect()
+      const inside =
+        moved &&
+        event.clientX >= r.left &&
+        event.clientX < r.right &&
+        event.clientY >= r.top &&
+        event.clientY < r.bottom
+      const py = event.clientY
+      mark(inside ? insertion(py) : null)
+      const edge =
+        inside && area.scrollHeight > area.clientHeight
+          ? py < r.top + 16
+            ? -1
+            : py > r.bottom - 16
+              ? 1
+              : 0
+          : 0
+      if (direction === edge) return
+      direction = edge
+      clearInterval(autoScroll)
+      if (edge)
+        autoScroll = setInterval(() => {
+          const before = area.scrollTop
+          area.scrollTop += edge * height
+          mark(insertion(py))
+          if (area.scrollTop === before) clearInterval(autoScroll)
+        }, 350)
+    }
     const hold = setTimeout(() => {
+      if (!node.isConnected) return
       blocked.current = true
       ghost = node.cloneNode(true)
       ghost.classList.add('favoriteGhost')
@@ -129,7 +184,7 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
       box.current.appendChild(ghost)
       position(x, y)
       dragging(c)
-    }, 350)
+    }, 200)
     function position(px, py) {
       ghost.style.transform = 'translate3d(' + (px + 10) + 'px,' + (py + 8) + 'px,0)'
     }
@@ -147,13 +202,16 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
     track(
       e,
       (event) => {
-        if (event.pointerId !== e.pointerId) return
-        if (Math.hypot(event.clientX - x, event.clientY - y) > 5) moved = true
+        if (event.pointerId !== e.pointerId || !(event.buttons & 1)) return
         if (!ghost) {
-          if (moved) clearTimeout(hold)
+          x = event.clientX
+          y = event.clientY
+          if (x < bounds.left || x >= bounds.right || y < bounds.top || y >= bounds.bottom) clearTimeout(hold)
           return
         }
+        if (Math.hypot(event.clientX - x, event.clientY - y) > 3) moved = true
         position(event.clientX, event.clientY)
+        aim(event)
         box.current.classList.toggle('overTarget', target(event))
       },
       (event) => {
@@ -165,12 +223,24 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
           }
           return
         }
+        clearInterval(autoScroll)
+        mark(null)
+        const dest =
+          event && moved && rail.current?.contains(document.elementFromPoint(event.clientX, event.clientY))
+            ? insertion(event.clientY)
+            : null
         ghost.remove()
         box.current?.classList.remove('overTarget')
         dragging(null)
         freeze(null)
         show(false)
-        if (target(event)) {
+        if (dest !== null) {
+          const next = pins.slice()
+          if (source >= 0) next.splice(source, 1)
+          next.splice(source >= 0 && dest > source ? dest - 1 : dest, 0, c)
+          freeze(new Map(next.map((row, i) => [row.key, i])))
+          reorder(c, next).finally(() => freeze(null))
+        } else if (target(event)) {
           if (!c.pref.pinned) entering.current = c.key
           pin(c)
         }
@@ -215,10 +285,11 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
   }
   function row(c, i, total, pinned) {
     return children(c, i, total, {
+      'data-moving': drag?.key === c.key || undefined,
       onPointerDown: (e) => press(e, c),
       onDragStart: (e) => e.preventDefault(),
       onPointerEnter: () => {
-        if (!gesture.current && !order) freeze(new Map(items.map((item, index) => [item.key, index])))
+        if (!blocked.current && !gesture.current && !order) freeze(new Map(items.map((item, index) => [item.key, index])))
         if (pinned) enterPinned()
       },
       onPointerLeave: () => clearTimeout(hover.current),
@@ -239,7 +310,7 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
         }
       }}
     >
-      {active ? (
+      {(active || drag) && (
         <div
           className="favoriteBlock"
           onPointerLeave={exitPinned}
@@ -248,19 +319,27 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
           <div
             className="favoriteRail"
             ref={rail}
-            data-scroll={low || open || undefined}
+            data-scroll={low || open || !!drag || undefined}
             style={{
-              height: rows * height,
+              height: (active ? Math.min(limit, rows + (incoming && insert !== null ? 1 : 0)) : 1) * height,
               transition: preview !== null || low || drag ? 'none' : undefined,
             }}
           >
-            {pins.map((c, i) => (
-              <div key={c.key} style={{ height }} inert={!low && !open && i >= visible}>
+            {display.map((c, i) => !c ? (
+              <div key="preview" className="favoritePreview" inert style={{ height }}>
+                {children({ ...drag, pref: { ...drag.pref, pinned: true } }, i, display.length, {})}
+              </div>
+            ) : (
+              <div
+                key={c.key}
+                style={{ height }}
+                inert={!low && !open && !drag && i >= visible}
+              >
                 {row(c, i, pins.length, true)}
               </div>
             ))}
           </div>
-          <div className="favoriteLine" ref={divider} onPointerEnter={stopHover}>
+          <div className="favoriteLine" inert={!active} ref={divider} onPointerEnter={stopHover}>
             <div
               className="favoriteGrip"
               role="separator"
@@ -315,13 +394,6 @@ export function Favorites({ items, settings, icons, searching, pin, children, em
             )}
           </div>
         </div>
-      ) : (
-        drag && (
-          <div ref={rail} className="favoriteDrop">
-            <Pin size={17} />
-            {!icons && 'Добавить в избранное'}
-          </div>
-        )
       )}
       <div className="chatList" ref={scroll}>
         {rest.length ? (

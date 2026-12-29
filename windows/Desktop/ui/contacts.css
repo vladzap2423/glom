@@ -131,13 +131,24 @@
   position: absolute;
   right: -41px;
   bottom: 50px;
-  width: 255px;
-  padding: 8px;
+  width: 222px;
+  padding: 4px;
   z-index: 9;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 13px;
   background: var(--header);
   box-shadow: var(--shade);
+}
+.channelOptions button {
+  padding: 6px 7px;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 16px;
+}
+.channelOptions small {
+  margin: 1px 0 0;
+  line-height: 15px;
 }
 .channelOptions .stretch {
   overflow-wrap: anywhere;

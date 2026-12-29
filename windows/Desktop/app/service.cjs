@@ -608,9 +608,40 @@ class Service {
       c = a.rows.find((c) => c.key === key)
     check(c, 'INVALID_CHAT')
     const pref = (p.chats[key] ??= {})
-    if (action === 'pinned' || action === 'favoriteFirst') {
+    if (action === 'favoriteOrder' || action === 'favoriteInsert') {
+      const pinned = this.vault.data.profiles.flatMap(profile =>
+        Object.entries(profile.chats).filter(([,x]) => x.pinned))
+      const adding = action === 'favoriteInsert'
+      if (adding) {
+        check(Array.isArray(value) && value.includes(key) && !pref.pinned, 'INVALID_CHAT')
+        check(pinned.length < 10, 'FAVORITE_LIMIT')
+        pinned.push([key, pref])
+      }
+      if (value === null) {
+        for (const [,x] of pinned) delete x.favoriteRank
+      } else {
+        const lookup = new Map(pinned)
+        check(Array.isArray(value) && value.length >= 2 && value.length <= pinned.length &&
+          new Set(value).size === value.length && value.every(id => lookup.has(id)), 'INVALID_CHAT')
+        if (adding) pref.pinned = true
+        // Only permute the visible subset. Other folders keep their positions.
+        const times = new Map([...this.accounts.values()].flatMap(a => a.rows.map(r => [r.key,r.lastTime || 0])))
+        pinned.sort(([a,x],[b,y]) => (x.favoriteRank ?? Infinity) - (y.favoriteRank ?? Infinity) ||
+          (times.get(b)||0) - (times.get(a)||0))
+        const visible = new Set(value)
+        let i=0
+        pinned.forEach(([id,x],rank) => {
+          const next = visible.has(id) ? lookup.get(value[i++]) : x
+          next.favoriteRank = rank
+        })
+      }
+    } else if (action === 'pinned' || action === 'favoriteFirst') {
       const prefs = this.vault.data.profiles.flatMap(profile => Object.values(profile.chats))
       if (value && !pref.pinned) check(prefs.filter(x => x.pinned).length < 10, 'FAVORITE_LIMIT')
+      if (value && !pref.pinned) {
+        const ranks = prefs.filter(x=>x.pinned && Number.isInteger(x.favoriteRank)).map(x=>x.favoriteRank)
+        if (ranks.length) pref.favoriteRank = Math.max(...ranks)+1
+      }
       if (action === 'favoriteFirst') {
         if (value) {
           for (const other of prefs) delete other.favoriteFirst
@@ -619,7 +650,7 @@ class Service {
         pref.favoriteFirst = !!value
       } else {
         pref.pinned = !!value
-        if (!value) delete pref.favoriteFirst
+        if (!value) {delete pref.favoriteFirst; delete pref.favoriteRank}
       }
     } else if (action === 'taskNote') {
       check(typeof value === 'string' && value.length <= 1000)
@@ -648,6 +679,7 @@ class Service {
       delete pref.beacon
       pref.until = Math.max(Date.now(), c.lastTime || 0)
       delete pref.pinned
+      delete pref.favoriteRank
       delete pref.favoriteFirst
       delete pref.archived
       this.sdk(a, 'saveDraft', { key, text: '' }).catch(() => {})

@@ -523,24 +523,26 @@ export function Chat({ p, c, directory, rules, saveLinks, showBadge, settings, a
       }}
     >
       <div className="chatHead row">
-        <Avatar c={c} p={p} size={38} badge={showBadge} viewable />
-        <div className="stretch">
-          <h3
-            className="clip"
-            {...(personal(c)
-              ? {
-                  role: 'button',
-                  tabIndex: 0,
-                  title: 'О контакте',
-                  onClick: () => showCard(true),
-                  onKeyDown: (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') showCard(true)
-                  },
-                }
-              : {})}
-          >
-            {chatTitle(c)} {c.pref.muted && <BellOff size={14} />}
-          </h3>
+        <div
+          className="chatIdentity row"
+          {...(personal(c) ? {
+            role: 'button',
+            tabIndex: 0,
+            title: 'О контакте',
+            'aria-expanded': card,
+            onClick: () => showCard(true),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                showCard(true)
+              }
+            },
+          } : {})}
+        >
+          <Avatar c={c} p={p} size={38} badge={showBadge} />
+          <div className="stretch">
+            <h3 className="clip">{chatTitle(c)} {c.pref.muted && <BellOff size={14} />}</h3>
+          </div>
         </div>
         <Button
           title="Поиск в переписке"

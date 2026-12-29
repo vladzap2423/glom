@@ -86,32 +86,22 @@
   gap: 1px;
   padding-inline: 2px;
 }
-.favoriteDrop {
-  position: absolute;
-  inset: 0 6px auto;
-  height: 62px;
-  border: 1px dashed var(--green);
-  border-radius: 15px;
-  background: var(--side);
-  color: var(--green);
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  z-index: 3;
-  font-size: 13px;
+.conversationLists .chatRow img {
+  -webkit-user-drag: none;
 }
-[data-drag='in'] .favoriteRail,
-[data-drag='out'].overTarget .chatList,
-.overTarget .favoriteDrop {
-  outline: 1px dashed var(--green);
-  outline-offset: -2px;
-  border-radius: 16px;
+.favoritePreview {
+  opacity: 0.24;
+}
+[data-drag='out'] .favoritePreview,
+.overTarget .favoritePreview {
+  opacity: 0.45;
+}
+[data-drag='in'] .favoriteLine {
+  color: var(--green);
 }
 [data-drag='in'].overTarget .favoriteRail,
-[data-drag='out'].overTarget .chatList,
-.overTarget .favoriteDrop {
-  background: var(--selected);
+[data-drag='out'].overTarget .chatList {
+  background: color-mix(in srgb, var(--accent) 8%, var(--side));
 }
 [data-drag] {
   cursor: grabbing;
@@ -149,4 +139,11 @@
   .favoriteRail {
     transition: none;
   }
+}
+.chatRow[data-moving] {
+  opacity: 0.35;
+}
+[data-drag='out']:has(.favoritePreview) .favoriteGhost,
+.overTarget:has(.favoritePreview) .favoriteGhost {
+  visibility: hidden;
 }
